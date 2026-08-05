@@ -1,9 +1,6 @@
 {
     "name": "Unity.PlasticSCM.Editor",
-    "references": [
-        "Unity.Collections",
-        "Unity.Mathematics"
-    ],
+    "references": [],
     "includePlatforms": [
         "Editor"
     ],

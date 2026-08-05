@@ -3,7 +3,6 @@ using System;
 using UnityEditor;
 
 using Codice.Client.Common.EventTracking;
-
 using Unity.PlasticSCM.Editor.Diff;
 using Unity.PlasticSCM.Editor.CloudDrive;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer;

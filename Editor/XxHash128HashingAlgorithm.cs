@@ -1,23 +1,14 @@
 using System;
-using System.Buffers.Binary;
 using System.IO;
 
-using Unity.Collections;
-using Unity.Mathematics;
-
 using Codice.Utils;
-using Codice.Utils.Buffers;
+using Unity.PlasticSCM.Editor.Hashing;
 
 namespace Unity.PlasticSCM.Editor
 {
     internal class XxHash128HashingAlgorithm : IHashingAlgorithm
     {
         public byte[] Hash => mHashValue;
-
-        public XxHash128HashingAlgorithm(FlexibleBufferPool bufferPool)
-        {
-            mBufferPool = bufferPool;
-        }
 
         public byte[] ComputeHash(byte[] buffer)
         {
@@ -27,7 +18,7 @@ namespace Unity.PlasticSCM.Editor
             return ComputeHash(buffer, 0, buffer.Length);
         }
 
-        public unsafe byte[] ComputeHash(byte[] buffer, int offset, int count)
+        public byte[] ComputeHash(byte[] buffer, int offset, int count)
         {
             if (buffer == null)
                 throw new ArgumentNullException(nameof(buffer));
@@ -38,52 +29,25 @@ namespace Unity.PlasticSCM.Editor
             if (count < 0 || offset + count > buffer.Length)
                 throw new ArgumentOutOfRangeException(nameof(count));
 
-            Initialize();
+            mHasher.Reset();
+            mHashValue = XxHash128.Hash(new ReadOnlySpan<byte>(buffer, offset, count));
 
-            if (count > 0)
-            {
-                fixed (byte* bufferPtr = &buffer[offset])
-                {
-                    mStreamingState.Update(bufferPtr, count);
-                }
-            }
-
-            mHashValue = GetCurrentHashAndResetState(mStreamingState);
             return mHashValue;
         }
 
-        public unsafe byte[] ComputeHash(Stream inputStream)
+        public byte[] ComputeHash(Stream inputStream)
         {
             if (inputStream == null)
                 throw new ArgumentNullException(nameof(inputStream));
 
-            Initialize();
+            mHasher.Reset();
+            mHasher.Append(inputStream);
+            mHashValue = GetCurrentHashAndResetState(mHasher);
 
-            const int MB_4 = 4 * 1024 * 1024;
-
-            byte[] buffer = mBufferPool.TakeBuffer(
-                inputStream.Length > MB_4 ? MB_4 : (int)inputStream.Length, 0);
-            try
-            {
-                fixed (byte* bufferPtr = buffer)
-                {
-                    int bytesRead;
-                    while ((bytesRead = inputStream.Read(buffer, 0, buffer.Length)) > 0)
-                    {
-                        mStreamingState.Update(bufferPtr, bytesRead);
-                    }
-                }
-            }
-            finally
-            {
-                mBufferPool.ReturnBuffer(buffer);
-            }
-
-            mHashValue = GetCurrentHashAndResetState(mStreamingState);
             return mHashValue;
         }
 
-        public unsafe int TransformBlock(
+        public int TransformBlock(
             byte[] inputBuffer,
             int inputOffset,
             int inputCount,
@@ -100,12 +64,7 @@ namespace Unity.PlasticSCM.Editor
                 throw new ArgumentOutOfRangeException(nameof(inputCount));
 
             if (inputCount > 0)
-            {
-                fixed (byte* bufferPtr = &inputBuffer[inputOffset])
-                {
-                    mStreamingState.Update(bufferPtr, inputCount);
-                }
-            }
+                mHasher.Append(new ReadOnlySpan<byte>(inputBuffer, inputOffset, inputCount));
 
             // Copy input to output if provided (supports null and in-place)
             if (outputBuffer == null)
@@ -123,7 +82,7 @@ namespace Unity.PlasticSCM.Editor
             return inputCount;
         }
 
-        public unsafe byte[] TransformFinalBlock(
+        public byte[] TransformFinalBlock(
             byte[] inputBuffer, int inputOffset, int inputCount)
         {
             if (inputBuffer == null)
@@ -136,14 +95,9 @@ namespace Unity.PlasticSCM.Editor
                 throw new ArgumentOutOfRangeException(nameof(inputCount));
 
             if (inputCount > 0)
-            {
-                fixed (byte* bufferPtr = &inputBuffer[inputOffset])
-                {
-                    mStreamingState.Update(bufferPtr, inputCount);
-                }
-            }
+                mHasher.Append(new ReadOnlySpan<byte>(inputBuffer, inputOffset, inputCount));
 
-            mHashValue = GetCurrentHashAndResetState(mStreamingState);
+            mHashValue = GetCurrentHashAndResetState(mHasher);
 
             // Return copy of input (HashAlgorithm contract)
             byte[] result = new byte[inputCount];
@@ -156,7 +110,7 @@ namespace Unity.PlasticSCM.Editor
 
         public void Initialize()
         {
-            mStreamingState.Reset(isHash64: false, seed: 0);
+            mHasher.Reset();
             mHashValue = Array.Empty<byte>();
         }
 
@@ -165,45 +119,25 @@ namespace Unity.PlasticSCM.Editor
             // No need
         }
 
-        static unsafe byte[] GetCurrentHashAndResetState(xxHash3.StreamingState streamingState)
+        static byte[] GetCurrentHashAndResetState(XxHash128 hasher)
         {
-            uint4 hash = streamingState.DigestHash128();
-            byte[] result = new byte[16];
-            fixed (byte* resultPtr = result)
-            {
-                // Unity's uint4 lays down components in memory as [x, y, z, w] (lowest to highest address),
-                // which is little-endian component order.
-                // To match the conventional big-endian hash digest representation
-                // (as used by System.IO.Hashing), reverse both the component order
-                // (w first, x last) and the byte order within each component (via ReverseEndianness).
-                ((uint*)resultPtr)[0] = BinaryPrimitives.ReverseEndianness(hash.w);
-                ((uint*)resultPtr)[1] = BinaryPrimitives.ReverseEndianness(hash.z);
-                ((uint*)resultPtr)[2] = BinaryPrimitives.ReverseEndianness(hash.y);
-                ((uint*)resultPtr)[3] = BinaryPrimitives.ReverseEndianness(hash.x);
-            }
-
-            streamingState.Reset(isHash64: false, seed: 0);
+            // GetCurrentHash returns the digest in the conventional big-endian
+            // representation, matching System.IO.Hashing used by the other clients.
+            byte[] result = hasher.GetCurrentHash();
+            hasher.Reset();
             return result;
         }
 
-        xxHash3.StreamingState mStreamingState = new(isHash64: false, seed: 0);
         byte[] mHashValue = Array.Empty<byte>();
 
-        readonly FlexibleBufferPool mBufferPool;
+        readonly XxHash128 mHasher = new XxHash128();
     }
 
     internal class XxHash128HashingAlgorithmFactory : IXxHash128HashingAlgorithmFactory
     {
-        public XxHash128HashingAlgorithmFactory(FlexibleBufferPool bufferPool)
-        {
-            mBufferPool = bufferPool;
-        }
-
         public IHashingAlgorithm Build()
         {
-            return new XxHash128HashingAlgorithm(mBufferPool);
+            return new XxHash128HashingAlgorithm();
         }
-
-        readonly FlexibleBufferPool mBufferPool;
     }
 }

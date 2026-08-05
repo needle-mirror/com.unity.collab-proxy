@@ -13,12 +13,10 @@ using Codice.Client.Common.Encryption;
 using Codice.Client.Common.EventTracking;
 using Codice.Client.Common.Threading;
 using Codice.Client.Common.WebApi;
-using Codice.CM.Common;
 using Codice.CM.ConfigureHelper;
 using Codice.CM.WorkspaceServer;
 using Codice.LogWrapper;
 using Codice.Utils;
-using Codice.Utils.Buffers;
 using CodiceApp.EventTracking;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Configuration;
@@ -107,7 +105,7 @@ namespace Unity.PlasticSCM.Editor
             ClientEncryptionServiceProvider.SetEncryptionPasswordProvider(
                 new MissingEncryptionPasswordPromptHandler());
             CryptoServices.RegisterXxHash128HashingAlgorithmFactory(
-                new XxHash128HashingAlgorithmFactory(FlexibleBufferPool.Shared));
+                new XxHash128HashingAlgorithmFactory());
         }
 
         internal static void Enable()

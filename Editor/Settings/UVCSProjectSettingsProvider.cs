@@ -46,6 +46,10 @@ namespace Unity.PlasticSCM.Editor.Settings
 
         public override void OnActivate()
         {
+            // Early exit to avoid GPU device error when running a build in batchmode
+            if (Application.isBatchMode)
+                return;
+
             EditorWindow currentWindow = EditorWindow.focusedWindow;
 
             SwitchUVCSPlugin.OnIfNeeded(mUVCSPlugin);
