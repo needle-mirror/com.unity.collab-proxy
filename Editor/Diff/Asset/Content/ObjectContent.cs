@@ -9,9 +9,16 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
 {
     internal class ObjectContent
     {
-        internal UnityEngine.Object Object;
         internal PropertyTreeNode PropertyTree;
         internal List<ObjectContent> ComponentContents;
+
+        internal int ObjectId;
+        internal string DisplayName;
+        internal string TypeName;
+        internal string ObjectName;
+        internal bool IsGameObjectRow;
+        internal UnityEngine.Texture Icon;
+        internal UnityEngine.Texture GameObjectIcon;
 
         // Populated when this row represents a section of a .meta file —
         // the originating .meta filename (MetaFileName) and the nicified
@@ -35,45 +42,29 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
         {
             if (IsMetaFileObject)
                 return (MetaFileName + ":" + MetaSectionName).GetHashCode();
-            return Object != null ? Object.GetObjectId() : 0;
+            return ObjectId;
         }
 
         internal string GetDisplayName()
         {
             if (IsMetaFileObject)
                 return GetMetaDisplayName();
-            if (Object == null)
-                return PlasticLocalization.Name.DiffUnknownObject.GetString();
-            // Components share their GameObject's name, so showing it would
-            // duplicate the parent header. For everything else the icon
-            // already conveys the type — show the object's own name.
-            if (Object is UnityEngine.Component)
-                return Object.GetType().Name;
-            return string.IsNullOrEmpty(Object.name) ? Object.GetType().Name : Object.name;
+            return DisplayName;
         }
 
         internal string GetTypeName()
         {
-            return Object == null ? null : Object.GetType().Name;
+            return TypeName;
         }
 
         internal string GetObjectName()
         {
-            return Object == null ? null : Object.name;
+            return ObjectName;
         }
 
         internal bool IsGameObject()
         {
-            return Object is UnityEngine.GameObject;
-        }
-
-        internal UnityEngine.GameObject GetGameObject()
-        {
-            if (Object is UnityEngine.GameObject go)
-                return go;
-            if (Object is UnityEngine.Component c)
-                return c.gameObject;
-            return null;
+            return IsGameObjectRow;
         }
 
         string GetMetaDisplayName()

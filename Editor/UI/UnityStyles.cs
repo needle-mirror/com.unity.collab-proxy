@@ -18,7 +18,6 @@ namespace Unity.PlasticSCM.Editor.UI
         {
             mUVCSWindowRepaint = uvcsWindowRepaint;
 
-            mLazyBackgroundStyles.Add(WarningMessage);
             mLazyBackgroundStyles.Add(SplitterIndicator);
             mLazyBackgroundStyles.Add(UVCSWindow.ActiveTabUnderline);
             mLazyBackgroundStyles.Add(Notification.GreenNotification);
@@ -53,6 +52,7 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static Color GreenText = new Color(0f / 255, 100f / 255, 0f / 255);
             internal static Color Red = new Color(194f / 255, 51f / 255, 62f / 255);
             internal static Color Warning = new Color(255f / 255, 255f / 255, 176f / 255);
+            internal static Color WarningMessageText = Color.black;
             internal static Color Splitter = new Color(100f / 255, 100f / 255, 100f / 255);
             internal static Color BarBorder = EditorGUIUtility.isProSkin ?
                 (Color)new Color32(35, 35, 35, 255) :
@@ -77,6 +77,11 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static Color SecondaryLabel = EditorGUIUtility.isProSkin ?
                 new Color(165f / 255, 165f / 255, 165f / 255) :
                 new Color(70f / 255, 70f / 255, 70f / 255);
+
+            internal static Color TreeLabel = EditorGUIUtility.isProSkin ?
+                new Color(196f / 255, 196f / 255, 196f / 255) :
+                new Color(9f / 255, 9f / 255, 9f / 255);
+
             internal static Color BackgroundBar = EditorGUIUtility.isProSkin ?
                 new Color(35f / 255, 35f / 255, 35f / 255) :
                 new Color(160f / 255, 160f / 255, 160f / 255);
@@ -442,15 +447,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 radioToggleStyle.clipping = TextClipping.Overflow;
                 radioToggleStyle.contentOffset = new Vector2(5, -2);
                 return radioToggleStyle;
-            });
-
-            internal static readonly LazyStyle Foldout = new LazyStyle(() =>
-            {
-                GUIStyle paragraphStyle = Paragraph;
-                var foldoutStyle = new GUIStyle(EditorStyles.foldout);
-                foldoutStyle.fontSize = MODAL_FONT_SIZE;
-                foldoutStyle.font = paragraphStyle.font;
-                return foldoutStyle;
             });
 
             internal static readonly LazyStyle EntryLabel = new LazyStyle(() =>
@@ -944,13 +940,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
-            internal static readonly LazyStyle CheckinButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(ActionButton);
-                style.margin.left = 3;
-                return style;
-            });
-
             internal static readonly LazyStyle ActionButtonLeft = new LazyStyle(() =>
             {
                 var style = new GUIStyle(EditorStyles.miniButtonLeft);
@@ -963,64 +952,6 @@ namespace Unity.PlasticSCM.Editor.UI
             {
                 var style = new GUIStyle(EditorStyles.miniButtonRight);
                 style.fixedHeight = 20;
-                return style;
-            });
-
-            internal static readonly LazyStyle CommentPlaceHolder = new LazyStyle(() =>
-            {
-                var style = new GUIStyle();
-                style.normal = new GUIStyleState() { textColor = Color.gray };
-                style.padding = new RectOffset(7, 7, 4, 4);
-                style.clipping = TextClipping.Clip;
-                style.wordWrap = true;
-                return style;
-            });
-
-            internal static readonly LazyStyle SummaryPlaceHolder = new LazyStyle(() =>
-            {
-                var style = new GUIStyle();
-                style.normal = new GUIStyleState() { textColor = Color.gray };
-                style.padding = new RectOffset(7, 7, 0, 0);
-                style.clipping = TextClipping.Clip;
-                style.fixedHeight = 28;
-                style.alignment = TextAnchor.MiddleLeft;
-                return style;
-            });
-
-            internal static readonly LazyStyle UserIcon = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.textArea);
-                style.margin = new RectOffset(7, 4, 0, 0);
-                style.padding = new RectOffset(0, 0, 4, 0);
-
-                return style;
-            });
-
-            internal static readonly LazyStyle SummaryTextArea = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.textArea);
-                style.padding.left = 7;
-                style.fixedHeight = 28;
-                style.alignment = TextAnchor.MiddleLeft;
-                style.wordWrap = false;
-
-                return style;
-            });
-
-            internal static readonly LazyStyle CommentTextArea = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.textArea);
-                style.padding.left = 7;
-                style.padding.top = 5;
-                style.stretchHeight = true;
-
-                return style;
-            });
-
-            internal static readonly LazyStyle CommentWarningIcon = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.fontSize = 10;
                 return style;
             });
 
@@ -1509,13 +1440,6 @@ namespace Unity.PlasticSCM.Editor.UI
             });
         }
 
-        internal static readonly LazyStyle ToolbarBackground = new LazyStyle(() =>
-        {
-            var style = new GUIStyle();
-            style.normal.background = Images.GetToolbarBackgroundTexture();
-            return style;
-        });
-
         internal static readonly LazyStyle ActionToolbar = new LazyStyle(() =>
         {
             var style = new GUIStyle();
@@ -1562,22 +1486,6 @@ namespace Unity.PlasticSCM.Editor.UI
             };
 
             style.wordWrap = true;
-            return style;
-        });
-
-        internal static readonly LazyStyle WarningMessage = new LazyStyle(() =>
-        {
-            var style = new GUIStyle(GetEditorSkin().box);
-            style.wordWrap = true;
-            style.margin = new RectOffset();
-            style.padding = new RectOffset(8, 8, 6, 6);
-            style.stretchWidth = true;
-            style.alignment = TextAnchor.UpperLeft;
-
-            var bg = new Texture2D(1, 1);
-            bg.SetPixel(0, 0, Colors.Warning);
-            bg.Apply();
-            style.normal.background = bg;
             return style;
         });
 

@@ -14,6 +14,8 @@ using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Welcome;
 
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.PlasticDialog;
+
 namespace Unity.PlasticSCM.Editor.Views
 {
     internal class DownloadPlasticExeDialog : PlasticDialog, DownloadAndInstallOperation.INotify

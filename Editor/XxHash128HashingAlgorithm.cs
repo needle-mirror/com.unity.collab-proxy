@@ -139,5 +139,15 @@ namespace Unity.PlasticSCM.Editor
         {
             return new XxHash128HashingAlgorithm();
         }
+
+        public byte[] ComputeHash(Stream inputStream)
+        {
+            return new XxHash128HashingAlgorithm().ComputeHash(inputStream);
+        }
+
+        public byte[] ComputeHash(byte[] buffer, int offset, int count)
+        {
+            return new XxHash128HashingAlgorithm().ComputeHash(buffer, offset, count);
+        }
     }
 }

@@ -35,6 +35,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         IRefreshableView,
         IQueryRefreshableView,
         ILabelMenuOperations,
+        IShowInBranchExplorerMenuOperations,
         IGetQueryText,
         IGetFilterText,
         FillLabelsView.IShowContentView
@@ -60,10 +61,11 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             LaunchTool.IProcessExecutor processExecutor,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isGluonMode)
         {
             mWkInfo = wkInfo;
+            mRepSpec = PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo);
             mViewHost = viewHost;
             mWorkspaceWindow = workspaceWindow;
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
@@ -73,15 +75,14 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             mGluonUpdateReport = gluonUpdateReport;
             mPendingChangesUpdater = pendingChangesUpdater;
             mGluonIncomingChangesUpdater = gluonIncomingChangesUpdater;
-            mShelvePendingChangesQuestionerBuilder = new ShelvePendingChangesQuestionerBuilder(parentWindow);
             mShelvedChangesUpdater = shelvedChangesUpdater;
             mAssetStatusCache = assetStatusCache;
             mShelvePendingChangesQuestionerBuilder =
-                new ShelvePendingChangesQuestionerBuilder(parentWindow);
+                new ShelvePendingChangesQuestionerBuilder(mParentWindow);
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
                 PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mProgressControls = new ProgressControlsForViews();
 
@@ -103,8 +104,8 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 ViewType.LabelsView,
                 mProgressControls,
                 updateReport,
-                new ApplyShelveReport(parentWindow),
-                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, parentWindow),
+                new ApplyShelveReport(mParentWindow),
+                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, mParentWindow),
                 mShelvePendingChangesQuestionerBuilder,
                 new ApplyShelveWithConflictsQuestionerBuilder(),
                 pendingChangesUpdater,
@@ -133,7 +134,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal void OnGUI()
@@ -179,7 +180,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             List<object> labelsToSelect = repObj == null ?
                 null : new List<object> { repObj };
 
-            if (EditorWindow.focusedWindow == mParentWindow)
+            if (EditorWindow.focusedWindow == mParentWindow.Get())
                 Selection.activeObject = null;
 
             mFillLabelsView.FillView(
@@ -209,7 +210,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.CreateLabel()
         {
             LabelCreationData labelCreationData = CreateLabelDialog.CreateLabel(
-                mParentWindow, mWkInfo);
+                mParentWindow.Get(), mWkInfo);
 
             mLabelOperations.CreateLabel(
                 labelCreationData,
@@ -295,7 +296,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             LabelRenameData labelRenameData = RenameLabelDialog.GetLabelRenameData(
                 repSpec,
                 label,
-                mParentWindow);
+                mParentWindow.Get());
 
             mLabelOperations.RenameLabel(labelRenameData);
         }
@@ -313,6 +314,25 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         }
 
         void ILabelMenuOperations.ViewPermissions() { }
+
+        bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
+        {
+            return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
+                LabelsSelection.GetSelectedVisibleLabelsCount(mLabelsListView),
+                LabelsSelection.GetSelectedRepository(mLabelsListView),
+                mRepSpec);
+        }
+
+        void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
+        {
+            MarkerExtendedInfo labelToShow =
+                LabelsSelection.GetSelectedLabel(mLabelsListView);
+
+            if (labelToShow == null)
+                return;
+
+            ShowWindow.BranchExplorer().ShowObject(labelToShow);
+        }
 
         string IGetQueryText.Get()
         {
@@ -363,7 +383,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             if (!IsVisible)
                 return;
 
-            if (EditorWindow.focusedWindow != mParentWindow)
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
             List<RepObjectInfo> selectedLabels = LabelsSelection.
@@ -454,10 +474,15 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 (int)LabelsListColumn.CreationDate,
                 false);
 
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
             mLabelsListView = new LabelsListView(
                 headerState,
                 LabelsListHeaderState.GetColumnNames(),
-                LabelsViewMenu.BuildForContextMenu(this),
+                LabelsViewMenu.BuildForContextMenu(
+                    this,
+                    showInBranchExplorerMenuOperations),
                 fillLabelsView,
                 delayedSelectionChangedAction: OnDelayedSelectionChanged,
                 doubleClickAction: ((ILabelMenuOperations)this).BrowseRepositoryOnLabel,
@@ -483,8 +508,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         readonly IGluonUpdateReport mGluonUpdateReport;
         readonly WorkspaceWindow mWorkspaceWindow;
         readonly ProgressControlsForViews mProgressControls;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly WorkspaceInfo mWkInfo;
+        readonly RepositorySpec mRepSpec;
         readonly IPendingChangesUpdater mPendingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;
         readonly IShelvePendingChangesQuestionerBuilder mShelvePendingChangesQuestionerBuilder;

@@ -6,12 +6,24 @@ using Codice.Client.Common.EventTracking;
 using Codice.CM.Common;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 {
     internal class BranchExplorerWindow : EditorWindow
     {
         internal BranchExplorerView BranchExplorerView => mBranchExplorerView;
+
+        internal void ShowObject(RepObjectInfo objectToShow)
+        {
+            if (mBranchExplorerView != null)
+            {
+                mBranchExplorerView.ShowObject(objectToShow);
+                return;
+            }
+
+            mPendingObjectToShow = objectToShow;
+        }
 
         internal void OnWorkspaceCreated(WorkspaceInfo wkInfo)
         {
@@ -98,11 +110,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             if (mMainView == null)
                 return;
 
-            if (mEmptyStateView == null)
-                mEmptyStateView = new EmptyStateView(OnCreateWorkspaceButtonClicked);
+            if (mEmptyStatePanel == null)
+                mEmptyStatePanel = new NoWorkspaceEmptyStatePanel(OnCreateWorkspaceButtonClicked);
 
             mMainView.Clear();
-            mMainView.Add(mEmptyStateView);
+            mMainView.Add(mEmptyStatePanel);
         }
 
         void ShowBranchExplorer()
@@ -124,6 +136,14 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
             mGameInstallation = Game.Launcher.Install(
                 mBranchExplorerView.BranchExplorerViewer, mBranchExplorerView);
+
+            if (mPendingObjectToShow != null)
+            {
+                RepObjectInfo objectToShow = mPendingObjectToShow;
+                mPendingObjectToShow = null;
+
+                mBranchExplorerView.ShowObject(objectToShow);
+            }
         }
 
         void OnCreateWorkspaceButtonClicked()
@@ -137,7 +157,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         RepositorySpec mRepSpec;
         VisualElement mMainView;
         BranchExplorerView mBranchExplorerView;
-        EmptyStateView mEmptyStateView;
+        NoWorkspaceEmptyStatePanel mEmptyStatePanel;
+        RepObjectInfo mPendingObjectToShow;
 
         LaunchTool.IProcessExecutor mProcessExecutor =
             new LaunchTool.ProcessExecutor();

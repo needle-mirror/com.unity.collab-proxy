@@ -13,19 +13,19 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         internal static void Append(
             Dictionary<long, UnityEngine.Object> srcById,
             Dictionary<long, UnityEngine.Object> dstById,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
             // Index existing Component diffs so a reorder annotation can update
             // them in place instead of creating a duplicate row.
-            Dictionary<Component, ObjectDiff> bySrcComponent =
-                new Dictionary<Component, ObjectDiff>();
-            Dictionary<Component, ObjectDiff> byDstComponent =
-                new Dictionary<Component, ObjectDiff>();
+            Dictionary<Component, ObjectDiffPair> bySrcComponent =
+                new Dictionary<Component, ObjectDiffPair>();
+            Dictionary<Component, ObjectDiffPair> byDstComponent =
+                new Dictionary<Component, ObjectDiffPair>();
 
-            foreach (ObjectDiff diff in objectDiffs)
+            foreach (ObjectDiffPair pair in pairs)
             {
-                if (diff.SrcObject is Component sc) bySrcComponent[sc] = diff;
-                if (diff.DstObject is Component dc) byDstComponent[dc] = diff;
+                if (pair.SrcObject is Component sc) bySrcComponent[sc] = pair;
+                if (pair.DstObject is Component dc) byDstComponent[dc] = pair;
             }
 
             foreach (KeyValuePair<long, UnityEngine.Object> kvp in srcById)
@@ -40,16 +40,16 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 AppendReordersForGameObjectPair(
                     srcGo, dstGo,
                     bySrcComponent, byDstComponent,
-                    objectDiffs);
+                    pairs);
             }
         }
 
         static void AppendReordersForGameObjectPair(
             GameObject srcGo,
             GameObject dstGo,
-            Dictionary<Component, ObjectDiff> bySrcComponent,
-            Dictionary<Component, ObjectDiff> byDstComponent,
-            List<ObjectDiff> objectDiffs)
+            Dictionary<Component, ObjectDiffPair> bySrcComponent,
+            Dictionary<Component, ObjectDiffPair> byDstComponent,
+            List<ObjectDiffPair> pairs)
         {
             List<LabeledComponent> srcLabeled = BuildLabeledComponents(
                 srcGo.GetComponents<Component>());
@@ -88,25 +88,28 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 Component srcComp = srcCommon[srcPos[label]].Component;
                 Component dstComp = dstCommon[dstPos[label]].Component;
 
-                ObjectDiff existing = null;
+                ObjectDiffPair existing = null;
                 if (srcComp != null) bySrcComponent.TryGetValue(srcComp, out existing);
                 if (existing == null && dstComp != null)
                     byDstComponent.TryGetValue(dstComp, out existing);
 
                 if (existing != null)
                 {
-                    existing.PositionDelta = delta;
+                    existing.Diff.PositionDelta = delta;
                     continue;
                 }
 
                 // Component moved but its content is unchanged — emit a
                 // Modified diff with no PropertyDiffs so the row still appears.
-                objectDiffs.Add(new ObjectDiff
+                pairs.Add(new ObjectDiffPair
                 {
                     SrcObject = srcComp,
                     DstObject = dstComp,
-                    DiffType = DiffType.Modified,
-                    PositionDelta = delta
+                    Diff =
+                    {
+                        DiffType = DiffType.Modified,
+                        PositionDelta = delta
+                    }
                 });
             }
         }

@@ -14,6 +14,7 @@ using CodiceApp.EventTracking.Plastic;
 using CodiceApp.EventTracking;
 using GluonGui;
 using PlasticGui;
+using PlasticGui.EventTracking;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.Merge;
 using PlasticGui.WorkspaceWindow.NotificationBar;
@@ -35,6 +36,7 @@ using Unity.PlasticSCM.Editor.UI.Progress;
 using Unity.PlasticSCM.Editor.Views.CreateWorkspace;
 using Unity.PlasticSCM.Editor.Views.Welcome;
 using Unity.PlasticSCM.Editor.WebApi;
+
 using GluonShelvedChangesNotification = Unity.PlasticSCM.Editor.Gluon.ShelvedChangesNotification;
 using IGluonWorkspaceStatusChangeListener = PlasticGui.Gluon.IWorkspaceStatusChangeListener;
 using ShelvedChangesNotification = Unity.PlasticSCM.Editor.Developer.ShelvedChangesNotification;
@@ -125,7 +127,7 @@ namespace Unity.PlasticSCM.Editor
 
         internal void RefreshWorkspaceUI()
         {
-            InitializePlastic();
+            ExecuteFullReload();
             Repaint();
 
             OnFocus();
@@ -212,7 +214,7 @@ namespace Unity.PlasticSCM.Editor
                     mProcessExecutor,
                     mUVCSPlugin.WorkspaceOperationsMonitor,
                     mWindowStatusBar,
-                    this,
+                    mUVCSPlugin,
                     mUVCSPlugin.NewChangesInWk,
                     mUVCSPlugin.PendingChangesUpdater,
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
@@ -259,7 +261,7 @@ namespace Unity.PlasticSCM.Editor
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
                     mUVCSPlugin.GluonIncomingChangesUpdater,
                     mShelvedChangesUpdater,
-                    this);
+                    mUVCSPlugin);
 
                 mViewSwitcher.SetWorkspaceWindow(mWorkspaceWindow);
 
@@ -288,6 +290,7 @@ namespace Unity.PlasticSCM.Editor
                     mUVCSPlugin.AssetStatusCache,
                     mSaveAssets,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     mUVCSPlugin.WorkspaceOperationsMonitor,
                     mUVCSPlugin.PendingChangesUpdater,
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
@@ -307,6 +310,7 @@ namespace Unity.PlasticSCM.Editor
                     mUVCSPlugin.AssetStatusCache,
                     mSaveAssets,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     mUVCSPlugin.WorkspaceOperationsMonitor,
                     mUVCSPlugin.PendingChangesUpdater,
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
@@ -326,6 +330,7 @@ namespace Unity.PlasticSCM.Editor
                     mUVCSPlugin.AssetStatusCache,
                     mSaveAssets,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     mUVCSPlugin.WorkspaceOperationsMonitor,
                     mUVCSPlugin.PendingChangesUpdater,
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
@@ -356,7 +361,10 @@ namespace Unity.PlasticSCM.Editor
             {
                 mException = ex;
 
-                ExceptionsHandler.HandleException("InitializePlastic", ex);
+                ExceptionsHandler.TrackAndHandleUnhandledException(
+                    ex,
+                    isTerminating: true,
+                    () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
             }
         }
 
@@ -367,6 +375,11 @@ namespace Unity.PlasticSCM.Editor
             ClosePlastic(this);
 
             InitializePlastic();
+        }
+
+        internal void SetExceptionForTesting(Exception ex)
+        {
+            mException = ex;
         }
 
         internal void OnApplicationActivated()
@@ -444,6 +457,7 @@ namespace Unity.PlasticSCM.Editor
                 UnityConstants.UVCS_WINDOW_MIN_SIZE_HEIGHT);
 
             mUVCSPlugin = UVCSPlugin.Instance;
+            mUVCSPlugin.SetUVCSWindow(this);
 
             titleContent = EditorGUIUtility.TrTextContent(UnityConstants.UVCS_WINDOW_TITLE);
             UpdateWindowIcon(mUVCSPlugin.GetPluginStatusIcon());
@@ -454,6 +468,8 @@ namespace Unity.PlasticSCM.Editor
             mUVCSPlugin.Enable();
 
             InitializePlastic();
+
+            mAIAssistantSkillBanner.Refresh();
         }
 
         void OnDisable()
@@ -507,6 +523,8 @@ namespace Unity.PlasticSCM.Editor
         {
             mLog.Debug("OnFocus");
 
+            mAIAssistantSkillBanner.Refresh();
+
             if (mException != null)
                 return;
 
@@ -524,6 +542,9 @@ namespace Unity.PlasticSCM.Editor
             if (Mouse.IsRightMouseButtonPressed(Event.current))
                 return;
 
+            if (mDelayedAutoRefreshChangesAction == null)
+                return;
+
             if (!mUVCSPlugin.HasRunningOperation())
                 mDelayedAutoRefreshChangesAction.Run();
         }
@@ -532,12 +553,14 @@ namespace Unity.PlasticSCM.Editor
         {
             if (!mUVCSPlugin.ConnectionMonitor.IsConnected)
             {
+                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
                 DoNotConnectedArea(mUVCSPlugin);
                 return;
             }
 
             if (mException != null)
             {
+                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
                 DoExceptionErrorArea();
                 return;
             }
@@ -557,13 +580,12 @@ namespace Unity.PlasticSCM.Editor
 
                 if (NeedsToDisplayWelcomeView(clientNeedsConfiguration, mWkInfo))
                 {
+                    SetViewSwitcherTabsHidden(bAreTabsHidden: true);
                     welcomeView.OnGUI(clientNeedsConfiguration);
                     return;
                 }
 
-                //TODO: Codice - beta: hide the switcher until the update dialog is implemented
-                //DrawGuiModeSwitcher.ForMode(
-                //    isGluonMode, plasticClient, changesTreeView, editorWindow);
+                SetViewSwitcherTabsHidden(bAreTabsHidden: false);
 
                 mTopbar.OnGUI(
                     mWkInfo,
@@ -580,6 +602,8 @@ namespace Unity.PlasticSCM.Editor
                     mIsUGOSubscription,
                     PackageInfo.NAME,
                     PackageInfo.Data);
+
+                mAIAssistantSkillBanner.OnGUI();
 
                 DoContent();
 
@@ -605,10 +629,22 @@ namespace Unity.PlasticSCM.Editor
 
                 mException = ex;
 
+                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
                 DoExceptionErrorArea();
 
-                ExceptionsHandler.HandleException("OnGUI", ex);
+                ExceptionsHandler.TrackAndHandleUnhandledException(
+                    ex,
+                    isTerminating: true,
+                    () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
             }
+        }
+
+        void SetViewSwitcherTabsHidden(bool bAreTabsHidden)
+        {
+            if (mViewSwitcher == null)
+                return;
+
+            mViewSwitcher.SetTabsHidden(bAreTabsHidden);
         }
 
         void Update()
@@ -636,7 +672,10 @@ namespace Unity.PlasticSCM.Editor
             {
                 mException = ex;
 
-                ExceptionsHandler.HandleException("Update", ex);
+                ExceptionsHandler.TrackAndHandleUnhandledException(
+                    ex,
+                    isTerminating: true,
+                    () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
             }
         }
 
@@ -732,6 +771,10 @@ namespace Unity.PlasticSCM.Editor
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             bool bIsGluonMode)
         {
+            // InitializePlastic can run again on an initialized window (RefreshWorkspaceUI,
+            // SSOCredentialsDialog), so stop the previous updater's timer before replacing it
+            DisposeShelvedChanges(this);
+
             mShelvedChangesNotification = bIsGluonMode ?
                 new GluonShelvedChangesNotification(
                     wkInfo,
@@ -763,6 +806,8 @@ namespace Unity.PlasticSCM.Editor
             WorkspaceInfo wkInfo,
             INotificationBar notificationBar)
         {
+            DisposeNotificationBarUpdater(this);
+
             mNotificationBarUpdater = new NotificationBarUpdater(
                 notificationBar,
                 PlasticGui.Plastic.WebRestAPI,
@@ -966,6 +1011,7 @@ namespace Unity.PlasticSCM.Editor
         NotificationsArea.IIncomingChangesNotification mIncomingChangesNotification;
         WindowStatusBar mWindowStatusBar;
         Topbar.Topbar mTopbar = new Topbar.Topbar();
+        AIAssistantSkillBanner mAIAssistantSkillBanner = new AIAssistantSkillBanner();
         ViewSwitcher mViewSwitcher;
         WorkspaceWindow mWorkspaceWindow;
         DelayedActionBySecondsRunner mDelayedAutoRefreshChangesAction;

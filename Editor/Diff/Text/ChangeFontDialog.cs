@@ -19,19 +19,10 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
     {
         internal const string DEFAULT_FONT = "Default";
 
-        internal const string NAME_FONT_FIELD = "change-font-field";
-        internal const string NAME_RESTORE_DEFAULT_BUTTON = "change-font-restore-default-button";
-        internal const string NAME_OK_BUTTON = "change-font-ok-button";
-        internal const string NAME_CANCEL_BUTTON = "change-font-cancel-button";
-
-        internal DropdownField GetFontField() =>
-            rootVisualElement.Q<DropdownField>(NAME_FONT_FIELD);
-        internal Button GetRestoreDefaultButton() =>
-            rootVisualElement.Q<Button>(NAME_RESTORE_DEFAULT_BUTTON);
-        internal Button GetOkButton() =>
-            rootVisualElement.Q<Button>(NAME_OK_BUTTON);
-        internal Button GetCancelButton() =>
-            rootVisualElement.Q<Button>(NAME_CANCEL_BUTTON);
+        internal DropdownField FontField => mFontField;
+        internal Button RestoreDefaultButton => mRestoreDefaultButton;
+        internal Button OkButton => mOkButton;
+        internal Button CancelButton => mCancelButton;
 
         internal static void Show(
             string currentFontName,
@@ -100,7 +91,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
                 .ToList();
 
             mFontField = new DropdownField(displayNames, selectedIndex);
-            mFontField.name = NAME_FONT_FIELD;
             mFontField.RegisterValueChangedCallback(OnFontSelectionChanged);
 
             container.Add(label);
@@ -151,7 +141,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
             container.style.marginTop = 10;
 
             mRestoreDefaultButton = new Button(RestoreDefaultFont);
-            mRestoreDefaultButton.name = NAME_RESTORE_DEFAULT_BUTTON;
             mRestoreDefaultButton.text =
                 PlasticLocalization.Name.RestoreDefaultFont.GetString();
             mRestoreDefaultButton.style.marginRight = StyleKeyword.Auto;
@@ -165,25 +154,23 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
             string cancelText = PlasticLocalization.GetString(
                 PlasticLocalization.Name.CancelButton);
 
-            Button okButton = ControlBuilder.Button.CreateButton(okText, Confirm);
-            okButton.name = NAME_OK_BUTTON;
-            Button cancelButton = ControlBuilder.Button.CreateButton(cancelText, Close);
-            cancelButton.name = NAME_CANCEL_BUTTON;
+            mOkButton = ControlBuilder.Button.CreateButton(okText, Confirm);
+            mCancelButton = ControlBuilder.Button.CreateButton(cancelText, Close);
 
-            okButton.style.minWidth = BUTTON_WIDTH;
-            cancelButton.style.minWidth = BUTTON_WIDTH;
+            mOkButton.style.minWidth = BUTTON_WIDTH;
+            mCancelButton.style.minWidth = BUTTON_WIDTH;
 
             container.Add(mRestoreDefaultButton);
 
             if (Application.platform == RuntimePlatform.WindowsEditor)
             {
-                container.Add(okButton);
-                container.Add(cancelButton);
+                container.Add(mOkButton);
+                container.Add(mCancelButton);
             }
             else
             {
-                container.Add(cancelButton);
-                container.Add(okButton);
+                container.Add(mCancelButton);
+                container.Add(mOkButton);
             }
 
             return container;
@@ -266,6 +253,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
         DropdownField mFontField;
         TextEditor mSampleTextEditor;
         Button mRestoreDefaultButton;
+        Button mOkButton;
+        Button mCancelButton;
 
         const float DIALOG_WIDTH = 510f;
         const float DIALOG_HEIGHT = 360f;

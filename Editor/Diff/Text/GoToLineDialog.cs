@@ -6,11 +6,26 @@ using UnityEngine.UIElements;
 
 using PlasticGui;
 
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
 namespace Unity.PlasticSCM.Editor.Diff.Text
 {
-    internal class GoToLineDialog : EditorWindow
+    internal class GoToLineDialog : PlasticDialog
     {
+        internal TextField LineNumberField { get { return mLineNumberField; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+
         internal static void Show(
+            int currentLine,
+            int totalLines,
+            Action<int> onGoToLine)
+        {
+            GoToLineDialog dialog = Create(currentLine, totalLines, onGoToLine);
+            dialog.Show(focusedWindow);
+        }
+
+        internal static GoToLineDialog Create(
             int currentLine,
             int totalLines,
             Action<int> onGoToLine)
@@ -19,43 +34,90 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
             dialog.mCurrentLine = currentLine;
             dialog.mTotalLines = totalLines;
             dialog.mOnGoToLine = onGoToLine;
-            dialog.titleContent = new GUIContent(
-                PlasticLocalization.GetString(PlasticLocalization.Name.GoToLine));
-
-            Vector2 size = new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT);
-            dialog.minSize = size;
-            dialog.maxSize = size;
-
-            dialog.ShowUtility();
+            return dialog;
         }
 
-        void CreateGUI()
+        internal static bool IsValidInput(string text, int totalLines)
         {
-            VisualElement root = rootVisualElement;
-            root.style.paddingTop = MARGIN;
-            root.style.paddingBottom = MARGIN;
-            root.style.paddingLeft = MARGIN;
-            root.style.paddingRight = MARGIN;
+            if (string.IsNullOrEmpty(text))
+                return false;
 
-            GoToLineDialogBody body = new GoToLineDialogBody(mCurrentLine, mTotalLines);
-            body.Confirmed += OnConfirmed;
-            body.Cancelled += Close;
+            int line;
+            if (!int.TryParse(text, out line))
+                return false;
 
-            root.Add(body);
+            return line >= 1 && line <= totalLines;
         }
 
-        void OnConfirmed(int line)
+        internal override void OkButtonAction()
         {
-            mOnGoToLine(line);
-            Close();
+            if (!IsValidInput(mLineNumberField.value, mTotalLines))
+                return;
+
+            mOnGoToLine?.Invoke(int.Parse(mLineNumberField.value));
+
+            base.OkButtonAction();
+        }
+
+        protected override Vector2 DefaultSize
+        {
+            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+        }
+
+        protected override string GetTitle()
+        {
+            return PlasticLocalization.GetString(PlasticLocalization.Name.GoToLine);
+        }
+
+        protected override void BuildComponents()
+        {
+            VisualElement inputArea = new VisualElement();
+
+            Label label = new Label(
+                string.Format(
+                    PlasticLocalization.GetString(PlasticLocalization.Name.LineNumberRange),
+                    1,
+                    mTotalLines));
+            label.style.marginBottom = 4;
+
+            mLineNumberField = new TextField();
+            mLineNumberField.value = mCurrentLine.ToString();
+            mLineNumberField.RegisterValueChangedCallback(OnLineNumberChanged);
+
+            inputArea.Add(label);
+            inputArea.Add(mLineNumberField);
+
+            AddComponents(inputArea);
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.GetString(PlasticLocalization.Name.OkButton),
+                OkButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.GetString(PlasticLocalization.Name.CancelButton),
+                CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mLineNumberField.schedule.Execute(() =>
+            {
+                mLineNumberField.Focus();
+                mLineNumberField.SelectAll();
+            });
+        }
+
+        void OnLineNumberChanged(ChangeEvent<string> e)
+        {
+            mOkButton.SetEnabled(IsValidInput(e.newValue, mTotalLines));
         }
 
         Action<int> mOnGoToLine;
         int mCurrentLine;
         int mTotalLines;
+        TextField mLineNumberField;
+        Button mOkButton;
+        Button mCancelButton;
 
         const float DIALOG_WIDTH = 300f;
         const float DIALOG_HEIGHT = 105f;
-        const float MARGIN = 12f;
     }
 }

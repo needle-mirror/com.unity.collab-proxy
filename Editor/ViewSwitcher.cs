@@ -104,7 +104,7 @@ namespace Unity.PlasticSCM.Editor
             LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
             WindowStatusBar windowStatusBar,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             INewChangesInWk newChangesInWk,
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
@@ -378,6 +378,16 @@ namespace Unity.PlasticSCM.Editor
             }
         }
 
+        internal void SetTabsHidden(bool bAreTabsHidden)
+        {
+            if (mbAreTabsHidden == bAreTabsHidden)
+                return;
+
+            mbAreTabsHidden = bAreTabsHidden;
+
+            UpdateTabsVisibility();
+        }
+
         internal void SidebarButtonsGUI()
         {
             GUILayout.BeginHorizontal();
@@ -535,9 +545,6 @@ namespace Unity.PlasticSCM.Editor
                     mIsGluonMode);
 
                 mViewHost.AddRefreshableView(ViewType.ShelvesView, ShelvesTab);
-
-                TrackFeatureUseEvent.For(
-                    mRepSpec, TrackFeatureUseEvent.Features.Shelves.OpenShelvesView);
             }
             else
             {
@@ -555,9 +562,6 @@ namespace Unity.PlasticSCM.Editor
                 BranchesTab = BuildBranchesTab(branchToSelect, false);
 
                 mViewHost.AddRefreshableView(ViewType.BranchesView, BranchesTab);
-
-                TrackFeatureUseEvent.For(
-                    mRepSpec, TrackFeatureUseEvent.Features.UnityPackage.OpenBranchesView);
             }
             else
             {
@@ -591,9 +595,6 @@ namespace Unity.PlasticSCM.Editor
                     mIsGluonMode);
 
                 mViewHost.AddRefreshableView(ViewType.LabelsView, LabelsTab);
-
-                TrackFeatureUseEvent.For(
-                    mRepSpec, TrackFeatureUseEvent.Features.UnityPackage.OpenLabelsView);
             }
 
             SetSelectedView(TabType.Labels);
@@ -611,9 +612,6 @@ namespace Unity.PlasticSCM.Editor
                     mParentWindow);
 
                 mViewHost.AddRefreshableView(ViewType.LocksView, LocksTab);
-
-                TrackFeatureUseEvent.For(
-                    mRepSpec, TrackFeatureUseEvent.Features.Locks.OpenLocksView);
             }
 
             SetSelectedView(TabType.Locks);
@@ -881,6 +879,7 @@ namespace Unity.PlasticSCM.Editor
                 mAssetStatusCache,
                 mSaveAssets,
                 mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
                 mWorkspaceOperationsMonitor,
                 mNewChangesInWk,
                 mPendingChangesUpdater,
@@ -1078,6 +1077,7 @@ namespace Unity.PlasticSCM.Editor
                 mWorkspaceWindow,
                 mAssetStatusCache,
                 mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
                 mPendingChangesUpdater,
                 mDeveloperIncomingChangesUpdater,
                 mShelvedChangesUpdater,
@@ -1229,6 +1229,7 @@ namespace Unity.PlasticSCM.Editor
                     mWorkspaceWindow,
                     mAssetStatusCache,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     mPendingChangesUpdater,
                     mDeveloperIncomingChangesUpdater,
                     mShelvedChangesUpdater,
@@ -1257,6 +1258,7 @@ namespace Unity.PlasticSCM.Editor
                 mWorkspaceWindow,
                 mAssetStatusCache,
                 mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
                 mPendingChangesUpdater,
                 mDeveloperIncomingChangesUpdater,
                 mShelvedChangesUpdater,
@@ -1405,31 +1407,39 @@ namespace Unity.PlasticSCM.Editor
 
             mState.SelectedTab = tab;
 
-            if (PendingChangesTab != null)
-                PendingChangesTab.IsVisible = tab == TabType.PendingChanges;
-
-            if (IncomingChangesTab != null)
-                IncomingChangesTab.IsVisible = tab == TabType.IncomingChanges;
-
-            if (ChangesetsTab != null)
-                ChangesetsTab.IsVisible = tab == TabType.Changesets;
-
-            if (ShelvesTab != null)
-                ShelvesTab.IsVisible = tab == TabType.Shelves;
-
-            if (BranchesTab != null)
-                BranchesTab.IsVisible = tab == TabType.Branches;
-
-            if (LabelsTab != null)
-                LabelsTab.IsVisible = tab == TabType.Labels;
+            UpdateTabsVisibility();
         }
 
+        void UpdateTabsVisibility()
+        {
+            TabType visibleTab = mbAreTabsHidden ? TabType.None : mState.SelectedTab;
+
+            if (PendingChangesTab != null)
+                PendingChangesTab.IsVisible = visibleTab == TabType.PendingChanges;
+
+            if (IncomingChangesTab != null)
+                IncomingChangesTab.IsVisible = visibleTab == TabType.IncomingChanges;
+
+            if (ChangesetsTab != null)
+                ChangesetsTab.IsVisible = visibleTab == TabType.Changesets;
+
+            if (ShelvesTab != null)
+                ShelvesTab.IsVisible = visibleTab == TabType.Shelves;
+
+            if (BranchesTab != null)
+                BranchesTab.IsVisible = visibleTab == TabType.Branches;
+
+            if (LabelsTab != null)
+                LabelsTab.IsVisible = visibleTab == TabType.Labels;
+        }
+
+        bool mbAreTabsHidden;
         SerializableViewSwitcherState mState;
 
         CheckShelvedChanges.IUpdateShelvedChangesNotification mUpdateShelvedChanges;
         ShelvedChangesUpdater mShelvedChangesUpdater;
         WorkspaceWindow mWorkspaceWindow;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly INewChangesInWk mNewChangesInWk;
         readonly PendingChangesUpdater mPendingChangesUpdater;
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;

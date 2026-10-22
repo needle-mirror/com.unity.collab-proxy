@@ -1,3 +1,5 @@
+using System;
+
 using UnityEditor;
 using UnityEngine;
 
@@ -12,9 +14,23 @@ namespace Unity.PlasticSCM.Editor.Views
         SwitchAndShelve.IEnableSwitchAndShelveFeatureDialog
     {
         internal EnableSwitchAndShelveFeature(RepositorySpec repSpec, EditorWindow window)
+            : this(repSpec, () => window)
+        {
+        }
+
+        internal EnableSwitchAndShelveFeature(
+            RepositorySpec repSpec,
+            IGetUVCSWindow window)
+            : this(repSpec, window.Get)
+        {
+        }
+
+        EnableSwitchAndShelveFeature(
+            RepositorySpec repSpec,
+            Func<EditorWindow> windowFunc)
         {
             mRepSpec = repSpec;
-            mWindow = window;
+            mWindowFunc = windowFunc;
         }
 
         bool SwitchAndShelve.IEnableSwitchAndShelveFeatureDialog.Show()
@@ -23,13 +39,13 @@ namespace Unity.PlasticSCM.Editor.Views
 
             GUIActionRunner.RunGUIAction(() =>
             {
-                result = EnableSwitchAndShelveFeatureDialog.Show(mRepSpec, mWindow);
+                result = EnableSwitchAndShelveFeatureDialog.Show(mRepSpec, mWindowFunc());
             });
 
             return result;
         }
 
-        readonly EditorWindow mWindow;
+        readonly Func<EditorWindow> mWindowFunc;
         readonly RepositorySpec mRepSpec;
     }
 

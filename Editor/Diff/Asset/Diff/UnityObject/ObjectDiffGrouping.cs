@@ -3,79 +3,81 @@ using UnityEngine;
 
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 {
-    // Restructures a flat list of ObjectDiffs into a tree where each Component
-    // diff is nested under its owning GameObject diff (creating a synthetic
-    // Unchanged container when the GameObject itself has no own changes).
-    // Sorts each GameObject's components to match the inspector order.
+    // Restructures a flat list of pairs into a tree where each Component pair is
+    // nested under its owning GameObject pair (creating a synthetic Unchanged
+    // container when the GameObject itself has no own changes). Sorts each
+    // GameObject's components to match the inspector order.
     internal static class ObjectDiffGrouping
     {
-        internal static void GroupComponentsUnderGameObjects(List<ObjectDiff> objectDiffs)
+        internal static void GroupComponentsUnderGameObjects(List<ObjectDiffPair> pairs)
         {
-            Dictionary<GameObject, ObjectDiff> goDiffs = new Dictionary<GameObject, ObjectDiff>();
+            Dictionary<GameObject, ObjectDiffPair> goPairs =
+                new Dictionary<GameObject, ObjectDiffPair>();
 
-            foreach (ObjectDiff diff in objectDiffs)
+            foreach (ObjectDiffPair pair in pairs)
             {
-                if (diff.SrcObject is GameObject srcGo) goDiffs[srcGo] = diff;
-                if (diff.DstObject is GameObject dstGo) goDiffs[dstGo] = diff;
+                if (pair.SrcObject is GameObject srcGo) goPairs[srcGo] = pair;
+                if (pair.DstObject is GameObject dstGo) goPairs[dstGo] = pair;
             }
 
-            List<ObjectDiff> topLevel = new List<ObjectDiff>(objectDiffs.Count);
+            List<ObjectDiffPair> topLevel = new List<ObjectDiffPair>(pairs.Count);
 
-            foreach (ObjectDiff diff in objectDiffs)
+            foreach (ObjectDiffPair pair in pairs)
             {
-                Component c = (diff.DstObject ?? diff.SrcObject) as Component;
+                Component c = (pair.DstObject ?? pair.SrcObject) as Component;
                 if (c == null)
                 {
-                    topLevel.Add(diff);
+                    topLevel.Add(pair);
                     continue;
                 }
 
-                ObjectDiff parent = GetOrCreateGameObjectDiff(diff, goDiffs, topLevel);
-                if (parent.ComponentDiffs == null)
-                    parent.ComponentDiffs = new List<ObjectDiff>();
-                parent.ComponentDiffs.Add(diff);
+                ObjectDiffPair parent = GetOrCreateGameObjectPair(pair, goPairs, topLevel);
+                if (parent.ComponentPairs == null)
+                    parent.ComponentPairs = new List<ObjectDiffPair>();
+                parent.ComponentPairs.Add(pair);
             }
 
-            objectDiffs.Clear();
-            objectDiffs.AddRange(topLevel);
+            pairs.Clear();
+            pairs.AddRange(topLevel);
 
-            foreach (ObjectDiff diff in objectDiffs)
-                SortComponentsByGameObjectOrder(diff);
+            foreach (ObjectDiffPair pair in pairs)
+                SortComponentsByGameObjectOrder(pair);
         }
 
-        static ObjectDiff GetOrCreateGameObjectDiff(
-            ObjectDiff componentDiff,
-            Dictionary<GameObject, ObjectDiff> goDiffs,
-            List<ObjectDiff> topLevel)
+        static ObjectDiffPair GetOrCreateGameObjectPair(
+            ObjectDiffPair componentPair,
+            Dictionary<GameObject, ObjectDiffPair> goPairs,
+            List<ObjectDiffPair> topLevel)
         {
-            GameObject srcParent = (componentDiff.SrcObject as Component)?.gameObject;
-            GameObject dstParent = (componentDiff.DstObject as Component)?.gameObject;
+            GameObject srcParent = (componentPair.SrcObject as Component)?.gameObject;
+            GameObject dstParent = (componentPair.DstObject as Component)?.gameObject;
 
-            if (srcParent != null && goDiffs.TryGetValue(srcParent, out ObjectDiff existing))
+            if (srcParent != null && goPairs.TryGetValue(srcParent, out ObjectDiffPair existing))
                 return existing;
-            if (dstParent != null && goDiffs.TryGetValue(dstParent, out existing))
+            if (dstParent != null && goPairs.TryGetValue(dstParent, out existing))
                 return existing;
 
-            ObjectDiff container = new ObjectDiff
+            ObjectDiffPair container = new ObjectDiffPair
             {
                 SrcObject = srcParent,
                 DstObject = dstParent,
-                DiffType = DiffType.Unchanged
+                Diff = { DiffType = DiffType.Unchanged }
             };
 
-            if (srcParent != null) goDiffs[srcParent] = container;
-            if (dstParent != null) goDiffs[dstParent] = container;
+            if (srcParent != null) goPairs[srcParent] = container;
+            if (dstParent != null) goPairs[dstParent] = container;
             topLevel.Add(container);
 
             return container;
         }
 
-        static void SortComponentsByGameObjectOrder(ObjectDiff gameObjectDiff)
+        static void SortComponentsByGameObjectOrder(ObjectDiffPair gameObjectPair)
         {
-            if (gameObjectDiff.ComponentDiffs == null)
+            if (gameObjectPair.ComponentPairs == null)
                 return;
 
-            GameObject go = (gameObjectDiff.DstObject ?? gameObjectDiff.SrcObject) as GameObject;
+            GameObject go =
+                (gameObjectPair.DstObject ?? gameObjectPair.SrcObject) as GameObject;
             if (go == null)
                 return;
 
@@ -89,7 +91,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                     orderIndex[orderedComponents[i]] = i;
             }
 
-            gameObjectDiff.ComponentDiffs.Sort((a, b) =>
+            gameObjectPair.ComponentPairs.Sort((a, b) =>
             {
                 int ia = GetComponentOrder(a, orderIndex);
                 int ib = GetComponentOrder(b, orderIndex);
@@ -98,14 +100,14 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         }
 
         static int GetComponentOrder(
-            ObjectDiff diff,
+            ObjectDiffPair pair,
             Dictionary<Component, int> orderIndex)
         {
-            if (diff.DstObject is Component dstComp
+            if (pair.DstObject is Component dstComp
                 && orderIndex.TryGetValue(dstComp, out int dstIdx))
                 return dstIdx;
 
-            if (diff.SrcObject is Component srcComp
+            if (pair.SrcObject is Component srcComp
                 && orderIndex.TryGetValue(srcComp, out int srcIdx))
                 return srcIdx;
 

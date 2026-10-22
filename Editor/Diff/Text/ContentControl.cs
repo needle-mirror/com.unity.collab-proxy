@@ -199,8 +199,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
 
                     if (waiter.Exception != null)
                     {
-                        MergetoolExceptionsHandler.DisplayException(
-                            waiter.Exception);
+                        ExceptionsHandler.DisplayException(waiter.Exception);
                         return;
                     }
 

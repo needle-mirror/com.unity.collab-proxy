@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using UnityEditor;
 using UnityEditor.UIElements;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
@@ -40,7 +41,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         IVirtualCanvasUpdateVisualsListener,
         IVirtualCanvasUpdateListener,
         FiltersPanel.IFilterableView,
-        BranchExplorerOptionsWindow.IBranchExplorerView
+        BranchExplorerOptionsWindow.IBranchExplorerView,
+        ShowObjectInBranchExplorer.IView
     {
         internal BranchExplorerViewer BranchExplorerViewer { get { return mBranchExplorerViewer; } }
 
@@ -54,6 +56,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         {
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
+            mParentWindow = window;
+            mShowObjectInBranchExplorer = new ShowObjectInBranchExplorer(this);
 
             CreateGUI(repSpec, restApi, processExecutor, showDownloadPlasticExeWindow, window);
 
@@ -118,6 +122,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
                     if (waiter.Exception != null)
                     {
+                        mShowObjectInBranchExplorer.CancelPendingShow();
                         ExceptionsHandler.DisplayException(waiter.Exception);
                         return;
                     }
@@ -133,6 +138,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         {
             try
             {
+                if (mShowObjectInBranchExplorer.ShowPending())
+                    return;
+
                 if (mIsPendingToApplySearch)
                 {
                     ApplySearch();
@@ -169,39 +177,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
         void IFocusedObjectObserver.DelayedFocusedObjectChanged(ObjectDrawInfo focusedObject)
         {
-            schedule.Execute(() =>
-            {
-                TrackDelayedFocusedObjectChangedEvent(focusedObject, mRepSpec);
-            });
-
             mSelectedObjectDataUpdater.UpdateDisplayData(focusedObject);
-        }
-
-        static void TrackDelayedFocusedObjectChangedEvent(ObjectDrawInfo focusedObject, RepositorySpec repSpec)
-        {
-            if (focusedObject is ChangesetDrawInfo)
-            {
-                TrackFeatureUseEvent.For(
-                    repSpec,
-                    TrackFeatureUseEvent.Features.BranchExplorer.SelectChangeset);
-                return;
-            }
-
-            if (focusedObject is BranchDrawInfo)
-            {
-                TrackFeatureUseEvent.For(
-                    repSpec,
-                    TrackFeatureUseEvent.Features.BranchExplorer.SelectBranch);
-                return;
-            }
-
-            if (focusedObject is LabelDrawInfo)
-            {
-                TrackFeatureUseEvent.For(
-                    repSpec,
-                    TrackFeatureUseEvent.Features.BranchExplorer.SelectLabel);
-                return;
-            }
         }
 
         void IVirtualCanvasUpdateListener.OnDelayedCanvasUpdate()
@@ -253,6 +229,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 return;
 
             mIsUpdating = true;
+
+            // queued before the reload so the visuals updated
+            // callback navigates to it on the refreshed layout
+            if (objectToSelect != null)
+                mShowObjectInBranchExplorer.Show(objectToSelect);
 
             CheckRepositorySpecChanged();
 
@@ -318,6 +299,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
                         if (waiter.Exception != null)
                         {
+                            mShowObjectInBranchExplorer.CancelPendingShow();
                             ExceptionsHandler.DisplayException(waiter.Exception);
                             return;
                         }
@@ -326,8 +308,6 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
                         RefreshSearchResultsIfNeeded();
                         UpdateEmptyStateVisibility();
-
-                        mBranchExplorerViewer.SelectObject(objectToSelect);
 
                         /*mFiltersPanel.SetData(
                             UserFilterModel.ToModel(availableUsers),
@@ -342,6 +322,74 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                         mIsUpdating = false;
                     }
                 });
+        }
+
+        internal void ShowObject(RepObjectInfo objectToShow)
+        {
+            mShowObjectInBranchExplorer.Show(objectToShow);
+        }
+
+        RepositorySpec ShowObjectInBranchExplorer.IView.RepSpec
+        {
+            get { return mRepSpec; }
+        }
+
+        WorkspaceUIConfiguration ShowObjectInBranchExplorer.IView.Config
+        {
+            get { return mConfig; }
+        }
+
+        BrExLayout ShowObjectInBranchExplorer.IView.ExplorerLayout
+        {
+            get { return mBranchExplorerViewer.ExplorerLayout; }
+        }
+
+        bool ShowObjectInBranchExplorer.IView.IsRefreshing
+        {
+            get { return mIsUpdating; }
+        }
+
+        bool ShowObjectInBranchExplorer.IView.CanWidenDateFilter
+        {
+            get { return mConfig != null; }
+        }
+
+        void ShowObjectInBranchExplorer.IView.SelectObject(ObjectDrawInfo drawInfo)
+        {
+            // centered because the user did not have the object on screen:
+            // the other callers keep scrolling only when it is not visible
+            mBranchExplorerViewer.SelectObject(drawInfo, ScrollPosition.Center);
+
+            // only this flow shows an object on demand, so only here the
+            // diagram takes the focus and the keyboard navigation continues
+            // from the object, as it does after a click
+            mBranchExplorerViewer.FocusCanvas();
+        }
+
+        void ShowObjectInBranchExplorer.IView.SaveConfiguration()
+        {
+            mConfig.Save(mWkInfo);
+        }
+
+        void ShowObjectInBranchExplorer.IView.LoadFiltersConfiguration()
+        {
+            mFiltersPanel.LoadConfiguration();
+        }
+
+        void ShowObjectInBranchExplorer.IView.Refresh()
+        {
+            ((IQueryRefreshableView)this).RefreshAndSelect(null);
+        }
+
+        void ShowObjectInBranchExplorer.IView.ShowObjectNotVisibleWarning()
+        {
+            mParentWindow.ShowNotification(new GUIContent(
+                PlasticLocalization.Name.ObjectNotVisibleInBranchExplorer.GetString()));
+        }
+
+        void ShowObjectInBranchExplorer.IView.Post(Action action)
+        {
+            schedule.Execute(action);
         }
 
         void SetWorkingObjectInfo(WorkingObjectInfo workingObjectInfo)
@@ -753,6 +801,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         bool mIsPendingToApplySearch;
         bool mIsFirstLoad = true;
 
+        ShowObjectInBranchExplorer mShowObjectInBranchExplorer;
+
         WorkspaceUIConfiguration mConfig;
         ToolbarButton mRefreshButton;
         FiltersPanel mFiltersPanel;
@@ -762,5 +812,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         BrExSearchField mSearchField;
 
         SelectedObjectDataUpdater mSelectedObjectDataUpdater;
+
+        readonly EditorWindow mParentWindow;
     }
 }

@@ -5,6 +5,7 @@ using Unity.Scripting.LifecycleManagement;
 #endif
 
 using Codice.Client.Common.Threading;
+using PlasticGui.EventTracking;
 using Unity.PlasticSCM.Editor.UI;
 
 namespace Unity.PlasticSCM.Editor
@@ -59,7 +60,14 @@ namespace Unity.PlasticSCM.Editor
                 throw ex;
 
             GUIActionRunner.RunGUIAction(delegate {
-                ExceptionsHandler.HandleException("HandleUnhandledException", ex);
+                string applicationDataPath = ApplicationDataPath.Get();
+
+                ExceptionsHandler.TrackAndHandleUnhandledException(
+                    ex,
+                    args.IsTerminating,
+                    () => GetEventCloudOrganization.FromWorkspace(
+                        FindWorkspace.InfoForApplicationPath(
+                            applicationDataPath, PlasticGui.Plastic.API)));
             });
         }
     }

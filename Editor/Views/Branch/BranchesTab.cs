@@ -40,6 +40,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         IRefreshableView,
         IQueryRefreshableView,
         IBranchMenuOperations,
+        IShowInBranchExplorerMenuOperations,
         ILaunchCodeReviewWindow,
         IGetQueryText,
         IGetFilter,
@@ -71,11 +72,12 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isGluonMode,
             bool showHiddenBranches)
         {
             mWkInfo = wkInfo;
+            mRepSpec = PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo);
             mViewHost = viewHost;
             mWorkspaceWindow = workspaceWindow;
             mGluonUpdateReport = gluonUpdateReport;
@@ -94,11 +96,11 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
             mProgressControls = new ProgressControlsForViews();
             mShelvePendingChangesQuestionerBuilder =
-                new ShelvePendingChangesQuestionerBuilder(parentWindow);
+                new ShelvePendingChangesQuestionerBuilder(mParentWindow);
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
-                PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
+                mRepSpec,
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mFillBranchesView = new FillBranchesView(
                 wkInfo,
@@ -119,8 +121,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 ViewType.BranchesView,
                 mProgressControls,
                 updateReport,
-                new ApplyShelveReport(parentWindow),
-                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, parentWindow),
+                new ApplyShelveReport(mParentWindow),
+                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, mParentWindow),
                 mShelvePendingChangesQuestionerBuilder,
                 new ApplyShelveWithConflictsQuestionerBuilder(),
                 pendingChangesUpdater,
@@ -149,7 +151,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal SerializableBranchesTabState GetSerializableState()
@@ -232,7 +234,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 null : new List<IPlasticTreeNode> { new BranchTreeNode(
                     null, (BranchInfo)objectToSelect, null) };
 
-            if (branchesToSelect == null && EditorWindow.focusedWindow == mParentWindow)
+            if (branchesToSelect == null && EditorWindow.focusedWindow == mParentWindow.Get())
                 Selection.activeObject = null;
 
             mFillBranchesView.FillView(
@@ -256,9 +258,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             return BranchesSelection.GetSelectedVisibleBranchesCount(mBranchesListView);
         }
 
-        bool IBranchMenuOperations.AreHiddenBranchesShown()
+        BranchSelectionHiddenState IBranchMenuOperations.GetSelectedBranchesHiddenState()
         {
-            return mShowHiddenBranches;
+            return mShowHiddenBranches ?
+                BranchSelectionHiddenState.AllHidden: BranchSelectionHiddenState.AllNonHidden;
         }
 
         void IBranchMenuOperations.CreateBranch()
@@ -314,7 +317,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             BranchRenameData branchRenameData = RenameBranchDialog.GetBranchRenameData(
                 repSpec,
                 branchInfo,
-                mParentWindow);
+                mParentWindow.Get());
 
             mBranchOperations.RenameBranch(branchRenameData);
         }
@@ -338,7 +341,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         {
             var branchesToDelete = BranchesSelection.GetSelectedBranches(mBranchesListView);
 
-            if (!DeleteBranchDialog.ConfirmDelete(mParentWindow, branchesToDelete))
+            if (!DeleteBranchDialog.ConfirmDelete(mParentWindow.Get(), branchesToDelete))
                 return;
 
             mBranchOperations.DeleteBranch(
@@ -388,6 +391,24 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void IBranchMenuOperations.ViewPermissions() { }
 
+        bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
+        {
+            return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
+                BranchesSelection.GetSelectedVisibleBranchesCount(mBranchesListView),
+                BranchesSelection.GetSelectedRepository(mBranchesListView),
+                mRepSpec);
+        }
+
+        void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
+        {
+            BranchInfo branchToShow = BranchesSelection.GetSelectedBranch(mBranchesListView);
+
+            if (branchToShow == null)
+                return;
+
+            ShowWindow.BranchExplorer().ShowObject(branchToShow);
+        }
+
         string IGetQueryText.Get()
         {
             return QueryConstants.BuildBranchesQuery(
@@ -428,7 +449,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void OnDelayedSelectionChanged()
         {
-            if (EditorWindow.focusedWindow != mParentWindow)
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
             if (!IsVisible)
@@ -585,10 +606,16 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 UnityConstants.BRANCHES_TABLE_SETTINGS_NAME,
                 (int)BranchesListColumn.CreationDate, false);
 
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
             mBranchesListView = new BranchesListView(
                 headerState,
                 BranchesListHeaderState.GetColumnNames(),
-                new BranchesViewMenu(this, mGluonIncomingChangesUpdater != null),
+                new BranchesViewMenu(
+                    this,
+                    showInBranchExplorerMenuOperations,
+                    mGluonIncomingChangesUpdater != null),
                 fillBranchesView,
                 fillBranchesView,
                 () => mShowHiddenBranches,
@@ -613,7 +640,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         readonly IShelvePendingChangesQuestionerBuilder mShelvePendingChangesQuestionerBuilder;
         readonly ProgressControlsForViews mProgressControls;
         readonly bool mIsGluonMode;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly IPendingChangesUpdater mPendingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;
@@ -625,5 +652,6 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         readonly WorkspaceWindow mWorkspaceWindow;
         readonly ViewHost mViewHost;
         readonly WorkspaceInfo mWkInfo;
+        readonly RepositorySpec mRepSpec;
     }
 }

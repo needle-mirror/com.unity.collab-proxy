@@ -18,8 +18,8 @@ using PlasticGui.Help;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.BranchExplorer.Search;
-using PlasticGui.WorkspaceWindow.Configuration;
 using PlasticGui.WorkspaceWindow.MergeRequest;
+using PlasticGui.WorkspaceWindow.Configuration;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.Tool;
@@ -197,7 +197,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             if (homeDrawInfo == null || homeDrawInfo.Visual == null)
                 return;
 
-            NavigateToShape((VirtualShape)homeDrawInfo.Visual, selectShape, animate);
+            NavigateToShape(
+                (VirtualShape)homeDrawInfo.Visual,
+                selectShape,
+                ScrollPosition.IntoView,
+                animate);
         }
 
         internal void RestoreRelativePosition()
@@ -263,8 +267,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             mScrollViewer.OnScrollChanged -= OnScrollChanged;
             mScrollViewer.UnregisterCallback<MouseDownEvent>(OnMouseDown);
             mScrollViewer.UnregisterCallback<KeyDownEvent>(OnKeyDown);
-            mScrollViewer.UnregisterCallback<PointerMoveEvent>(
-                OnPointerMoveResetPressedState);
+            UnregisterCallback<ContextualMenuPopulateEvent>(OnPopulateContextMenu);
 
             mScrollViewer.Dispose();
             mExplorerLayout = null;
@@ -273,20 +276,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             mPan.Dispose();
         }
 
-        internal void SelectObject(RepObjectInfo objectToSelect)
-        {
-            /*if (objectToSelect == null)
-                return;
-
-            ObjectDraw drawToSelect = GetDrawObject(objectToSelect);
-
-            if (drawToSelect == null)
-                return;
-
-            SelectObject(drawToSelect);*/
-        }
-
-        internal void SelectObject(ObjectDrawInfo targetObject)
+        internal void SelectObject(
+            ObjectDrawInfo targetObject,
+            ScrollPosition scrollPosition = ScrollPosition.IntoView)
         {
             if (targetObject == null)
                 return;
@@ -297,12 +289,19 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             if (targetVirtualShape == null)
                 return;
 
-            NavigateToShape(targetVirtualShape);
+            NavigateToShape(
+                targetVirtualShape, selectShape: true, scrollPosition);
+        }
+
+        internal void FocusCanvas()
+        {
+            mScrollViewer.Focus();
         }
 
         void BranchExplorerSearch.IBrExNavigate.NavigateToShape(IVirtualShape shape, bool animate)
         {
-            NavigateToShape((VirtualShape)shape, animate);
+            NavigateToShape(
+                (VirtualShape)shape, selectShape: true, ScrollPosition.IntoView, animate);
         }
 
         void BrExShape.IBrExShapeClickListener.OnShapeClicked(
@@ -311,35 +310,15 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             SelectShape(shape, isMultiSelection);
         }
 
-        void BrExShape.IBrExShapeClickListener.OnContextMenuRequested()
+        void BrExShape.IBrExShapeClickListener.OnContextMenuRequested(
+            BrExShape shape, EventBase triggerEvent)
         {
-            mBranchExplorerViewMenu.Popup();
-            mPendingPointerReset = true;
+            mScrollViewer.panel?.contextualMenuManager?.DisplayMenu(triggerEvent, shape);
         }
 
-        void OnPointerMoveResetPressedState(PointerMoveEvent evt)
+        void OnPopulateContextMenu(ContextualMenuPopulateEvent evt)
         {
-            if (!mPendingPointerReset)
-                return;
-
-            mPendingPointerReset = false;
-
-            // The IMGUI GenericMenu consumes the right-button PointerUp,
-            // leaving UIElements with pressedButtons bit 2 (right button)
-            // permanently set. This breaks hover detection on shapes
-            // because PointerEnterEvent.pressedButtons != 0.
-            // A synthetic MouseUp clears the stale state.
-            schedule.Execute(() =>
-            {
-                if (panel == null)
-                    return;
-
-                using (var upEvt = MouseUpEvent.GetPooled(
-                    new Event { type = EventType.MouseUp, button = 1 }))
-                {
-                    panel.visualTree.SendEvent(upEvt);
-                }
-            });
+            mBranchExplorerViewMenu?.Populate(evt.menu);
         }
 
         internal void Redraw()
@@ -359,7 +338,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
         void IBrExNavigate.NavigateToShape(VirtualShape shape, bool animate)
         {
-            NavigateToShape(shape, animate);
+            NavigateToShape(
+                shape, selectShape: true, ScrollPosition.IntoView, animate);
         }
 
         void SelectShape(
@@ -442,10 +422,20 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             evt.StopPropagation();
         }
 
-        void NavigateToShape(VirtualShape shape, bool selectShape = true, bool animate = true)
+        void NavigateToShape(
+            VirtualShape shape,
+            bool selectShape = true,
+            ScrollPosition scrollPosition = ScrollPosition.IntoView,
+            bool animate = true)
         {
             if (selectShape)
                 SelectShape(shape, false);
+
+            if (scrollPosition == ScrollPosition.Center)
+            {
+                mZoom.ScrollToCenter(shape.BoundsForNavigation, animate);
+                return;
+            }
 
             mZoom.ScrollIntoView(shape.BoundsForNavigation, animate);
         }
@@ -544,8 +534,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             mScrollViewer.tabIndex = 0;
             mScrollViewer.RegisterCallback<MouseDownEvent>(OnMouseDown);
             mScrollViewer.RegisterCallback<KeyDownEvent>(OnKeyDown);
-            mScrollViewer.RegisterCallback<PointerMoveEvent>(
-                OnPointerMoveResetPressedState);
+            RegisterCallback<ContextualMenuPopulateEvent>(OnPopulateContextMenu);
 
             mScrollViewer.style.flexGrow = 1;
 
@@ -747,7 +736,6 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         BrExZoom mZoom;
         BrExPan mPan;
         BranchExplorerViewMenu mBranchExplorerViewMenu;
-        bool mPendingPointerReset;
         readonly BranchExplorerSearch mSearchHandler;
         readonly BranchExplorerSelection mSelectionHandler;
         readonly IIssueTrackerExtension mIssueTracker;

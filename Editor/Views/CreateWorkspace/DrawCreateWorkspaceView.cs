@@ -189,7 +189,7 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
             ref CreateWorkspaceViewState state)
         {
             EditorGUILayout.BeginVertical();
-            DoLabel(
+            DoQuestionLabel(
                 PlasticLocalization.GetString(PlasticLocalization.Name.WorkPreferenceQuestion));
 
             if (DoRadioButton(
@@ -342,6 +342,13 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
         {
             Rect rect = GUILayoutUtility.GetRect(new GUIContent(labelText), EditorStyles.textField);
             rect.width = LABEL_WIDTH;
+
+            GUI.Label(rect, labelText, EditorStyles.label);
+        }
+
+        static void DoQuestionLabel(string labelText)
+        {
+            Rect rect = GUILayoutUtility.GetRect(new GUIContent(labelText), EditorStyles.textField);
 
             GUI.Label(rect, labelText, EditorStyles.label);
         }

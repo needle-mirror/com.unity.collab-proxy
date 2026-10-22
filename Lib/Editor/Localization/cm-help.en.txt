@@ -3829,7 +3829,8 @@ Usage:
                            [--^automaticresolution=<conflict-types>[;...]]
                            [--^subtractive] [--^mount] [--^printcontributors]
                            [--^noprintoperations] [--^silent]
-                           [(--^to=<brspec> | --^destination=<brspec>)[--^shelve]]
+                           [(--^to=<brspec> | --^destination=<brspec>)[--^shelve]
+                             [--^fileconflictsresolutionsfile=<path>]]
                            [--^no-dst-changes]
                            [-^c=<str_comment> | --^commentsfile=<comments_file>]
                            [--^resolveconflict --^conflict=<index>
@@ -3909,6 +3910,16 @@ Options:
                               have changes (the destination changeset is also
                               the common ancestor). When there are changes on
                               the destination, the merge is not allowed.
+    --^fileconflictsresolutionsfile
+                              Resolves the file conflicts of a merge-to with
+                              the resolutions in the specified JSON file,
+                              without asking: for each file, keep one
+                              contributor or use a file already merged.
+                              The file takes precedence over '--^keepsource'
+                              and '--^keepdestination', which still apply to
+                              the conflicts not in the file.
+                              Only available together with '--^to' and
+                              '--^merge'. See Remarks for more info.
     -^c                        Applies the specified comment to the changeset
                               created in the merge operation.
     --^commentsfile            Applies the comment in the specified file to the
@@ -4040,6 +4051,32 @@ Remarks:
               conflictive piece of code (each conflict).
     ^forced   Always try to solve all non-automatic conflicts.
 
+    To resolve the file conflicts of a merge-to without asking, use
+    '--^fileconflictsresolutionsfile' with a UTF-8 JSON file like this one:
+
+        {
+          "resolutions": [
+            { "path": "/src/Player.cs", "resultFile": "/tmp/merged/Player.cs" },
+            { "path": "/art/logo.png", "keep": "source" },
+            { "path": "/README.md", "keep": "destination" }
+          ]
+        }
+
+    - "path" is the path of a conflicting file, exactly as the first field of
+      its FILE_CONFLICT line in the output of
+      'cm ^merge <source_spec> --^to=<brspec> --^machinereadable'. That is its
+      path on the destination. A file inside a writable xlink uses its full
+      path, starting with the path of the xlink.
+    - "keep" is "source" or "destination": the file keeps the revision of that
+      contributor.
+    - "resultFile" is the absolute path of a local file whose content becomes,
+      as it is, the result of merging that file.
+    Each resolution has either "keep" or "resultFile". The merge tool never
+    opens for the files in the list. Conflicts not in the list are resolved
+    as without this option (for example, with '--^keepdestination'). If any
+    resolution is not valid, nothing is merged. The command never changes or
+    deletes the JSON file nor the result files.
+
     These are the options that are mainly used by plugins and integrations:
 
     - '--^resolveconflict' to solve a directory conflict. You also have to
@@ -4104,6 +4141,12 @@ Examples:
     cm ^merge ^sh:2 --^to=^br:/main --^merge --^no-dst-changes
     (Applies the shelve 2 into 'main' only if it was created from the current
     'main' head')
+
+    cm ^merge ^br:/main/task001 --^to=^br:/main --^merge --^keepdestination \
+        --^fileconflictsresolutionsfile=/tmp/resolutions.json
+    (Does a merge-to from 'task001' to 'main'. The file conflicts listed in
+    'resolutions.json' are resolved as it says, and the rest keep the
+    destination.)
 
     cm ^merge --^machinereadable --^startlineseparator=start@_@line \
         --^endlineseparator=new@_@line --^fieldseparator=def#_#sep \
@@ -7128,7 +7171,7 @@ Sets an attribute on a given object.
 == CMD_USAGE_ATTRIBUTE_SET ==
 Usage:
 
-    cm ^attribute | ^att ^set <att_spec> <object_spec> <att_value>
+    cm ^attribute | ^att ^set <att_spec> <object_spec> <att_value> | --^valuecontents=<value_file>
 
     att_spec           Attribute specification. (Use 'cm ^help ^objectspec' to
                        learn more about attribute specs.)
@@ -7138,6 +7181,12 @@ Usage:
                        (Use 'cm ^help ^objectspec' to learn more about specs.)
     att_value          The attribute value to set to the object.
 
+Options:
+
+    --valuecontents    Reads the attribute value from the specified file
+                       instead of the command line. Cannot be combined with
+                       <att_value>.
+
 == CMD_HELP_ATTRIBUTE_SET ==
 Remarks:
 
@@ -7145,6 +7194,10 @@ Remarks:
     this object.
     Attributes can be set on the following objects: branches, changesets,
     shelvesets, labels, items, and revisions.
+
+    Use --^valuecontents to set an attribute value that contains special
+    characters (such as URLs with '?' or '&') or multi-line text that is
+    difficult to pass on the command line.
 
 Examples:
 
@@ -7154,6 +7207,10 @@ Examples:
     cm ^att ^set ^att:integrated@reptest@server2:8084 ^lb:LB008@reptest@server2:8084 yes
     (Sets attribute 'integrated' to label 'LB008' in repository 'reptest' with
     value 'yes'.)
+
+    cm ^attribute ^set ^att:results ^br:/main/SCM105 --^valuecontents=results.txt
+    (Sets attribute 'results' to branch 'SCM105' reading the value from the
+    file 'results.txt'.)
 
 == CMD_DESCRIPTION_SETOWNER ==
 Sets the owner of an object.
@@ -9313,6 +9370,12 @@ Search types:
                                     during the moved items search. By default,
                                     only those binary files that have the same
                                     extension will be processed.
+    --^prefersamenamematch          When several moved candidates have identical
+                                    content (or the same similarity), pair the
+                                    one whose filename matches the original.
+                                    This avoids scrambled move pairings, but
+                                    can noticeably slow down the moved items
+                                    search on large folder renames.
     --^private                      Prints non controlled items.
     --^ignored                      Prints ignored items.
     --^hiddenchanged                Prints hidden changed items. (Includes 

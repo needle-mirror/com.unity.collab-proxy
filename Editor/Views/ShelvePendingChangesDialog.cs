@@ -14,16 +14,26 @@ namespace Unity.PlasticSCM.Editor.Views
         IShelvePendingChangesQuestionerBuilder
     {
         internal ShelvePendingChangesQuestionerBuilder(EditorWindow window)
+            : this(() => window)
         {
-            mWindow = window;
+        }
+
+        internal ShelvePendingChangesQuestionerBuilder(IGetUVCSWindow window)
+            : this(window.Get)
+        {
+        }
+
+        ShelvePendingChangesQuestionerBuilder(Func<EditorWindow> windowFunc)
+        {
+            mWindowFunc = windowFunc;
         }
 
         public IShelvePendingChangesQuestioner Get()
         {
-            return new ShelvePendingChangesQuestioner(mWindow);
+            return new ShelvePendingChangesQuestioner(mWindowFunc());
         }
 
-        readonly EditorWindow mWindow;
+        readonly Func<EditorWindow> mWindowFunc;
     }
 
     internal class ShelvePendingChangesQuestioner : IShelvePendingChangesQuestioner

@@ -35,7 +35,7 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             mLabelElement.style.flexGrow = 1;
 
             VisualElement chevron = new VisualElement();
-            chevron.AddToClassList("unity-base-popup-field__arrow");
+            chevron.AddToClassList(Styles.DROPDOWN_ARROW_CLASS_NAME);
             chevron.style.marginLeft = 4;
 
             mButton = new ToolbarButton(OnButtonClick);

@@ -99,6 +99,13 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Zoom
             if (rect.Overlaps(visibleFrame)) // already visible
                 return;
 
+            ScrollToCenter(rect, animate);
+        }
+
+        internal void ScrollToCenter(Rect rect, bool animate = true)
+        {
+            StopAnimations();
+
             // Scroll to center the rectangle on the visible area
             Vector2 targetPoint = new Vector2(
                 (rect.x + rect.width / 2) * ZoomLevel,

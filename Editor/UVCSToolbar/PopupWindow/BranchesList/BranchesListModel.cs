@@ -2,7 +2,7 @@ using System;
 
 using Codice.CM.Common;
 using PlasticGui;
-using PlasticGui.WorkspaceWindow.Topbar.WorkingObjectInfo.BranchesList;
+using PlasticGui.WorkspaceWindow.BranchesList;
 
 namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.BranchesList
 {

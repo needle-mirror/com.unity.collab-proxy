@@ -43,7 +43,8 @@ namespace Unity.PlasticSCM.Editor
         GluonCheckIncomingChanges.IAutoRefreshIncomingChangesView,
         GluonCheckIncomingChanges.IUpdateIncomingChanges,
         CheckPendingChanges.IPendingChangesView,
-        CheckPendingChanges.IUpdatePendingChanges
+        CheckPendingChanges.IUpdatePendingChanges,
+        IGetUVCSWindow
     {
         internal static UVCSPlugin Instance
         {
@@ -244,7 +245,7 @@ namespace Unity.PlasticSCM.Editor
             AssetsProcessors.Enable(
                 mWkInfo.ClientPath, uvcsAssetsProcessor, mAssetStatusCache);
             ProjectViewUVCSAssetMenu.Enable(
-                mWkInfo, PlasticGui.Plastic.API, mAssetStatusCache);
+                mWkInfo, PlasticGui.Plastic.API, mAssetStatusCache, mIsGluonMode);
             DrawProjectOverlay.Enable(
                 mWkInfo.ClientPath, mAssetStatusCache);
             DrawInspectorOperations.Enable(
@@ -253,7 +254,7 @@ namespace Unity.PlasticSCM.Editor
                 mWkInfo, PlasticGui.Plastic.API,
                 mWorkspaceOperationsMonitor, mAssetStatusCache);
             HierarchyExtensions.Enable(
-                mWkInfo, PlasticGui.Plastic.API, mAssetStatusCache);
+                mWkInfo, PlasticGui.Plastic.API, mAssetStatusCache, mIsGluonMode);
 
             EnsureServerConnectionAsync(mWkInfo, mUVCSConnectionMonitor);
 
@@ -370,6 +371,11 @@ namespace Unity.PlasticSCM.Editor
                 PlasticLocalization.GetString(PlasticLocalization.Name.OperationRunning),
                 PlasticLocalization.GetString(PlasticLocalization.Name.ConfirmClosingRunningOperation),
                 PlasticLocalization.GetString(PlasticLocalization.Name.YesButton));
+        }
+
+        internal void SetUVCSWindow(EditorWindow window)
+        {
+            mUVCSWindow = window;
         }
 
         void FlushDirtyAssetsBeforeQuit()
@@ -515,6 +521,19 @@ namespace Unity.PlasticSCM.Editor
                 GetWindowIfOpened.UVCS(),
                 OnNotificationStatusUpdated,
                 UVCSNotificationStatus.IncomingChangesStatus.None);
+        }
+
+        EditorWindow IGetUVCSWindow.Get()
+        {
+            return mUVCSWindow;
+        }
+
+        void IGetUVCSWindow.Repaint()
+        {
+            if (mUVCSWindow == null)
+                return;
+
+            mUVCSWindow.Repaint();
         }
 
         void DisableForWorkspace()
@@ -842,6 +861,7 @@ namespace Unity.PlasticSCM.Editor
         INewChangesInWk mNewChangesInWk;
         PingEventLoop mPingEventLoop;
         WorkspaceInfo mWkInfo;
+        EditorWindow mUVCSWindow;
         bool mIsGluonMode;
         bool mIsEnabledForWorkspace;
         bool mIsEnabled;

@@ -15,7 +15,8 @@ namespace Unity.PlasticSCM.Editor
         static readonly string[] PlasticNamespacePrefixes = new[] {
             "Codice.",
             "GluonGui.",
-            "PlasticGui."
+            "PlasticGui.",
+            "PlasticSCM."
         };
     }
 }

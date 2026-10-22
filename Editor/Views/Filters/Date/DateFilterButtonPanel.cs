@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 using Codice.CM.Common;
+using PlasticGui;
 using PlasticGui.WorkspaceWindow.Configuration;
 using PlasticGui.WorkspaceWindow.Filters;
 using Unity.PlasticSCM.Editor.UI;
@@ -39,44 +40,99 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
 
         internal void LoadFilters()
         {
-            mCurrentIndex = GetIndexFromFilter(mConfig.GetCurrentFilter());
+            LayoutFilters.DateFilter currentFilter = mConfig.GetCurrentFilter();
+
+            string customOptionText = GetCustomOptionText(currentFilter);
+
+            mCustomOptionContent = customOptionText != null
+                ? new GUIContent(customOptionText)
+                : null;
+
+            mDisplayOptions = BuildDisplayOptions(customOptionText);
+
+            mCurrentIndex = customOptionText != null
+                ? BUILT_IN_OPTIONS.Length
+                : GetIndexFromFilter(currentFilter);
         }
 
         void BuildComponents()
         {
             var dateFilterContainer = new IMGUIContainer(() =>
             {
-                string[] displayOptions = new string[]
-                {
-                    "Last Week",
-                    "Last 15 Days",
-                    "Last Month",
-                    "Last 3 Months",
-                    "Last Year"
-                };
-
                 EditorGUI.BeginChangeCheck();
+
+                float comboWidth = mCustomOptionContent != null
+                    ? EditorStyles.toolbarDropDown.CalcSize(
+                        mCustomOptionContent).x + DROPDOWN_ARROW_WIDTH
+                    : UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
 
                 int newIndex = EditorGUILayout.Popup(
                     mCurrentIndex,
-                    displayOptions,
+                    mDisplayOptions,
                     EditorStyles.toolbarDropDown,
-                    GUILayout.Width(UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH),
+                    GUILayout.Width(comboWidth),
                     GUILayout.Height(20));
 
                 if (EditorGUI.EndChangeCheck())
                 {
-                    LayoutFilters.DateFilter oldFilter = mConfig.GetCurrentFilter();
-                    LayoutFilters.DateFilter newFilter = GetFilterFromIndex(newIndex);
+                    if (newIndex >= BUILT_IN_OPTIONS.Length)
+                        return;
 
-                    mConfig.SetCurrentFilter(newFilter);
-
-                    if (!mFilterableView.ApplyDateFilter(oldFilter, newFilter))
-                        mConfig.SetCurrentFilter(oldFilter);
+                    ApplyFilter(GetFilterFromIndex(newIndex));
                 }
             });
 
             Add(dateFilterContainer);
+        }
+
+        void ApplyFilter(LayoutFilters.DateFilter newFilter)
+        {
+            LayoutFilters.DateFilter oldFilter = mConfig.GetCurrentFilter();
+
+            mConfig.SetCurrentFilter(newFilter);
+
+            if (!mFilterableView.ApplyDateFilter(oldFilter, newFilter))
+            {
+                mConfig.SetCurrentFilter(oldFilter);
+                return;
+            }
+
+            LoadFilters();
+        }
+
+        static string[] BuildDisplayOptions(string customOptionText)
+        {
+            if (customOptionText == null)
+                return BUILT_IN_OPTIONS;
+
+            string[] result = new string[BUILT_IN_OPTIONS.Length + 1];
+
+            BUILT_IN_OPTIONS.CopyTo(result, 0);
+            result[BUILT_IN_OPTIONS.Length] = customOptionText;
+
+            return result;
+        }
+
+        static string GetCustomOptionText(LayoutFilters.DateFilter filter)
+        {
+            if (filter == null)
+                return null;
+
+            if (filter.SinceTimeType != LayoutFilters.SinceTimeType.AGivenDate)
+                return null;
+
+            if (!string.IsNullOrEmpty(filter.FilterName))
+            {
+                // '/' opens a submenu in editor popups, so it cannot be displayed
+                return filter.FilterName.Replace('/', '-');
+            }
+
+            string dates = filter.StartDate.ToString(CUSTOM_OPTION_DATE_FORMAT) +
+                (filter.EndDateEnabled
+                    ? " - " + filter.EndDate.ToString(CUSTOM_OPTION_DATE_FORMAT)
+                    : string.Empty);
+
+            return PlasticLocalization.Name.SinceDateFilter.GetString(dates);
         }
 
         static LayoutFilters.DateFilter GetFilterFromIndex(int index)
@@ -129,11 +185,25 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
         }
 
         int mCurrentIndex;
+        GUIContent mCustomOptionContent;
+        string[] mDisplayOptions = BUILT_IN_OPTIONS;
 
         // Not used yet, it will be used for the SavedFiltersPanel
         RepositorySpec mRepSpec;
 
         readonly IFilterConfig<LayoutFilters.DateFilter> mConfig;
         readonly FiltersPanel.IFilterableView mFilterableView;
+
+        const string CUSTOM_OPTION_DATE_FORMAT = "yyyy-MM-dd";
+        const float DROPDOWN_ARROW_WIDTH = 15f;
+
+        static readonly string[] BUILT_IN_OPTIONS = new string[]
+        {
+            "Last Week",
+            "Last 15 Days",
+            "Last Month",
+            "Last 3 Months",
+            "Last Year"
+        };
     }
 }

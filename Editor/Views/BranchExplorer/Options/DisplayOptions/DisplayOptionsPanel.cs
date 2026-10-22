@@ -10,6 +10,16 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.DisplayOptions
 {
     internal class DisplayOptionsPanel : VisualElement
     {
+        internal Toggle DisplayBranchesToggle => mDisplayBranchesToggle;
+        internal Toggle DisplayFullBranchNamesToggle => mDisplayFullBranchNamesToggle;
+        internal Toggle DisplayMergeLinksToggle => mDisplayMergeLinksToggle;
+        internal Toggle DisplayCrossBranchChangesetLinksToggle => mDisplayCrossBranchChangesetLinksToggle;
+        internal Toggle DisplayLabelsToggle => mDisplayLabelsToggle;
+        internal Toggle DisplayBranchTaskInfoToggle => mDisplayBranchTaskInfoToggle;
+        internal Toggle DisplayChangesetCommentsToggle => mDisplayChangesetCommentsToggle;
+        internal Toggle DisplayChangesetNumbersToggle => mDisplayChangesetNumbersToggle;
+        internal Toggle DisplayUserAvatarToggle => mDisplayUserAvatarToggle;
+
         internal DisplayOptionsPanel(
             WorkspaceInfo wkInfo,
             Func<BranchExplorerOptionsWindow.IBranchExplorerView> getBrExView)

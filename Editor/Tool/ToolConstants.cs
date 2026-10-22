@@ -15,6 +15,7 @@
             internal const string GUI_CHANGESET_DIFF_ARG = "--diffchangeset=\"{0}\"";
             internal const string GUI_SELECTED_CHANGESETS_DIFF_ARGS = "--diffchangesetsrc=\"{0}\" --diffchangesetdst=\"{1}\"";
             internal const string GUI_BRANCH_DIFF_ARG = "--diffbranch=\"{0}\"";
+            internal const string GUI_ANNOTATE_ARG = "--wk=\"{0}\" --annotate=\"{1}\" --annotatepath=\"{2}\"";
         }
 
         internal static class Gluon

@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
 
+using Codice.Client.BaseCommands.Config;
 using Codice.Client.Commands;
 using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
@@ -48,6 +49,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             IPendingChangesUpdater pendingChangesUpdater,
             IIncomingChangesUpdater developerIncomingChangesUpdater,
             IIncomingChangesUpdater gluonIncomingChangesUpdater,
@@ -62,6 +64,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             mRefreshView = refreshView;
             mAssetStatusCache = assetStatusCache;
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
             mPendingChangesUpdater = pendingChangesUpdater;
             mDeveloperIncomingChangesUpdater = developerIncomingChangesUpdater;
             mGluonIncomingChangesUpdater = gluonIncomingChangesUpdater;
@@ -75,6 +78,14 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             BuildComponents();
 
             mProgressControls = new ProgressControlsForViews();
+        }
+
+        internal void SetLaunchToolForTesting(
+            LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor)
+        {
+            mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
         }
 
         internal void ClearInfo()
@@ -328,6 +339,30 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 
         void IDiffTreeViewMenuOperations.Annotate()
         {
+            ClientDiffInfo clientDiffInfo = DiffSelection.GetSelectedDiff(mDiffTreeView);
+
+            string cmPath = clientDiffInfo.DiffWithMount.Difference.Path;
+            RevisionInfo revInfo = clientDiffInfo.DiffWithMount.Difference.RevInfo;
+
+            if (!AnnotateItemCheck.CanBeAnnotated(
+                    GlobalConfig.Instance,
+                    mWkInfo,
+                    string.Empty,
+                    Path.GetFileName(cmPath),
+                    Path.GetExtension(cmPath),
+                    revInfo))
+            {
+                AnnotateItemCheck.ShowCantAnnotateAlert();
+                return;
+            }
+
+            LaunchTool.OpenAnnotate(
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mWkInfo,
+                clientDiffInfo.DiffWithMount.Mount.RepSpec,
+                revInfo,
+                cmPath);
         }
 
         void IDiffTreeViewMenuOperations.CopyFilePath(bool relativePath)
@@ -370,17 +405,43 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 
         void DiffTreeViewMenu.IMetaMenuOperations.HistoryMeta()
         {
-            ClientDiffInfo clientDiffInfo =
-                DiffSelection.GetSelectedDiff(mDiffTreeView);
-
-            ClientDiffInfo clientDiffInfoMeta =
-                mDiffTreeView.GetMetaDiff(clientDiffInfo);
+            ClientDiffInfo clientDiffInfo = DiffSelection.GetSelectedDiff(mDiffTreeView);
+            ClientDiffInfo clientDiffInfoMeta = mDiffTreeView.GetMetaDiff(clientDiffInfo);
 
             mHistoryViewLauncher.ShowHistoryView(
                 clientDiffInfoMeta.DiffWithMount.Mount.RepSpec,
                 clientDiffInfoMeta.DiffWithMount.Difference.RevInfo.ItemId,
                 clientDiffInfoMeta.DiffWithMount.Difference.Path,
                 clientDiffInfoMeta.DiffWithMount.Difference.IsDirectory);
+        }
+
+        void DiffTreeViewMenu.IMetaMenuOperations.AnnotateMeta()
+        {
+            ClientDiffInfo clientDiffInfo = DiffSelection.GetSelectedDiff(mDiffTreeView);
+            ClientDiffInfo clientDiffInfoMeta = mDiffTreeView.GetMetaDiff(clientDiffInfo);
+
+            string cmPath = clientDiffInfoMeta.DiffWithMount.Difference.Path;
+            RevisionInfo revInfo = clientDiffInfoMeta.DiffWithMount.Difference.RevInfo;
+
+            if (!AnnotateItemCheck.CanBeAnnotated(
+                    GlobalConfig.Instance,
+                    mWkInfo,
+                    string.Empty,
+                    Path.GetFileName(cmPath),
+                    Path.GetExtension(cmPath),
+                    revInfo))
+            {
+                AnnotateItemCheck.ShowCantAnnotateAlert();
+                return;
+            }
+
+            LaunchTool.OpenAnnotate(
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mWkInfo,
+                clientDiffInfoMeta.DiffWithMount.Mount.RepSpec,
+                revInfo,
+                cmPath);
         }
 
         void SearchField_OnDownOrUpArrowKeyPressed()
@@ -721,7 +782,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             mSearchField = new SearchField();
             mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
 
-            DiffTreeViewMenu diffTreeViewMenu = new DiffTreeViewMenu(this, this);
+            DiffTreeViewMenu diffTreeViewMenu = new DiffTreeViewMenu(this, this, mIsGluonMode);
             mDiffTreeView = new DiffTreeView(
                 diffTreeViewMenu,
                 OnDelayedSelectionChanged,
@@ -757,6 +818,9 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         SearchField mSearchField;
         DiffTreeView mDiffTreeView;
 
+        LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        LaunchTool.IProcessExecutor mProcessExecutor;
+
         readonly Action mRepaint;
         readonly IPendingChangesUpdater mPendingChangesUpdater;
         readonly IIncomingChangesUpdater mDeveloperIncomingChangesUpdater;
@@ -767,7 +831,6 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         readonly bool mIsGluonMode;
         readonly EditorWindow mParentWindow;
         readonly IRefreshView mRefreshView;
-        readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
         readonly IAssetStatusCache mAssetStatusCache;
         readonly IHistoryViewLauncher mHistoryViewLauncher;
         readonly IViewSwitcher mViewSwitcher;

@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEditor.Toolbars;
 
+using Unity.PlasticSCM.Editor;
 using Unity.PlasticSCM.Editor.Toolbar;
 
 namespace Assets.Plugins.PlasticSCM.Editor.Toolbar
@@ -12,6 +13,8 @@ namespace Assets.Plugins.PlasticSCM.Editor.Toolbar
     {
         static UVCSToolbarBoostrap()
         {
+            UnityAssemblyLocationProvider.Register();
+
             UVCSToolbar.Controller.OnToolbarInvalidated += RebuildToolbarButton;
             UVCSToolbar.Controller.OnToolbarButtonInvalidated += RebuildToolbarButton;
         }

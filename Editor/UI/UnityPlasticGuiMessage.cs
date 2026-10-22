@@ -83,6 +83,23 @@ namespace Unity.PlasticSCM.Editor.UI
             return GetResponse(intResult);
         }
 
+        GuiMessage.GuiMessageResponseButton GuiMessage.IGuiMessage.ShowQuestion(
+            string title,
+            string message,
+            string positiveActionButton,
+            string neutralActionButton,
+            string negativeActionButton,
+            GuiMessage.GuiMessageType messageType)
+        {
+            // EditorUtility dialogs don't show an icon for the message type
+            return ((GuiMessage.IGuiMessage)this).ShowQuestion(
+                title,
+                message,
+                positiveActionButton,
+                neutralActionButton,
+                negativeActionButton);
+        }
+
         bool GuiMessage.IGuiMessage.ShowQuestion(
             string title,
             string message,

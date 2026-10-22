@@ -65,7 +65,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isGluonMode)
         {
             mWkInfo = wkInfo;
@@ -83,7 +83,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             mParentWindow = parentWindow;
             mIsGluonMode = isGluonMode;
 
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mProgressControls = new ProgressControlsForViews();
 
@@ -126,7 +126,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal void OnGUI()
@@ -286,7 +286,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             if (!IsVisible)
                 return;
 
-            if (EditorWindow.focusedWindow != mParentWindow)
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
             List<RepObjectInfo> selectedShelves = ShelvesSelection.
@@ -369,7 +369,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             FillShelvesView fillShelvesView)
         {
             mSearchField = new SearchField();
@@ -415,7 +415,7 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
 
         readonly EmptyStatePanel mEmptyStatePanel;
         readonly bool mIsGluonMode;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;
         readonly LaunchTool.IProcessExecutor mProcessExecutor;
         readonly ISaveAssets mSaveAssets;

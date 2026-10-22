@@ -53,7 +53,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             List<ChangeInfo> changesToUndo;
             List<ChangeInfo> dependenciesCandidates;
 
-            mPendingChangesTreeView.GetCheckedChanges(
+            mPendingChangesTree.GetCheckedChanges(
                 null, true,
                 out changesToUndo,
                 out dependenciesCandidates);
@@ -82,7 +82,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             List<ChangeInfo> changesToUndo;
             List<ChangeInfo> dependenciesCandidates;
 
-            mPendingChangesTreeView.GetCheckedChanges(
+            mPendingChangesTree.GetCheckedChanges(
                 null, true,
                 out changesToUndo,
                 out dependenciesCandidates);
@@ -97,7 +97,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             List<ChangeInfo> changesToCheckin;
             List<ChangeInfo> dependenciesCandidates;
 
-            mPendingChangesTreeView.GetCheckedChanges(
+            mPendingChangesTree.GetCheckedChanges(
                 null, false,
                 out changesToCheckin,
                 out dependenciesCandidates);
@@ -128,7 +128,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             List<ChangeInfo> changesToShelve;
             List<ChangeInfo> dependenciesCandidates;
 
-            mPendingChangesTreeView.GetCheckedChanges(
+            mPendingChangesTree.GetCheckedChanges(
                 null, false,
                 out changesToShelve,
                 out dependenciesCandidates);
@@ -182,10 +182,10 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 mViewHost,
                 mProgressControls,
                 mGuiMessage,
-                new LaunchCheckinConflictsDialog(mParentWindow),
+                new LaunchCheckinConflictsDialog(mParentWindow.Get()),
                 new LaunchDependenciesDialog(
                     PlasticLocalization.GetString(PlasticLocalization.Name.CheckinButton),
-                    mParentWindow),
+                    mParentWindow.Get()),
                 this,
                 mWorkspaceWindow.GluonProgressOperationHandler,
                 null,
@@ -310,7 +310,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 mViewHost,
                 new LaunchDependenciesDialog(
                     PlasticLocalization.GetString(PlasticLocalization.Name.UndoButton),
-                    mParentWindow),
+                    mParentWindow.Get()),
                 mProgressControls,
                 mPendingChangesUpdater,
                 mGluonIncomingChangesUpdater);
@@ -415,10 +415,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void CommentArea.IPendingChangesTabOperations.ShowShelvesView()
         {
-            TrackFeatureUseEvent.For(
-                mRepSpec,
-                TrackFeatureUseEvent.Features.UnityPackage.ShowShelvesViewFromDropdownMenu);
-
             mViewSwitcher.ShowShelvesView();
         }
 

@@ -54,7 +54,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isGluonMode)
         {
             mWkInfo = wkInfo;
@@ -75,7 +75,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
 
             mHistoryViewLogic = new HistoryViewLogic(
                 wkInfo, this, mProgressControls);
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
         }
 
         internal void RefreshForItem(
@@ -123,7 +123,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal void OnGUI(Action closeViewAction)
@@ -613,7 +613,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
         readonly HistoryViewLogic mHistoryViewLogic;
         readonly ProgressControlsForViews mProgressControls;
         readonly bool mIsGluonMode;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly IPendingChangesUpdater mPendingChangesUpdater;
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;

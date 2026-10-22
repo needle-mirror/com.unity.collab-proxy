@@ -43,6 +43,15 @@ namespace Unity.PlasticSCM.Editor
             uvcsPlugin.Shutdown();
         }
 
+        internal static void EnableIfNeeded(UVCSPlugin uvcsPlugin)
+        {
+            if (UVCSPluginIsEnabledPreference.IsEnabled())
+                return;
+
+            UVCSPluginIsEnabledPreference.Enable();
+            uvcsPlugin.Enable();
+        }
+
         static void ReloadSettings()
         {
             UVCSProjectSettingsProvider.GetIfActive()?.ReloadSettings();

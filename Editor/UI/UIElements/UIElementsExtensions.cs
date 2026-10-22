@@ -11,6 +11,14 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
 {
     internal static class UIElementsExtensions
     {
+        internal static void SetVisible(
+            this VisualElement element,
+            bool bIsVisible)
+        {
+            element.style.display = bIsVisible ?
+                DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         internal static void LoadLayout(
             this VisualElement element,
             string className)

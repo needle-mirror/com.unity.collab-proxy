@@ -116,7 +116,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
                 return DATA_LOSS_GLYPH;
 
             if (objDiff.HasParentChange())
-                return BuildParentLocationAnnotation(objDiff.SrcParent, isDst: false);
+                return BuildParentLocationAnnotation(objDiff.SrcParentName, isDst: false);
             return BuildPositionAnnotation(objDiff.PositionDelta);
         }
 
@@ -126,7 +126,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
                 return DATA_LOSS_GLYPH;
 
             if (objDiff.HasParentChange())
-                return BuildParentLocationAnnotation(objDiff.DstParent, isDst: true);
+                return BuildParentLocationAnnotation(objDiff.DstParentName, isDst: true);
             return BuildPositionAnnotation(objDiff.PositionDelta);
         }
 
@@ -153,11 +153,11 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
         }
 
         static string BuildParentLocationAnnotation(
-            UnityEngine.GameObject parent, bool isDst)
+            string parentName, bool isDst)
         {
-            string parentLabel = parent == null
+            string parentLabel = string.IsNullOrEmpty(parentName)
                 ? PlasticLocalization.Name.DiffSceneRoot.GetString()
-                : "'" + parent.name + "'";
+                : "'" + parentName + "'";
             return isDst
                 ? PlasticLocalization.Name.DiffMovedToLocation.GetString(parentLabel)
                 : PlasticLocalization.Name.DiffInLocation.GetString(parentLabel);

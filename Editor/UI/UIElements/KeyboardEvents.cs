@@ -94,6 +94,16 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                    evt.keyCode == KeyCode.KeypadEnter;
         }
 
+        internal static bool IsSpacebarPressed(KeyDownEvent evt)
+        {
+            return evt.keyCode == KeyCode.Space;
+        }
+
+        internal static bool IsSpacebarCharacter(KeyDownEvent evt)
+        {
+            return evt.keyCode == KeyCode.None && evt.character == ' ';
+        }
+
         internal static bool IsFindShortcutPressed(KeyDownEvent evt)
         {
             if (evt.keyCode != KeyCode.F)

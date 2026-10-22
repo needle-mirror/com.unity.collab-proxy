@@ -70,7 +70,7 @@ namespace Unity.PlasticSCM.Editor
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
             ShelvedChangesUpdater shelvedChangesUpdater,
-            EditorWindow parentWindow)
+            IGetUVCSWindow parentWindow)
         {
             mWkInfo = wkInfo;
             mViewHost = viewHost;
@@ -275,7 +275,8 @@ namespace Unity.PlasticSCM.Editor
 
         EncryptionConfigurationDialogData IWorkspaceWindow.RequestEncryptionPassword(string server)
         {
-            return EncryptionConfigurationDialog.RequestEncryptionPassword(server, mParentWindow);
+            return EncryptionConfigurationDialog.RequestEncryptionPassword(
+                server, mParentWindow.Get());
         }
 
         void IWorkspaceWindow.RegisterView(
@@ -309,7 +310,7 @@ namespace Unity.PlasticSCM.Editor
             UpdateReportDialog.ShowReportDialog(
                 wkInfo,
                 reportLines,
-                mParentWindow);
+                mParentWindow.Get());
         }
 
         void IGluonUpdateReport.AppendReport(string updateReport)
@@ -320,7 +321,7 @@ namespace Unity.PlasticSCM.Editor
             WorkspaceInfo wkInfo, List<ErrorMessage> errors)
         {
             return GluonUpdateReportDialog.ShowUpdateReport(
-                wkInfo, errors, mParentWindow);
+                wkInfo, errors, mParentWindow.Get());
         }
 
         void IGluonWorkspaceStatusChangeListener.OnWorkspaceStatusChanged()
@@ -507,7 +508,7 @@ namespace Unity.PlasticSCM.Editor
         readonly Developer.ProgressOperationHandler mDeveloperProgressOperationHandler;
         readonly Gluon.ProgressOperationHandler mGluonProgressOperationHandler;
         readonly GuiMessage.IGuiMessage mGuiMessage;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly PendingChangesUpdater mPendingChangesUpdater;
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;

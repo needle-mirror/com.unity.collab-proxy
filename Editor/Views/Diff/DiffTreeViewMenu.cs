@@ -17,14 +17,17 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             bool SelectionHasMeta();
             void DiffMeta();
             void HistoryMeta();
+            void AnnotateMeta();
         }
 
         internal DiffTreeViewMenu(
             IDiffTreeViewMenuOperations operations,
-            IMetaMenuOperations metaMenuOperations)
+            IMetaMenuOperations metaMenuOperations,
+            bool isGluonMode)
         {
             mOperations = operations;
             mMetaMenuOperations = metaMenuOperations;
+            mIsGluonMode = isGluonMode;
             BuildComponents();
         }
 
@@ -39,7 +42,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 
         internal bool ProcessKeyActionIfNeeded(Event e)
         {
-            DiffTreeViewMenuOperations operationToExecute = GetMenuOperation(e);
+            DiffTreeViewMenuOperations operationToExecute = GetMenuOperation(e, mIsGluonMode);
 
             if (operationToExecute == DiffTreeViewMenuOperations.None)
                 return false;
@@ -80,6 +83,16 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         void HistoryMetaMenuItem_Click()
         {
             mMetaMenuOperations.HistoryMeta();
+        }
+
+        void AnnotateMenuItem_Click()
+        {
+            mOperations.Annotate();
+        }
+
+        void AnnotateMetaMenuItem_Click()
+        {
+            mMetaMenuOperations.AnnotateMeta();
         }
 
         void RevertMenuItem_Click()
@@ -153,6 +166,22 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
                     menu.AddItem(mViewHistoryMetaMenuItemContent, false, HistoryMetaMenuItem_Click);
                 else
                     menu.AddDisabledItem(mViewHistoryMetaMenuItemContent, false);
+            }
+
+            if (!mIsGluonMode)
+            {
+                if (operations.HasFlag(DiffTreeViewMenuOperations.Annotate))
+                    menu.AddItem(mViewAnnotateMenuItemContent, false, AnnotateMenuItem_Click);
+                else
+                    menu.AddDisabledItem(mViewAnnotateMenuItemContent, false);
+
+                if (mMetaMenuOperations.SelectionHasMeta())
+                {
+                    if (operations.HasFlag(DiffTreeViewMenuOperations.Annotate))
+                        menu.AddItem(mViewAnnotateMetaMenuItemContent, false, AnnotateMetaMenuItem_Click);
+                    else
+                        menu.AddDisabledItem(mViewAnnotateMetaMenuItemContent, false);
+                }
             }
 
             if (operations.HasFlag(DiffTreeViewMenuOperations.RevertChanges))
@@ -267,9 +296,14 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             {
                 HistoryMenuItem_Click();
             }
+
+            if (operationToExecute == DiffTreeViewMenuOperations.Annotate)
+            {
+                AnnotateMenuItem_Click();
+            }
         }
 
-        static DiffTreeViewMenuOperations GetMenuOperation(Event e)
+        static DiffTreeViewMenuOperations GetMenuOperation(Event e, bool isGluonMode)
         {
             if (Keyboard.IsControlOrCommandKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.D))
                 return DiffTreeViewMenuOperations.Diff;
@@ -280,6 +314,13 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 
             if (isHistoryShortcut)
                 return DiffTreeViewMenuOperations.History;
+
+            bool isAnnotateShortcut = PlatformIdentifier.IsMac()
+                ? Keyboard.IsControlOrCommandAndShiftKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.T)
+                : Keyboard.IsControlOrCommandKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.T);
+
+            if (isAnnotateShortcut && !isGluonMode)
+                return DiffTreeViewMenuOperations.Annotate;
 
             return DiffTreeViewMenuOperations.None;
         }
@@ -300,6 +341,12 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
                     GetPlasticShortcut.ForHistory()));
             mViewHistoryMetaMenuItemContent = new GUIContent(
                 PlasticLocalization.GetString(PlasticLocalization.Name.ViewHistoryMetaMenuItem));
+            mViewAnnotateMenuItemContent = new GUIContent(
+                string.Format("{0} {1}",
+                    PlasticLocalization.GetString(PlasticLocalization.Name.ItemsMenuItemAnnotate),
+                    GetPlasticShortcut.ForAnnotate()));
+            mViewAnnotateMetaMenuItemContent = new GUIContent(
+                PlasticLocalization.GetString(PlasticLocalization.Name.AnnotateMetaPlasticMenu));
             mRevertMenuItemContent = new GUIContent();
             mUndeleteMenuItemContent = new GUIContent();
             mUndeleteToSpecifiedPathMenuItemContent = new GUIContent();
@@ -317,6 +364,8 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         GUIContent mDiffMetaMenuItemContent;
         GUIContent mViewHistoryMenuItemContent;
         GUIContent mViewHistoryMetaMenuItemContent;
+        GUIContent mViewAnnotateMenuItemContent;
+        GUIContent mViewAnnotateMetaMenuItemContent;
         GUIContent mRevertMenuItemContent;
         GUIContent mUndeleteMenuItemContent;
         GUIContent mUndeleteToSpecifiedPathMenuItemContent;
@@ -325,5 +374,6 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 
         readonly IDiffTreeViewMenuOperations mOperations;
         readonly IMetaMenuOperations mMetaMenuOperations;
+        readonly bool mIsGluonMode;
      }
 }

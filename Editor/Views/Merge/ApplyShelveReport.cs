@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 using UnityEditor;
@@ -12,8 +13,18 @@ namespace Unity.PlasticSCM.Editor.Views.Merge
     internal class ApplyShelveReport : IApplyShelveReport
     {
         internal ApplyShelveReport(EditorWindow window)
+            : this(() => window)
         {
-            mWindow = window;
+        }
+
+        internal ApplyShelveReport(IGetUVCSWindow window)
+            : this(window.Get)
+        {
+        }
+
+        ApplyShelveReport(Func<EditorWindow> windowFunc)
+        {
+            mWindowFunc = windowFunc;
         }
 
         void IApplyShelveReport.Show(WorkspaceInfo wkInfo, List<ItemError> errors)
@@ -22,7 +33,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge
                 PlasticLocalization.Name.ApplyShelveReportTitle.GetString(),
                 PlasticLocalization.Name.ApplyShelveReportExplanation.GetString(),
                 GetErrorMessagesFromItemErrors(errors),
-                mWindow);
+                mWindowFunc());
         }
 
         static List<ErrorMessage> GetErrorMessagesFromItemErrors(List<ItemError> errors)
@@ -37,6 +48,6 @@ namespace Unity.PlasticSCM.Editor.Views.Merge
             return result;
         }
 
-        readonly EditorWindow mWindow;
+        readonly Func<EditorWindow> mWindowFunc;
     }
 }

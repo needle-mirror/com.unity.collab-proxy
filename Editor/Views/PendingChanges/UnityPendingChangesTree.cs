@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 
 using Codice.Client.BaseCommands;
 using Codice.Client.Commands;
@@ -12,6 +12,8 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
     internal class UnityPendingChangesTree
     {
+        internal IPlasticTree InnerTree { get { return mInnerTree; } }
+
         internal UnityPendingChangesTree()
         {
             mInnerTree = new PendingChangesTree();
@@ -21,6 +23,16 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         internal IEnumerable<IPlasticTreeNode> GetNodes()
         {
             return ((IPlasticTree)mInnerTree).GetNodes();
+        }
+
+        internal List<PendingChangeInfo> GetAllPendingChangeInfos()
+        {
+            return mInnerTree.GetAllPendingChanges();
+        }
+
+        internal List<IPlasticTreeNode> GetAllNodes()
+        {
+            return mInnerTree.GetAllNodes();
         }
 
         internal bool HasMeta(ChangeInfo changeInfo)
@@ -103,18 +115,9 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             return mInnerTree.GetChangedForMoved(moved);
         }
 
-        internal void Filter(Filter filter, List<string> columnNames)
-        {
-            mInnerTree.Filter(filter, columnNames);
-        }
-
-        internal void Sort(string key, bool ascending)
-        {
-            mInnerTree.Sort(key, ascending);
-        }
-
-        MetaCache mMetaCache;
         PendingChangesTree mInnerTree;
+
+        readonly MetaCache mMetaCache;
 
         class MetaCache
         {

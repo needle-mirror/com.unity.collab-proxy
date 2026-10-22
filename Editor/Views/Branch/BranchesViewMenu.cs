@@ -3,6 +3,7 @@ using UnityEngine;
 
 using Codice.CM.Common;
 using PlasticGui;
+using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.UI;
 
@@ -14,9 +15,11 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         internal BranchesViewMenu(
             IBranchMenuOperations branchMenuOperations,
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations,
             bool isGluonMode)
         {
             mBranchMenuOperations = branchMenuOperations;
+            mShowInBranchExplorerMenuOperations = showInBranchExplorerMenuOperations;
             mIsGluonMode = isGluonMode;
 
             BuildComponents();
@@ -24,11 +27,18 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         internal void Popup()
         {
-            mMenu = new GenericMenu();
-
-            UpdateMenuItems(mMenu);
+            mMenu = BuildMenu();
 
             mMenu.ShowAsContext();
+        }
+
+        internal GenericMenu BuildMenu()
+        {
+            GenericMenu menu = new GenericMenu();
+
+            UpdateMenuItems(menu);
+
+            return menu;
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)
@@ -42,7 +52,9 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 BranchMenuUpdater.GetAvailableMenuOperations(
                     mBranchMenuOperations.GetSelectedBranchesCount(),
                     mIsGluonMode,
-                    false);
+                    false,
+                    false,
+                    mBranchMenuOperations.GetSelectedBranchesHiddenState());
 
             if (!operations.HasFlag(operationToExecute))
                 return false;
@@ -91,10 +103,22 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             mBranchMenuOperations.CreateCodeReview();
         }
 
+        void ShowInBranchExplorerMenuItem_Click()
+        {
+            mShowInBranchExplorerMenuOperations.ShowInBranchExplorer();
+        }
+
         void UpdateMenuItems(GenericMenu menu)
         {
+            BranchSelectionHiddenState hiddenState =
+                mBranchMenuOperations.GetSelectedBranchesHiddenState();
+
             BranchMenuOperations operations = BranchMenuUpdater.GetAvailableMenuOperations(
-                mBranchMenuOperations.GetSelectedBranchesCount(), mIsGluonMode, false);
+                mBranchMenuOperations.GetSelectedBranchesCount(),
+                mIsGluonMode,
+                false,
+                false,
+                hiddenState);
 
             AddBranchMenuItem(
                 mCreateBranchMenuItemContent,
@@ -145,7 +169,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 RenameBranchMenuItem_Click);
 
             mHideUnhideBranchMenuItemContent.text = string.Format("{0} {1}",
-                mBranchMenuOperations.AreHiddenBranchesShown() ?
+                hiddenState == BranchSelectionHiddenState.AllHidden ?
                     PlasticLocalization.Name.BranchMenuItemUnhideBranch.GetString() :
                     PlasticLocalization.Name.BranchMenuItemHideBranch.GetString(),
                 GetPlasticShortcut.ForHideUnhide());
@@ -172,6 +196,35 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 operations,
                 BranchMenuOperations.CreateCodeReview,
                 CreateCodeReviewMenuItem_Click);
+
+            if (mShowInBranchExplorerMenuOperations != null)
+            {
+                menu.AddSeparator(string.Empty);
+
+                AddShowInBranchExplorerMenuItem(
+                    mShowInBranchExplorerMenuItemContent,
+                    menu,
+                    mShowInBranchExplorerMenuOperations.CanShowInBranchExplorer(),
+                    ShowInBranchExplorerMenuItem_Click);
+            }
+        }
+
+        static void AddShowInBranchExplorerMenuItem(
+            GUIContent menuItemContent,
+            GenericMenu menu,
+            bool isEnabled,
+            GenericMenu.MenuFunction menuFunction)
+        {
+            if (isEnabled)
+            {
+                menu.AddItem(
+                    menuItemContent,
+                    false,
+                    menuFunction);
+                return;
+            }
+
+            menu.AddDisabledItem(menuItemContent);
         }
 
         string GetSelectedBranchName()
@@ -280,6 +333,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 GetPlasticShortcut.ForDelete()));
             mCreateCodeReviewMenuItemContent = new GUIContent(
                 PlasticLocalization.Name.BranchMenuCreateANewCodeReview.GetString());
+            mShowInBranchExplorerMenuItemContent = new GUIContent(
+                PlasticLocalization.Name.ShowInBranchExplorerMenuItem.GetString());
         }
 
         GenericMenu mMenu;
@@ -292,8 +347,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         GUIContent mHideUnhideBranchMenuItemContent;
         GUIContent mDeleteBranchMenuItemContent;
         GUIContent mCreateCodeReviewMenuItemContent;
+        GUIContent mShowInBranchExplorerMenuItemContent;
 
         readonly IBranchMenuOperations mBranchMenuOperations;
+        readonly IShowInBranchExplorerMenuOperations mShowInBranchExplorerMenuOperations;
         readonly bool mIsGluonMode;
     }
 }

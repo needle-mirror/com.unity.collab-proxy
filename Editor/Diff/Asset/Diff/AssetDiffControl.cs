@@ -41,12 +41,10 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
             RegisterCallback<AttachToPanelEvent>(_ =>
             {
                 AssetReloadNotifier.AssetsChanged += OnAssetsChanged;
-                EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 AssetReloadNotifier.AssetsChanged -= OnAssetsChanged;
-                EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             });
         }
 
@@ -105,23 +103,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
             DisplayCurrentData(isReload: true);
         }
 
-        // Entering or exiting play mode causes Unity to drop the objects we
-        // loaded into mObjectDiffs via LoadSerializedFileAndForget. Without
-        // a fresh load the next re-bind would render every header as a
-        // fallback ("Unknown" / generic file icon), since the underlying
-        // native objects are gone even though the C# refs remain.
-        void OnPlayModeStateChanged(PlayModeStateChange state)
-        {
-            if (mDiffViewerData == null)
-                return;
-
-            if (state != PlayModeStateChange.EnteredEditMode
-                && state != PlayModeStateChange.EnteredPlayMode)
-                return;
-
-            DisplayCurrentData(isReload: true);
-        }
-
         void ShowAssetDiff(string leftFile, string rightFile, bool isReload)
         {
             ReplaceView(mListView);
@@ -163,20 +144,15 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
 
         static UnityEngine.Texture GetGameObjectIcon(ObjectDiff diff)
         {
-            GameObject go = diff.GetGameObject();
-            if (go != null)
-                return EditorGUIUtility.ObjectContent(go, typeof(GameObject)).image;
+            if (diff.GameObjectIcon != null)
+                return diff.GameObjectIcon;
 
-            return GetIconForObject(diff);
+            return diff.Icon;
         }
 
         static UnityEngine.Texture GetIconForObject(ObjectDiff diff)
         {
-            UnityEngine.Object obj = diff.SrcObject ?? diff.DstObject;
-            if (obj == null)
-                return null;
-
-            return EditorGUIUtility.ObjectContent(obj, obj.GetType()).image;
+            return diff.Icon;
         }
 
         ExpansionSnapshot SnapshotExpansionState()
@@ -295,8 +271,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
 
                     if (waiter.Exception != null)
                     {
-                        MergetoolExceptionsHandler.DisplayException(
-                            waiter.Exception);
+                        ExceptionsHandler.DisplayException(waiter.Exception);
                         return;
                     }
 

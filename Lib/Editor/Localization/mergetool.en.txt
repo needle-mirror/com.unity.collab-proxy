@@ -477,9 +477,6 @@ Search previous match
 == NextSearchButtonTooltip ==
 Search next match
 
-== UnexpectedError ==
-An unexpected error has occurred.
-
 == GoToLineMenuItem ==
 Go to line...
 

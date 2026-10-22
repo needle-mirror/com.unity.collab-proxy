@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 using Codice.CM.Common;
 using PlasticGui;
-using PlasticGui.WorkspaceWindow.Topbar.WorkingObjectInfo.BranchesList;
+using PlasticGui.WorkspaceWindow.BranchesList;
 using Unity.PlasticSCM.Editor.UI;
 
 using UnityEditor.IMGUI.Controls;
@@ -304,12 +304,12 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.BranchesList
                 root.AddChild(new BranchTreeViewItem(currentId++, mBranches.MainBranch));
             }
 
-            if (mBranches.AreRecentBranchesVisible)
+            if (mBranches.AreSecondaryBranchesVisible)
             {
                 root.AddChild(new CategoryTreeViewItem(
                     currentId++,
                     PlasticLocalization.Name.RecentBranchesSection.GetString()));
-                foreach (BranchInfo branch in mBranches.RecentBranches)
+                foreach (BranchInfo branch in mBranches.SecondaryBranches)
                 {
                     root.AddChild(new BranchTreeViewItem(currentId++, branch));
                 }

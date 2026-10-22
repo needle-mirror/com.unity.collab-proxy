@@ -38,6 +38,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
     internal partial class ChangesetsTab :
         IRefreshableView,
         IChangesetMenuOperations,
+        IShowInBranchExplorerMenuOperations,
         ChangesetsViewMenu.IMenuOperations,
         ILaunchCodeReviewWindow,
         IGetQueryText,
@@ -76,11 +77,12 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isGluonMode,
             bool showHiddenChangesets)
         {
             mWkInfo = wkInfo;
+            mRepSpec = PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo);
             mViewHost = viewHost;
             mWorkspaceWindow = workspaceWindow;
             mViewSwitcher = viewSwitcher;
@@ -99,11 +101,12 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             mShowHiddenChangesets = showHiddenChangesets;
 
             mProgressControls = new ProgressControlsForViews();
-            mShelvePendingChangesQuestionerBuilder = new ShelvePendingChangesQuestionerBuilder(parentWindow);
+            mShelvePendingChangesQuestionerBuilder =
+                new ShelvePendingChangesQuestionerBuilder(mParentWindow);
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
                 PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mFillChangesetsView = new FillChangesetsView(
                 wkInfo,
@@ -124,8 +127,8 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 mergeViewLauncher,
                 mProgressControls,
                 updateReport,
-                new ApplyShelveReport(parentWindow),
-                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, parentWindow),
+                new ApplyShelveReport(mParentWindow),
+                new ContinueWithPendingChangesQuestionerBuilder(viewSwitcher, mParentWindow),
                 mShelvePendingChangesQuestionerBuilder,
                 new ApplyShelveWithConflictsQuestionerBuilder(),
                 pendingChangesUpdater,
@@ -156,7 +159,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal SerializableChangesetsTabState GetSerializableState()
@@ -231,7 +234,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             List<object> changesetsToSelect = repObj == null ?
                 null : new List<object> { repObj };
 
-            if (EditorWindow.focusedWindow == mParentWindow)
+            if (EditorWindow.focusedWindow == mParentWindow.Get())
                 Selection.activeObject = null;
 
             mFillChangesetsView.FillView(
@@ -302,7 +305,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         void IChangesetMenuOperations.LabelChangeset()
         {
             ChangesetLabelData changesetLabelData = LabelChangesetDialog.Label(
-                mParentWindow,
+                mParentWindow.Get(),
                 ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
                 ChangesetsSelection.GetSelectedChangeset(mChangesetsListView));
 
@@ -407,6 +410,25 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 mChangesetsListView);
         }
 
+        bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
+        {
+            return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
+                ChangesetsSelection.GetSelectedChangesetsCount(mChangesetsListView),
+                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
+                mRepSpec);
+        }
+
+        void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
+        {
+            ChangesetInfo changesetToShow =
+                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+
+            if (changesetToShow == null)
+                return;
+
+            ShowWindow.BranchExplorer().ShowObject(changesetToShow);
+        }
+
         string IGetQueryText.Get()
         {
             return QueryConstants.BuildChangesetsQuery(
@@ -444,7 +466,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             if (!IsVisible)
                 return;
 
-            if (EditorWindow.focusedWindow != mParentWindow)
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
             List<RepObjectInfo> selectedChangesets = ChangesetsSelection.
@@ -580,6 +602,9 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 false,
                 ChangesetsListHeaderState.GetDefaultVisibleColumns());
 
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
             mChangesetsListView = new ChangesetsListView(
                 headerState,
                 ChangesetsListHeaderState.GetColumnNames(),
@@ -587,6 +612,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                     this,
                     this,
                     fillChangesetsView,
+                    showInBranchExplorerMenuOperations,
                     mIsGluonMode),
                 fillChangesetsView,
                 fillChangesetsView,
@@ -623,11 +649,12 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         readonly ProgressControlsForViews mProgressControls;
         readonly IPendingChangesUpdater mPendingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly ISaveAssets mSaveAssets;
         readonly WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;
         readonly IRevertToChangesetListener mRevertToChangesetListener;
         readonly WorkspaceInfo mWkInfo;
+        readonly RepositorySpec mRepSpec;
         readonly WorkspaceWindow mWorkspaceWindow;
         readonly ViewHost mViewHost;
         readonly IShelvedChangesUpdater mShelvedChangesUpdater;

@@ -26,6 +26,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             void OpenMetaWith();
             void OpenMetaInExplorer();
             void HistoryMeta();
+            void AnnotateMeta();
             bool SelectionHasMeta();
         }
 
@@ -72,7 +73,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         internal bool ProcessKeyActionIfNeeded(Event e)
         {
             PendingChangesMenuOperations operationToExecute =
-                GetPendingChangesMenuOperation(e);
+                GetPendingChangesMenuOperation(e, mIsGluonMode);
 
             OpenMenuOperations openOperationToExecute =
                 GetOpenMenuOperation(e);
@@ -175,6 +176,16 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         void HistoryMetaMenuItem_Click()
         {
             mMetaMenuOperations.HistoryMeta();
+        }
+
+        void AnnotateMenuItem_Click()
+        {
+            mPendingChangesMenuOperations.Annotate();
+        }
+
+        void AnnotateMetaMenuItem_Click()
+        {
+            mMetaMenuOperations.AnnotateMeta();
         }
 
         void UpdateMenuItems(GenericMenu menu)
@@ -282,12 +293,28 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             else
                 menu.AddDisabledItem(mViewHistoryMenuItemContent, false);
 
+            if (!mIsGluonMode)
+            {
+                if (operations.HasFlag(PendingChangesMenuOperations.Annotate))
+                    menu.AddItem(mViewAnnotateMenuItemContent, false, AnnotateMenuItem_Click);
+                else
+                    menu.AddDisabledItem(mViewAnnotateMenuItemContent, false);
+            }
+
             if (mMetaMenuOperations.SelectionHasMeta())
             {
                 if (operations.HasFlag(PendingChangesMenuOperations.History))
                     menu.AddItem(mViewHistoryMetaMenuItemContent, false, HistoryMetaMenuItem_Click);
                 else
                     menu.AddDisabledItem(mViewHistoryMetaMenuItemContent);
+
+                if (!mIsGluonMode)
+                {
+                    if (operations.HasFlag(PendingChangesMenuOperations.Annotate))
+                        menu.AddItem(mViewAnnotateMetaMenuItemContent, false, AnnotateMetaMenuItem_Click);
+                    else
+                        menu.AddDisabledItem(mViewAnnotateMetaMenuItemContent);
+                }
             }
         }
 
@@ -460,6 +487,14 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mViewHistoryMetaMenuItemContent = new GUIContent(
                 PlasticLocalization.Name.ViewHistoryMetaMenuItem.GetString());
 
+            mViewAnnotateMenuItemContent = new GUIContent(
+                string.Format("{0} {1}",
+                    PlasticLocalization.Name.PendingChangesMenuItemAnnotate.GetString(),
+                    GetPlasticShortcut.ForAnnotate()));
+
+            mViewAnnotateMetaMenuItemContent = new GUIContent(
+                PlasticLocalization.Name.AnnotateMetaPlasticMenu.GetString());
+
             mFilterMenuBuilder.BuildIgnoredSubmenuItem();
             mFilterMenuBuilder.BuildHiddenChangesSubmenuItem();
 
@@ -530,6 +565,12 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 pendingChangesMenuOperations.History();
                 return;
             }
+
+            if (operationToExecute == PendingChangesMenuOperations.Annotate)
+            {
+                pendingChangesMenuOperations.Annotate();
+                return;
+            }
         }
 
         static void ProcessOpenMenuOperation(
@@ -543,7 +584,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             }
         }
 
-        static PendingChangesMenuOperations GetPendingChangesMenuOperation(Event e)
+        static PendingChangesMenuOperations GetPendingChangesMenuOperation(Event e, bool isGluonMode)
         {
             if (Keyboard.IsControlOrCommandKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.D))
                 return PendingChangesMenuOperations.DiffWorkspaceContent;
@@ -553,6 +594,10 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             if (Keyboard.IsControlOrCommandKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.H))
                 return PendingChangesMenuOperations.History;
+
+            if (Keyboard.IsControlOrCommandKeyPressed(e) && Keyboard.IsKeyPressed(e, KeyCode.T) &&
+                !isGluonMode)
+                return PendingChangesMenuOperations.Annotate;
 
             return PendingChangesMenuOperations.None;
         }
@@ -585,6 +630,8 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         GUIContent mCopyRelativeFilePathMenuItemContent;
         GUIContent mViewHistoryMenuItemContent;
         GUIContent mViewHistoryMetaMenuItemContent;
+        GUIContent mViewAnnotateMenuItemContent;
+        GUIContent mViewAnnotateMetaMenuItemContent;
 
         readonly IMetaMenuOperations mMetaMenuOperations;
         readonly IOpenMenuOperations mOpenMenuOperations;

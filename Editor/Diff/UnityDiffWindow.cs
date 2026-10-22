@@ -62,6 +62,7 @@ namespace Unity.PlasticSCM.Editor.Diff
             Action showDiffInDesktopApp);
         void ClearDiffViewerCache();
         void ClearIfShownFrom(DiffSource source);
+        void OnWorkspaceCreated(WorkspaceInfo wkInfo);
     }
 
     internal class UnityDiffWindow :
@@ -152,6 +153,12 @@ namespace Unity.PlasticSCM.Editor.Diff
             mShowDiffInDesktopApp = showDiffInDesktopApp;
             mCurrentSource = DiffSource.AssetMenu;
 
+            if (mDiffViewerDataProvider == null)
+            {
+                ShowEmptyState();
+                return;
+            }
+
             ShowDiffs(mDiffViewerDataProvider.GetDiffViewerInfo(diffInfo));
         }
 
@@ -186,6 +193,14 @@ namespace Unity.PlasticSCM.Editor.Diff
             mShowDiffInDesktopApp = null;
             mDiffViewerDataProvider?.Clear();
 
+            ShowEmptyState();
+        }
+
+        void IUnityDiffWindow.OnWorkspaceCreated(WorkspaceInfo wkInfo)
+        {
+            mWkInfo = wkInfo;
+
+            Init();
             ShowEmptyState();
         }
 
@@ -229,23 +244,42 @@ namespace Unity.PlasticSCM.Editor.Diff
 
         void OnEnable()
         {
-            UVCSPlugin uvcsPlugin = UVCSPlugin.Instance;
+            mUVCSPlugin = UVCSPlugin.Instance;
 
             titleContent.image = Images.GetDiffIcon();
 
-            uvcsPlugin.Enable();
+            mUVCSPlugin.Enable();
 
-            if (!uvcsPlugin.ConnectionMonitor.IsConnected)
+            if (TryFindWorkspace())
+                Init();
+
+            BuildComponents();
+        }
+
+        void OnFocus()
+        {
+            if (mUVCSPlugin == null)
                 return;
+
+            if (mWkInfo != null)
+                return;
+
+            if (!TryFindWorkspace())
+                return;
+
+            Init();
+            ShowEmptyState();
+        }
+
+        bool TryFindWorkspace()
+        {
+            if (!mUVCSPlugin.ConnectionMonitor.IsConnected)
+                return false;
 
             mWkInfo = FindWorkspace.InfoForApplicationPath(
                 ApplicationDataPath.Get(), PlasticGui.Plastic.API);
 
-            if (mWkInfo == null)
-                return;
-
-            Init();
-            BuildComponents();
+            return mWkInfo != null;
         }
 
         void Init()
@@ -281,6 +315,12 @@ namespace Unity.PlasticSCM.Editor.Diff
 
         void ShowDiffsFromAsyncData(Func<DiffViewerData> getDiffViewerData)
         {
+            if (mDiffViewerDataProvider == null)
+            {
+                ShowEmptyState();
+                return;
+            }
+
             int requestId = System.Threading.Interlocked.Increment(
                 ref mCurrentDiffRequestId);
 
@@ -446,8 +486,28 @@ namespace Unity.PlasticSCM.Editor.Diff
 
         void ShowEmptyState()
         {
+            if (mWkInfo == null)
+            {
+                ShowNoWorkspaceEmptyState();
+                return;
+            }
+
             ShowMessage(
                 PlasticLocalization.Name.SelectFileToSeeDifferences.GetString());
+        }
+
+        void ShowNoWorkspaceEmptyState()
+        {
+            if (mNoWorkspaceEmptyStatePanel == null)
+                mNoWorkspaceEmptyStatePanel = new NoWorkspaceEmptyStatePanel(
+                    OnCreateWorkspaceButtonClicked);
+
+            ReplaceView(mNoWorkspaceEmptyStatePanel);
+        }
+
+        void OnCreateWorkspaceButtonClicked()
+        {
+            ShowWindow.UVCS();
         }
 
         ContentControl BuildContentControl()
@@ -554,6 +614,7 @@ namespace Unity.PlasticSCM.Editor.Diff
         AssetDiffControl mAssetDiffControl;
         MoveRealizationInfoDetailsPanel mMoveRealizationInfoDetailsPanel;
         DiffMessagePanel mDiffMessagePanel;
+        NoWorkspaceEmptyStatePanel mNoWorkspaceEmptyStatePanel;
         BranchResolver mBranchResolver;
         //IRunAfterSetDifferencesInfo mRunAfterSetDifferencesInfo;
 
@@ -570,5 +631,6 @@ namespace Unity.PlasticSCM.Editor.Diff
         IBigFileChecker mBigFileChecker;
         IDiffViewerDataProvider mDiffViewerDataProvider;
         OverlayProgressControls mOverlayProgressControls;
+        UVCSPlugin mUVCSPlugin;
     }
 }

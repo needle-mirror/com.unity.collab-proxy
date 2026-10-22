@@ -86,7 +86,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLastParentBranchChangeset(
-                mParentWindow, repSpec, branchInfo, null);
+                mParentWindow.Get(), repSpec, branchInfo, null);
 
             CreateBranchForMode(branchCreationData);
         }
@@ -120,7 +120,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                     }
 
                     BranchCreationData branchCreationData =  CreateBranchDialog.CreateBranchFromMainOrCurrentBranch(
-                        mParentWindow, repSpec, mainBranchInfo, currentBranchInfo, null);
+                        mParentWindow.Get(), repSpec, mainBranchInfo, currentBranchInfo, null);
 
                     CreateBranchForMode(branchCreationData);
                 });

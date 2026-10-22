@@ -12,7 +12,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
             if (objContent.IsMetaFileObject)
                 return GetMetaIcon(objContent.MetaSectionName);
 
-            return GetObjectIcon(objContent.Object);
+            return objContent.Icon != null ? objContent.Icon : GetFallbackIcon();
         }
 
         internal static UnityEngine.Texture GetIcon(ObjectDiff objDiff)
@@ -20,16 +20,23 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
             if (objDiff.IsMetaFileObject)
                 return GetMetaIcon(objDiff.MetaSectionName);
 
-            return GetObjectIcon(objDiff.SrcObject ?? objDiff.DstObject);
+            return objDiff.Icon != null ? objDiff.Icon : GetFallbackIcon();
         }
 
-        static UnityEngine.Texture GetObjectIcon(UnityEngine.Object obj)
+        internal static UnityEngine.Texture ResolveObjectIcon(UnityEngine.Object obj)
         {
             if (obj == null)
-                return GetFallbackIcon();
+                return null;
 
-            GUIContent content = EditorGUIUtility.ObjectContent(obj, obj.GetType());
-            return content.image != null ? content.image : GetFallbackIcon();
+            return EditorGUIUtility.ObjectContent(obj, obj.GetType()).image;
+        }
+
+        internal static UnityEngine.Texture ResolveGameObjectIcon(GameObject go)
+        {
+            if (go == null)
+                return null;
+
+            return EditorGUIUtility.ObjectContent(go, typeof(GameObject)).image;
         }
 
         // Section names arrive nicified ("Audio Importer"), but our match

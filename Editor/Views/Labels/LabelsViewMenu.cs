@@ -2,6 +2,7 @@ using UnityEditor;
 using UnityEngine;
 
 using PlasticGui;
+using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Labels;
 using Unity.PlasticSCM.Editor.UI;
 
@@ -15,17 +16,29 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             ILabelMenuOperations labelMenuOperations,
             string menuName)
         {
-            return new LabelsViewMenu(labelMenuOperations, menuName);
+            return new LabelsViewMenu(
+                labelMenuOperations,
+                showInBranchExplorerMenuOperations: null,
+                menuName);
         }
 
-        internal static LabelsViewMenu BuildForContextMenu(ILabelMenuOperations labelMenuOperations)
+        internal static LabelsViewMenu BuildForContextMenu(
+            ILabelMenuOperations labelMenuOperations,
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations)
         {
-            return new LabelsViewMenu(labelMenuOperations, string.Empty);
+            return new LabelsViewMenu(
+                labelMenuOperations,
+                showInBranchExplorerMenuOperations,
+                string.Empty);
         }
 
-        LabelsViewMenu(ILabelMenuOperations labelMenuOperations, string menuName)
+        LabelsViewMenu(
+            ILabelMenuOperations labelMenuOperations,
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations,
+            string menuName)
         {
             mLabelMenuOperations = labelMenuOperations;
+            mShowInBranchExplorerMenuOperations = showInBranchExplorerMenuOperations;
             mMenuName = menuName;
 
             BuildComponents(menuName);
@@ -98,6 +111,11 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             mLabelMenuOperations.DeleteLabel();
         }
 
+        void ShowInBranchExplorerMenuItem_Click()
+        {
+            mShowInBranchExplorerMenuOperations.ShowInBranchExplorer();
+        }
+
         internal void UpdateMenuItems(GenericMenu menu)
         {
             LabelMenuOperations operations = LabelMenuUpdater.GetAvailableMenuOperations(
@@ -167,6 +185,35 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 operations,
                 LabelMenuOperations.Delete,
                 DeleteLabelMenuItem_Click);
+
+            if (mShowInBranchExplorerMenuOperations != null)
+            {
+                menu.AddSeparator(UnityMenuItem.GetText(mMenuName, string.Empty));
+
+                AddShowInBranchExplorerMenuItem(
+                    mShowInBranchExplorerMenuItemContent,
+                    menu,
+                    mShowInBranchExplorerMenuOperations.CanShowInBranchExplorer(),
+                    ShowInBranchExplorerMenuItem_Click);
+            }
+        }
+
+        static void AddShowInBranchExplorerMenuItem(
+            GUIContent menuItemContent,
+            GenericMenu menu,
+            bool isEnabled,
+            GenericMenu.MenuFunction menuFunction)
+        {
+            if (isEnabled)
+            {
+                menu.AddItem(
+                    menuItemContent,
+                    false,
+                    menuFunction);
+                return;
+            }
+
+            menu.AddDisabledItem(menuItemContent);
         }
 
         static void AddLabelMenuItem(
@@ -310,6 +357,11 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                     string.Format("{0} {1}",
                         PlasticLocalization.Name.LabelMenuItemDeleteLabel.GetString(),
                         GetPlasticShortcut.ForDelete())));
+
+            mShowInBranchExplorerMenuItemContent = new GUIContent(
+                UnityMenuItem.GetText(
+                    menuName,
+                    PlasticLocalization.Name.ShowInBranchExplorerMenuItem.GetString()));
         }
 
         GenericMenu mMenu;
@@ -322,8 +374,10 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         GUIContent mCreateBranchFromLabelMenuItemContent;
         GUIContent mRenameLabelMenuItemContent;
         GUIContent mDeleteLabelMenuItemContent;
+        GUIContent mShowInBranchExplorerMenuItemContent;
 
         readonly string mMenuName;
         readonly ILabelMenuOperations mLabelMenuOperations;
+        readonly IShowInBranchExplorerMenuOperations mShowInBranchExplorerMenuOperations;
     }
 }

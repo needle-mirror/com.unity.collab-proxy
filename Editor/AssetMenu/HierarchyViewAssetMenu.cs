@@ -23,7 +23,8 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         internal static void Enable(
             WorkspaceInfo wkInfo,
             IPlasticAPI plasticApi,
-            IAssetStatusCache assetStatusCache)
+            IAssetStatusCache assetStatusCache,
+            bool isGluonMode)
         {
             if (mIsEnabled)
                 return;
@@ -33,6 +34,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             mWkInfo = wkInfo;
             mPlasticAPI = plasticApi;
             mAssetStatusCache = assetStatusCache;
+            mIsGluonMode = isGluonMode;
 
             mIsEnabled = true;
 
@@ -76,6 +78,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             IAssetStatusCache assetStatusCache,
             ISaveAssets saveAssets,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
@@ -84,7 +87,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             bool isGluonMode)
         {
             if (!mIsEnabled)
-                Enable(wkInfo, plasticApi, assetStatusCache);
+                Enable(wkInfo, plasticApi, assetStatusCache, isGluonMode);
 
             AssetUVCSOperations assetUVCSOperations = new AssetUVCSOperations(
                 wkInfo,
@@ -99,6 +102,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 mAssetSelection,
                 saveAssets,
                 showDownloadPlasticExeWindow,
+                processExecutor,
                 workspaceOperationsMonitor,
                 pendingChangesUpdater,
                 developerIncomingChangesUpdater,
@@ -224,6 +228,16 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 History,
                 AssetMenuOperations.History
             );
+
+            if (!mIsGluonMode)
+            {
+                AddMenuItemForConditionalOperation(
+                    menu,
+                    GetPlasticMenuItemContent(PlasticLocalization.Name.AnnotatePlasticMenu),
+                    Annotate,
+                    AssetMenuOperations.Annotate
+                );
+            }
         }
 
         static void AddMenuItemForConditionalOperation(
@@ -308,6 +322,11 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             mAssetMenuUVCSOperations.ShowHistory();
         }
 
+        static void Annotate()
+        {
+            mAssetMenuUVCSOperations.ShowAnnotate();
+        }
+
         static bool ValidateOperation(AssetMenuOperations operation)
         {
             return AssetMenuUpdater.ShouldMenuOperationBeEnabled(
@@ -329,6 +348,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         }
 
         static bool mIsEnabled;
+        static bool mIsGluonMode;
         static WorkspaceInfo mWkInfo;
         static IPlasticAPI mPlasticAPI;
         static IAssetStatusCache mAssetStatusCache;

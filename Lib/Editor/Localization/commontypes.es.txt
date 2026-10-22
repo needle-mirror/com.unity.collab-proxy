@@ -1,4 +1,4 @@
-== AccessTokensAdminAllowlistNotSupportedByServer ==
+﻿== AccessTokensAdminAllowlistNotSupportedByServer ==
 El servidor {0} no soporta administrar la allowlist desde el cliente. Por favor, actualice el servidor o configure la allowlist a través de server.conf.
 
 == AccessTokensAdminListallNotSupportedByServer ==
@@ -85,9 +85,6 @@ La rama {0} ya existe.
 == BranchPromoteConflict ==
 No se puede promocionar la rama porque la rama padre tiene nuevos changesets desde la base. Es necesario hacer un merge.
 
-== BranchPromoteEmpty ==
-No se puede promocionar la rama porque está vacía.
-
 == BranchPromoteHasChildren ==
 No se puede promocionar la rama porque tiene ramas hijas.
 
@@ -164,6 +161,9 @@ No se puede editar el tipo de xlink.
 
 == CannotEditXlinkWithChanges ==
 No se puede editar el xlink porque contiene checkouts.
+
+== CannotMoveChangesetsItemsLocked ==
+El rango changeset cs:{0} - cs:{1} no se puede mover hasta que se liberen los siguientes checkouts exclusivos: {2}
 
 == CannotReleaseLocks ==
 No se pueden liberar los siguientes locks porque el usuario actual no es el administrador ni el propietario de los locks: {0}
@@ -652,11 +652,8 @@ Las credenciales del usuario no son válidas.
 == GitConnectionDoesntExist ==
 La conexión con Git no existe.
 
-== GitWorkspaceNoContentToPush ==
-No hay contenido para enviar.
-
-== GitWorkspaceNotProperlyLinked ==
-El workspace de git no está correctamente vinculado.
+== GitServerAddressNotAllowed ==
+No se puede conectar con el servidor Git '{0}': su dirección no está permitida.
 
 == GitWorkspacePushFailed ==
 La operación de push falló.
@@ -1683,6 +1680,18 @@ No se han podido obtener los usaurios del sistema.
 == UsersExceeded ==
 Se ha excedido el número máximo de usuarios con licencia.
 
+== VcsConnectionCannotBeRetrieved ==
+No se ha podido obtener la información de la conexión de VCS {0}.
+
+== VcsConnectionNotFound ==
+La conexión de VCS {0} no existe.
+
+== VcsConnectionTokenCannotBeDecrypted ==
+No se ha podido descifrar el token de la conexión de VCS {0}.
+
+== VcsConnectionTokenNotAvailable ==
+La conexión de VCS {0} no puede proporcionar una credencial.
+
 == VcsRepositoryInUnityOrgMustBeUnderProject ==
 Los repositories deben crearse bajo un proyecto en organizaciones Unity.
 
@@ -1710,6 +1719,18 @@ El espacio de trabajo {0} no existe.
 == WktreeCorrupt ==
 El fichero de metadatos del workspace ({0}) está corrupto. Por favor, actualice el workspace.
 
+== WorkbenchChangedWhileUpdating ==
+No se puede actualizar el workbench '{0}' porque cambió continuamente mientras la actualización estaba en curso. Inténtalo de nuevo.
+
+== WorkbenchUpdateCannotMerge ==
+No se puede actualizar el workbench '{0}' porque los cambios no se pueden combinar ({1}).
+
+== WorkbenchUpdateCannotSolveConflicts ==
+No se puede actualizar el workbench '{0}' porque algunos de los conflictos entre los cambios entrantes y los cambios del workbench no se pueden resolver automáticamente.
+
+== WorkbenchUpdateFoundConflicts ==
+No se puede actualizar el workbench '{0}' porque los cambios entrantes tienen conflictos con los cambios del workbench. Elige cómo resolver los conflictos e inténtalo de nuevo.
+
 == WorkingModeDoesNotSupportUserPasswd ==
 El modo {0} no soporta configuración con usuario y password.
 
@@ -1719,8 +1740,17 @@ Modo de trabajo con usuarios no inicializado. Debe ser uno de los siguientes: Na
 == WorkingModeNotSupported ==
 La configuración de usuarios {0} no está soportada en esta plataforma.
 
+== WorkspaceCheckinGateCheckFailed ==
+El estado del proyecto ha cambiado desde la última validación. El contenido no se puede publicar.
+
 == WorkspaceNameAlreadyInUse ==
 El nombre del espacio de trabajo '{0}' ya está en uso.
+
+== WorkspaceNoContentToPublish ==
+No hay contenido para publicar.
+
+== WorkspaceNotProperlyLinked ==
+El workspace no está correctamente vinculado.
 
 == WorkspaceRepAlreadyShared ==
 El espacio de trabajo '{0}' ya está compartido.

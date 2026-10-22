@@ -26,7 +26,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             MarkerExtendedInfo label = LabelsSelection.GetSelectedLabel(mLabelsListView);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLabel(
-                mParentWindow,
+                mParentWindow.Get(),
                 repSpec,
                 label);
 
@@ -44,7 +44,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             MarkerExtendedInfo label = LabelsSelection.GetSelectedLabel(mLabelsListView);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLabel(
-                mParentWindow,
+                mParentWindow.Get(),
                 repSpec,
                 label);
 

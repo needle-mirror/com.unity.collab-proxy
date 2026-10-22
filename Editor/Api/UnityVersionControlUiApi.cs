@@ -46,6 +46,7 @@ namespace Unity.PlasticSCM.Editor.Api
                 UVCSWindow window = ShowWindow.UVCS();
                 window.ExecuteFullReload();
                 GetWindowIfOpened.BranchExplorer()?.OnWorkspaceCreated(wkInfo);
+                GetWindowIfOpened.Diff()?.OnWorkspaceCreated(wkInfo);
                 UVCSToolbar.Controller.SetWorkspace(
                     wkInfo, PlasticGui.Plastic.API.IsGluonWorkspace(wkInfo));
             });

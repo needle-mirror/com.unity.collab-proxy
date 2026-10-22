@@ -21,7 +21,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             UnityEngine.Object[] dstObjects,
             Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
             Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
             Dictionary<string, List<UnityEngine.Object>> srcByKey = GroupByKey(srcObjects, GetObjectKey);
             Dictionary<string, List<UnityEngine.Object>> dstByKey = GroupByKey(dstObjects, GetObjectKey);
@@ -48,7 +48,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                     IdentityPairedDiffs.AddModifiedDiff(
                         srcList[i], dstList[i],
                         srcDataLoss, dstDataLoss,
-                        objectDiffs);
+                        pairs);
 
                 for (int i = matchCount; i < srcCount; i++)
                     unmatchedSrc.Add(srcList[i]);
@@ -60,7 +60,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             MatchUnmatchedBySimilarity(
                 unmatchedSrc, unmatchedDst,
                 srcDataLoss, dstDataLoss,
-                objectDiffs);
+                pairs);
         }
 
         static string GetObjectKey(UnityEngine.Object obj)
@@ -107,14 +107,14 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             List<UnityEngine.Object> unmatchedDst,
             Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
             Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
             if (unmatchedSrc.Count == 0 || unmatchedDst.Count == 0)
             {
                 AddAsAddedRemoved(
                     unmatchedSrc, unmatchedDst,
                     srcDataLoss, dstDataLoss,
-                    objectDiffs);
+                    pairs);
                 return;
             }
 
@@ -170,20 +170,20 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                         srcEntries[i].Object, dstEntries[bestIdx].Object,
                         srcEntries[i].Tree, dstEntries[bestIdx].Tree,
                         srcDataLoss, dstDataLoss,
-                        objectDiffs);
+                        pairs);
                 }
             }
 
             foreach (UnityEngine.Object srcObj in unmatchedSrc)
             {
                 if (!matchedSrc.Contains(srcObj))
-                    IdentityPairedDiffs.AddRemovedDiff(srcObj, srcDataLoss, objectDiffs);
+                    IdentityPairedDiffs.AddRemovedDiff(srcObj, srcDataLoss, pairs);
             }
 
             foreach (UnityEngine.Object dstObj in unmatchedDst)
             {
                 if (!matchedDst.Contains(dstObj))
-                    IdentityPairedDiffs.AddAddedDiff(dstObj, dstDataLoss, objectDiffs);
+                    IdentityPairedDiffs.AddAddedDiff(dstObj, dstDataLoss, pairs);
             }
         }
 
@@ -192,13 +192,13 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             List<UnityEngine.Object> dstObjects,
             Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
             Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
             foreach (UnityEngine.Object srcObj in srcObjects)
-                IdentityPairedDiffs.AddRemovedDiff(srcObj, srcDataLoss, objectDiffs);
+                IdentityPairedDiffs.AddRemovedDiff(srcObj, srcDataLoss, pairs);
 
             foreach (UnityEngine.Object dstObj in dstObjects)
-                IdentityPairedDiffs.AddAddedDiff(dstObj, dstDataLoss, objectDiffs);
+                IdentityPairedDiffs.AddAddedDiff(dstObj, dstDataLoss, pairs);
         }
 
         static void AddModifiedDiffFromTrees(
@@ -208,16 +208,20 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             PropertyTreeNode dstTree,
             Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
             Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
-            ObjectDiff diff = new ObjectDiff
+            ObjectDiffPair pair = new ObjectDiffPair
             {
                 SrcObject = srcObj,
                 DstObject = dstObj,
-                DataLoss = DataLossDetection.PickMoreSpecific(
-                    DataLossDetection.LookupOrNone(srcDataLoss, srcObj),
-                    DataLossDetection.LookupOrNone(dstDataLoss, dstObj))
+                Diff =
+                {
+                    DataLoss = DataLossDetection.PickMoreSpecific(
+                        DataLossDetection.LookupOrNone(srcDataLoss, srcObj),
+                        DataLossDetection.LookupOrNone(dstDataLoss, dstObj))
+                }
             };
+            ObjectDiff diff = pair.Diff;
 
             diff.PropertyDiffTree = PropertyDiffs.BuildDiffTree(srcTree, dstTree);
 
@@ -226,7 +230,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 
             diff.DiffType = DiffType.Modified;
 
-            objectDiffs.Add(diff);
+            pairs.Add(pair);
         }
 
         static List<ObjectTreeEntry> BuildTreeEntries(

@@ -17,7 +17,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
             internal static string ForPath(string path)
             {
 #if UNITY_6000_5_OR_NEWER
-                string absolutePath = UnityEditor.FileUtil.PathToAbsolutePath(path);
+                string absolutePath = FileUtil.PathToAbsolutePath(path);
 
                 // While the Editor is moving away from MonoPathRemapper usage, our package is still not ready
                 // to support unified path separators. In order to avoid errors, we need to rectify the path
@@ -80,22 +80,22 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
 
         internal static string GetLayoutsFolderRelativePath()
         {
-            return string.Concat(mAssetsFolderRelativePath, "/Layouts");
+            return string.Concat(PACKAGE_RELATIVE_ASSETS_PATH, "/Layouts");
         }
 
         internal static string GetStylesFolderRelativePath()
         {
-            return string.Concat(mAssetsFolderRelativePath, "/Styles");
+            return string.Concat(PACKAGE_RELATIVE_ASSETS_PATH, "/Styles");
         }
 
         internal static string GetImagesFolderRelativePath()
         {
-            return string.Concat(mAssetsFolderRelativePath, "/Images");
+            return string.Concat(PACKAGE_RELATIVE_ASSETS_PATH, "/Images");
         }
 
         internal static string GetFontsFolderRelativePath()
         {
-            return string.Concat(mAssetsFolderRelativePath, "/Fonts");
+            return string.Concat(PACKAGE_RELATIVE_ASSETS_PATH, "/Fonts");
         }
 
         internal static string GetLibEditorFolderFullPath()
@@ -124,11 +124,6 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
             return Path.GetExtension(path).Equals(".cs");
         }
 
-        internal static bool IsRunningAsUPMPackage()
-        {
-            return IsRunningAsUPMPackage(mLibEditorFolderFullPath);
-        }
-
         static string GetAssetPath(string guid)
         {
             if (string.IsNullOrEmpty(guid))
@@ -137,29 +132,17 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
             return AssetDatabase.GUIDToAssetPath(guid);
         }
 
-        static bool IsRunningAsUPMPackage(string libEditorFolderFullPath)
-        {
-            // The Lib/Editor path containing the "unityplastic.dll" ends with
-            // - "Packages/com.unity.collab-proxy@xxx/Lib/Editor" when running as an UPM package
-            // - "Assets/Plugins/PlasticSCM/Lib/Editor" in the development environment
-            return libEditorFolderFullPath.Contains(PackageInfo.NAME);
-        }
-
         static AssetsPath()
         {
             mLibEditorFolderFullPath = GetFullPath.ForPath(
                 AssemblyLocation.GetAssemblyDirectory(
                     Assembly.GetAssembly(typeof(PlasticLocalization))));
-
-            mAssetsFolderRelativePath = IsRunningAsUPMPackage(mLibEditorFolderFullPath) ?
-                "Packages/com.unity.collab-proxy/Editor/Assets" :
-                "Assets/Plugins/PlasticSCM/Editor/Assets";
         }
 
+        const string PACKAGE_RELATIVE_ASSETS_PATH = "Packages/com.unity.collab-proxy/Editor/Assets";
+
+        static readonly string mLibEditorFolderFullPath;
         static readonly string mProjectFullPath = ProjectPath.Get();
         static readonly string mProjectPackagesFullPath = Path.Combine(mProjectFullPath, "Packages");
-
-        static string mLibEditorFolderFullPath;
-        static string mAssetsFolderRelativePath;
     }
 }

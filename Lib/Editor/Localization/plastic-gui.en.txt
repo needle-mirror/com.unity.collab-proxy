@@ -4,6 +4,12 @@ Attribute
 == Attributes ==
 Attributes
 
+== BranchAttributes ==
+Branch attributes
+
+== ChangesetAttributes ==
+Changeset attributes
+
 == Object ==
 Object
 
@@ -186,6 +192,12 @@ Ctrl+Shift+C
 
 == GoToParentChangeset ==
 Go to parent changeset
+
+== ShowInBranchExplorerMenuItem ==
+Show in Branch Explorer
+
+== ObjectNotVisibleInBranchExplorer ==
+The selected object is not visible in the Branch Explorer with the current filters
 
 == AddInclusion ==
 Add inclusion
@@ -384,6 +396,27 @@ Code Reviews
 
 == MainSidebarMergeRequestsItem ==
 Merge Requests
+
+== MainSidebarMergeRequestsNeedsMyReviewItem ==
+Needs my review
+
+== MainSidebarMergeRequestsOpenedByMeItem ==
+Opened by me
+
+== NeedsMyReviewEmptyStateTitle ==
+No merge requests are waiting for your review
+
+== NeedsMyReviewEmptyStateExplanation ==
+Open merge requests will appear here when they are ready for you to review
+
+== NoOpenMergeRequestsEmptyStateTitle ==
+You don't have any open merge requests
+
+== NoOpenMergeRequestsEmptyStateExplanation ==
+Create one from a branch when you want someone to review your changes before merging
+
+== LearnAboutMergeRequestsButton ==
+Learn about merge requests
 
 == ItemColumn ==
 Item
@@ -1929,6 +1962,9 @@ Switch workspace to this label
 == SwitchToBranchTitle ==
 Switch to branch
 
+== SwitchToBranchConfirmation ==
+Do you want to switch your workspace to the branch '{0}'?
+
 == SwitchToChangesetTitle ==
 Switch to changeset
 
@@ -2058,7 +2094,7 @@ Otherwise, click "Cancel".
 You can give a new name to the attribute and change its comment text.
 
 == EmptyAttributes ==
-No attributes applied yet
+There are no attributes applied yet
 
 == ResetQueryButton ==
 Reset query
@@ -2237,6 +2273,12 @@ Apply
 
 == MergeButton ==
 Merge
+
+== MergeThisRequestButton ==
+Merge this request
+
+== BypassRulesAndMergeButton ==
+Bypass rules and merge
 
 == BrExNewChangesetWillBeCreated ==
 New changeset
@@ -2551,7 +2593,7 @@ Comparison method:
 Manual conflict resolution
 
 == ManualConflictResolutionTooltip ==
-Always launch the merge tool to review conflicts, even if all of them are automatic conflicts
+Always launch the merge tool to review conflicts, even if all of them are automatic conflicts. When more than one merge tool is configured for a file extension, only the last one in the chain runs.
 
 == AutomaticConflictResolution ==
 Automatic conflict resolution (if possible)
@@ -2914,6 +2956,9 @@ History of {0}
 
 == AnnotateViewTitle ==
 Annotate of {0}
+
+== CouldNotResolveAnnotateSpec ==
+Could not resolve the annotate spec '{0}'. The revision may not exist or you may not have access to it. See the log for details.
 
 == BrowseRepositoryViewTitle ==
 Browse repository - {0}
@@ -4016,6 +4061,13 @@ Confirm changeset delete
 Are you sure you want to delete the changeset:
 {0}?
 
+== ConfirmDeleteAttributeCaption ==
+Confirm attribute delete
+
+== DeleteAttributeWarning ==
+Are you sure you want to delete the attribute:
+{0}: {1}?
+
 == CantDeleteChangesetCaption ==
 Unable to delete the changeset
 
@@ -4587,6 +4639,12 @@ Match text files only when they have the same extension
 
 == PendingChangesMatchTextSameExtensionExplanation ==
 Doesn't try to match a .cs with a .c. It can be useful in some circumstances.
+
+== PendingChangesPreferSameNameMatch ==
+Prefer the same filename when several candidates match equally
+
+== PendingChangesPreferSameNameMatchExplanation ==
+When several moved candidates have identical content (or the same similarity), pair the one whose filename matches the original. This avoids scrambled move pairings, but can noticeably slow down the moved items search on large folder renames.
 
 == PendingChangesSimilarityPercentage ==
 Similarity percentage
@@ -5184,6 +5242,9 @@ Comment
 == CloseMergeRequestButton ==
 Close merge request
 
+== ReopenMergeRequestButton ==
+Reopen merge request
+
 == ConvertToDraftMenuItem ==
 Convert to draft
 
@@ -5322,10 +5383,6 @@ You have edited the review comment, do you want to save the changes?
 == DirtyCommentQuestion ==
 You have edited the comment, do you want to save the changes?
 
-== NullRepSpec ==
-The repository information required to calculate the differences is missing.
-Please report this case to support to get it fixed.
-
 == CommentsLabelSingular ==
 Comment
 
@@ -5452,6 +5509,9 @@ Last year
 == SinceAGivenDate ==
 A given date
 
+== SinceDateFilter ==
+Since {0}
+
 == CloseChangeRequestedInReview ==
 Close change requested in review
 
@@ -5466,6 +5526,12 @@ Collapse comments summary
 
 == ExpandCommentsSummaryTooltip ==
 Expand comments summary
+
+== CollapseSidebarTooltip ==
+Collapse sidebar
+
+== ExpandSidebarTooltip ==
+Expand sidebar
 
 == ReviewCommentsSummaryTitle ==
 Review comments summary
@@ -5626,6 +5692,9 @@ Update
 == ViewButton ==
 View
 
+== ViewMergeRequestButton ==
+View merge request
+
 == DeleteRepositoryTitle ==
 Confirm repository deletion
 
@@ -5732,6 +5801,9 @@ Title
 == ReviewStatusColumn ==
 Status
 
+== MergeRequestStatusColumn ==
+Merge Request Status
+
 == MergingFile ==
 Merging file {0} of {1}: {2}
 
@@ -5750,6 +5822,108 @@ New code review for this branch...
 == BranchMenuCreateANewMergeRequest ==
 New merge request for this branch...
 
+== CreateMergeRequestDialogTitle ==
+Create merge request
+
+== NewMergeRequestButton ==
+New merge request
+
+== MergeRequestSectionTitle ==
+Merge request
+
+== LoadingMergeRequests ==
+Loading merge requests...
+
+== SourceBranchLabel ==
+Source branch
+
+== DestinationBranchLabel ==
+Destination branch
+
+== MergeRequestTitleLabel ==
+Title
+
+== MergeRequestDescriptionLabel ==
+Description
+
+== MergeRequestDescriptionPlaceholder ==
+Give an overview, or provide instructions for reviewers.
+
+== ReviewersLabel ==
+Reviewers
+
+== NoReviewersAddedYet ==
+No reviewers added yet
+
+== SearchUsersPlaceholder ==
+Search users
+
+== CreateMergeRequestButton ==
+Create merge request
+
+== CreateMergeRequestSubtitle ==
+Open a merge request that is ready for review
+
+== CreateDraftMergeRequestButton ==
+Create draft merge request
+
+== CreateDraftMergeRequestSubtitle ==
+Cannot be merged until marked ready for review
+
+== LoadingDestinationBranch ==
+Loading destination branch...
+
+== MergeRequestTitleEmpty ==
+The title cannot be empty.
+
+== SourceBranchCannotBeMainBranch ==
+The main branch cannot be a source branch.
+
+== SourceAndDestinationBranchesEqual ==
+Source and destination branches must be different.
+
+== DestinationBranchNotSelected ==
+Select a destination branch.
+
+== ExistingMergeRequestWarningTitle ==
+A merge request already exists for the specified branches
+
+== CreateDisabledExistingMergeRequestTooltip ==
+A merge request already exists for these branches. Close it to create a new one.
+
+== CheckingExistingMergeRequests ==
+Checking for existing merge requests...
+
+== CouldNotCheckExistingMergeRequests ==
+Couldn't check for existing merge requests.
+
+== CloseExistingMergeRequestMenuItem ==
+Close existing merge request
+
+== CloseExistingMergeRequestConfirmationTitle ==
+Close existing merge request?
+
+== CloseExistingMergeRequestConfirmationMessage ==
+The existing merge request "{0}" will be closed so you can create a new one for the same branches.
+
+== CloseExistingMergeRequestConfirmButton ==
+Close merge request
+
+== ClosingExistingMergeRequest ==
+Closing existing merge request...
+
+== CouldNotCloseExistingMergeRequest ==
+Couldn't close the existing merge request.
+
+== MergeRequestClosedSuccessTitle ==
+The existing merge request was closed
+
+== MergeRequestClosedSuccessDescription ==
+You can now create a new merge request for these branches.
+
+== RemoveAllReviewersLink ==
+Remove all
+
 == ChangesetMenuCreateANewCodeReview ==
 New code review for this changeset...
 
@@ -5758,6 +5932,15 @@ Creating code review with title {0} ...
 
 == CreatingMergeRequest ==
 Creating merge request with title {0} ...
+
+== MergeRequestCreatedWithPartialFailure ==
+The merge request was created, but the following could not be added: {0}. You can add them manually from the merge request view.
+
+== MergeRequestPartialFailureDescription ==
+description
+
+== MergeRequestPartialFailureReviewer ==
+reviewer '{0}'
 
 == ObtainingCodeReviewInfo ==
 Loading code review with title {0} ...
@@ -6086,8 +6269,23 @@ Copy link to share diffs
 == CodeReviewLinkButtonTooltip ==
 Copy link to share the code review
 
-== MergeRequestSubtitle ==
+== MergeRequestWantsToMergeSubtitle ==
 {0} wants to merge branch {1} into
+
+== MergeRequestMergedSubtitle ==
+{0} merged branch {1} into
+
+== SelectOtherDestinationBranchOption ==
+Select a branch...
+
+== MergeRequestOwnerAndDestination ==
+{0} wants to merge into {1}
+
+== MergeRequestSelectorLabel ==
+Merge Request {0} of {1}
+
+== MoreMergeRequestsCount ==
+({0} more MRs)
 
 == GluonFilePlasticLinkText ==
 Get link - copy a link to this file so you can easily share it with others
@@ -6373,6 +6571,12 @@ History
 == HistoryMetaPlasticMenu ==
 View .meta file history
 
+== AnnotatePlasticMenu ==
+Annotate
+
+== AnnotateMetaPlasticMenu ==
+View .meta file annotate
+
 == StatusCheckout ==
 Checked out
 
@@ -6441,6 +6645,12 @@ Enter the server name or IP and the credentials
 
 == UnityHistoryShortcutForMacOS ==
 #%h
+
+== UnityAnnotateShortcutForWindows ==
+%t
+
+== UnityAnnotateShortcutForMacOS ==
+#%t
 
 == UnityDeleteShortcutForWindows ==
 _Del
@@ -7397,6 +7607,9 @@ Saving comment...
 
 == ClosingMergeRequest ==
 Closing merge request...
+
+== ReopeningMergeRequest ==
+Reopening merge request...
 
 == ConvertingMergeRequestToDraft ==
 Converting merge request to draft...
@@ -8431,6 +8644,9 @@ There are no attributes created yet
 == NoCodeReviewsCreatedYet ==
 There are no code reviews created yet
 
+== NoMergeRequestsCreatedYet ==
+There are no merge requests created yet
+
 == EmptyWkExplorerMessage ==
 The workspace is empty
 
@@ -8518,13 +8734,19 @@ Mark as {0}
 Comment (optional)
 
 == GettingReviewers ==
-Getting reviewers ...
+Getting reviewers...
+
+== GettingReviewInfo ==
+Getting review info...
+
+== GettingMergeRequestInfo ==
+Getting merge request info...
 
 == GettingReviewComments ==
-Getting review comments ...
+Getting review comments...
 
-== Conversation ==
-Conversation
+== Overview ==
+Overview
 
 == ReviewChanges ==
 Review changes
@@ -8576,6 +8798,33 @@ removed the self-requested review
 
 == RemovedRequestedReviewFrom ==
 removed the request for review from
+
+== HidBranch ==
+hid branch
+
+== UnhidBranch ==
+unhid branch
+
+== MarkedMergeRequestAsReadyForReview ==
+marked the merge request as ready for review
+
+== ClosedTheMergeRequest ==
+closed the merge request
+
+== ReopenedTheMergeRequest ==
+reopened the merge request
+
+== MarkedMergeRequestAsDraft ==
+marked the merge request as draft
+
+== ChangedTheMergeRequestDestination ==
+changed the merge request destination
+
+== MergedTheMergeRequestInto ==
+merged the merge request into
+
+== InChangeset ==
+in
 
 == ChangedReviewTitle ==
 changed review title
@@ -8682,8 +8931,8 @@ Other
 == StatusFilterButton ==
 Status
 
-== CodeReviewStatusFilterButton ==
-Code review status
+== ReviewStatusFilterButton ==
+Review status
 
 == ReviewersStatusFilterButton ==
 Reviewer's status
@@ -8702,6 +8951,9 @@ Closed
 
 == MergeRequestStatusMerged ==
 Merged
+
+== MergeRequestIncludeReviews ==
+Include reviews
 
 == RelevantChangesetsText ==
 View relevant changes only
@@ -8730,6 +8982,15 @@ Extend view to include parent, children, and merge-connected branches for compre
 == RelatedBranchesShortText ==
 Related
 
+== HiddenBranchesText ==
+Show hidden branches
+
+== HiddenBranchesExplanation ==
+Include hidden branches in the diagram
+
+== HiddenBranchesShortText ==
+Hidden
+
 == NoBranchesMatchingFilters ==
 Oops! It looks like there are no branches matching your filters
 
@@ -8753,6 +9014,9 @@ Oops! It looks like there are no attributes matching your filters
 
 == NoCodeReviewsMatchingFilters ==
 Oops! It looks like there are no code reviews matching your filters
+
+== NoMergeRequestsMatchingFilters ==
+Oops! It looks like there are no merge requests matching your filters
 
 == NoShelvesMatchingFilters ==
 Oops! It looks like there are no shelves matching your filters
@@ -8828,6 +9092,9 @@ Recent branches
 
 == OtherBranchesSection ==
 Other branches
+
+== AncestorBranchesSection ==
+Ancestor branches
 
 == ReviewersColumn ==
 Reviewers
@@ -9681,3 +9948,153 @@ Conflicts
 
 == NoConflictsBadge ==
 No conflicts
+
+== InviteDialogTitle ==
+Invite project members
+
+== InviteDialogUsersAndEmailsLabel ==
+Users and emails
+
+== InviteDialogUserTypeLabel ==
+User type
+
+== InviteDialogEmailHelper ==
+Separate emails by comma, space or line.
+
+== InviteDialogEmailLimit ==
+You can invite up to 5 members at once.
+
+== InviteDialogUserTypeTooltip ==
+Every member has a base role which determines default permissions.
+
+== InviteDialogAddButton ==
+Add to project
+
+== InviteDialogCancelButton ==
+Cancel
+
+== InviteDialogInvalidEmailFormat ==
+Invalid email format
+
+== InviteDialogInvitingProgress ==
+Inviting...
+
+== InviteDialogErrorExistingUser ==
+This user email already exists in the current project
+
+== InviteDialogErrorNoUnityId ==
+This user requires a Unity account to be added. Invite them from the Organization Members page in Unity Cloud. Once they have created their account and joined the organization, you can add them to this project.
+
+== InviteDialogErrorFailedInvite ==
+Failed to invite the user
+
+== InviteDialogSuccessSingular ==
+1 new member was added to the project.
+
+== InviteDialogSuccessPlural ==
+{0} new members were added to the project.
+
+== InviteDialogErrorSingular ==
+1 invite failed.
+
+== InviteDialogErrorPlural ==
+{0} invites failed.
+
+== InviteDialogUserTypeUserDescription ==
+Default user with no admin permissions. Limited edit access to services.
+
+== InviteDialogUserTypeManagerDescription ==
+Can manage users and general project settings. Edit access to services.
+
+== InviteDialogUserTypeOwnerDescription ==
+Full access to everything.
+
+== InviteDialogTryInUnityCloud ==
+Try in Unity Cloud
+
+== InviteServiceErrorNoServiceToken ==
+Unable to get the service token. You may not be logged in.
+
+== InviteServiceErrorRequestFailed ==
+The invite request failed.
+
+== ReviewRequired ==
+Review required
+
+== AtLeastOneApprovingReviewRequired ==
+At least 1 approving review is required
+
+== ChangesUnderReview ==
+Changes under review
+
+== PendingReviewSingular ==
+1 pending review
+
+== PendingReviewPlural ==
+{0} pending reviews
+
+== ChangesRequired ==
+Changes required
+
+== ReviewRequestingChangesSingular ==
+1 review requesting changes
+
+== ReviewRequestingChangesPlural ==
+{0} reviews requesting changes
+
+== ChangesReviewed ==
+Changes reviewed
+
+== ApprovingReviewCountSingular ==
+1 approving review
+
+== ApprovingReviewCountPlural ==
+{0} approving reviews
+
+== NoConflictsWithBaseBranch ==
+No conflicts with base branch
+
+== ConflictsWithBaseBranch ==
+There are conflicts with the base branch
+
+== MergingCanBePerformedAutomatically ==
+Merging can be performed automatically.
+
+== MustSolveConflictsBeforeMerge ==
+You must solve the conflicts before performing the merge.
+
+== MergeWithoutWaitingForRequirementsBypassRules ==
+Merge without waiting for requirements to be met (bypass rules).
+
+== SolveConflictsButton ==
+Solve conflicts
+
+== MergeRequestSuccessfullyMerged ==
+This merge request was successfully merged
+
+== MergeRequestIsClosed ==
+This merge request is closed
+
+== MergeRequestIsInDraftState ==
+This merge request is still a work in progress
+
+== MarkAsReadyForReviewToBeAbleToMerge ==
+Mark it as ready for review to be able to merge it
+
+== YouCanHideTheBranch ==
+You can hide the branch
+
+== BranchHasBeenHidden ==
+The branch has been hidden
+
+== HideBranchButton ==
+Hide branch
+
+== UnhideBranchButton ==
+Unhide branch
+
+== AllowAIAssistantSkillExplanation ==
+Allow the unity-version-control skill to use Unity Version Control with AI Assistant. It is set to Deny by default.
+
+== OpenAIAssistantSkillsSettingsButton ==
+Open skill settings

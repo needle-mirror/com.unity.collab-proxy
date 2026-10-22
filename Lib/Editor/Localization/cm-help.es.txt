@@ -3955,7 +3955,8 @@ Sintaxis:
                            [--automaticresolution=<conflict-types>[;...]]
                            [--subtractive] [--mount] [--printcontributors]
                            [--noprintoperations] [--silent]
-                           [(--to=<brspec> | --destination=<brspec>)[--shelve]]
+                           [(--to=<brspec> | --destination=<brspec>)[--shelve]
+                             [--fileconflictsresolutionsfile=<path>]]
                            [--no-dst-changes]
                            [-c=<str_comment> | --commentsfile=<comments_file>]
                            [--resolveconflict --conflict=<index>
@@ -4044,6 +4045,16 @@ Opciones:
                               (el changeset destino es también el antecesor
                               común). Cuando hay cambios en el destino, no se
                               permite hacer el merge.
+    --fileconflictsresolutionsfile
+                              Resuelve los conflictos de fichero de un merge-to
+                              con las resoluciones del fichero JSON indicado,
+                              sin preguntar: para cada fichero, mantiene un
+                              contribuidor o usa un fichero ya mezclado.
+                              El fichero tiene prioridad sobre '--keepsource'
+                              y '--keepdestination', que se siguen aplicando a
+                              los conflictos que no están en él. Solo está
+                              disponible junto con '--to' y '--merge'.
+                              Consulte las Notas para más información.
     -c                        Añade un comentario al changeset que se crea al
                               hacer la mezcla.
     --commentsfile            Asigna el comentario especificado en el fichero al
@@ -4168,6 +4179,33 @@ Notas:
                     parte del fichero en conflicto (para cada conflicto).
         forced      Intenta resolver siempre los conflictos no automáticos.
 
+    Para resolver los conflictos de fichero de un merge-to sin preguntar, use
+    '--fileconflictsresolutionsfile' con un fichero JSON en UTF-8 como este:
+
+        {
+          "resolutions": [
+            { "path": "/src/Player.cs", "resultFile": "/tmp/merged/Player.cs" },
+            { "path": "/art/logo.png", "keep": "source" },
+            { "path": "/README.md", "keep": "destination" }
+          ]
+        }
+
+    - "path" es la ruta de un fichero en conflicto, tal como aparece en el
+      primer campo de su línea FILE_CONFLICT en la salida de
+      'cm merge <source_spec> --to=<brspec> --machinereadable'. Es su ruta en
+      el destino. Un fichero dentro de un xlink de escritura usa su ruta
+      completa, que empieza por la ruta del xlink.
+    - "keep" es "source" o "destination": el fichero mantiene la revisión de
+      ese contribuidor.
+    - "resultFile" es la ruta absoluta de un fichero local cuyo contenido,
+      tal cual, es el resultado de mezclar ese fichero.
+    Cada resolución tiene "keep" o "resultFile". La herramienta de merge
+    nunca se abre para los ficheros de la lista. Los conflictos que no están
+    en la lista se resuelven como sin esta opción (por ejemplo, con
+    '--keepdestination'). Si alguna resolución no es válida, no se mezcla
+    nada. El comando nunca modifica ni borra el fichero JSON ni los ficheros
+    resultado.
+
     Estas son las opciones que se usan principalmente por plugins e integraciones:
         - "--resolveconflict" para resolver un conflicto de directorio. Se 
           deben usar las siguientes opciones:
@@ -4232,6 +4270,12 @@ Ejemplos:
     cm merge sh:2 --to=br:/main --merge --no-dst-changes
     (Aplica el shelve 2 en la rama 'main' solo si fue creado desde la cabeza
     actual de 'main'.)
+
+    cm merge br:/main/task001 --to=br:/main --merge --keepdestination \
+        --fileconflictsresolutionsfile=/tmp/resolutions.json
+    (Realiza un merge-to desde 'task001' a 'main'. Los conflictos de fichero
+    de 'resolutions.json' se resuelven como allí se indica, y el resto
+    mantienen el destino.)
 
 == CMD_DESCRIPTION_ATTRIBUTE_CREATE ==
 Crea un atributo nuevo.
@@ -7408,7 +7452,7 @@ Asigna un atributo al objeto indicado.
 == CMD_USAGE_ATTRIBUTE_SET ==
 Sintaxis:
 
-    cm attribute | att set <att_spec> <object_spec> <att_value>
+    cm attribute | att set <att_spec> <object_spec> <att_value> | --valuecontents=<value_file>
 
     att_spec            Especificación del atributo. (Use 'cm help objectspec'
                         para más información sobre especificaciones de atributos.)
@@ -7419,6 +7463,12 @@ Sintaxis:
                         especificaciones.)
     att_value           Valor del atributo que se asignará al objeto.
 
+Opciones:
+
+    --valuecontents     Lee el valor del atributo del fichero especificado en
+                        lugar de la línea de comandos. No se puede combinar
+                        con <att_value>.
+
 == CMD_HELP_ATTRIBUTE_SET ==
 Notas:
 
@@ -7426,14 +7476,22 @@ Notas:
    Se pueden asignar atributos a los siguientes objetos: ramas, changesets,
    shelvesets, etiquetas, items y revisiones.
 
-Ejemplo:
+   Use --valuecontents para asignar un valor de atributo que contenga
+   caracteres especiales (como URLs con '?' o '&') o texto multilínea
+   difícil de pasar por línea de comandos.
+
+Ejemplos:
 
     cm attribute set att:status br:/main/SCM105 open
-    (Aplica el atributo 'status' a la rama 'SCM105' asignándola el valor 'open'.)
+    (Aplica el atributo 'status' a la rama 'SCM105' asignándole el valor 'open'.)
 
     cm att set att:integrated@reptest@server2:8084 lb:LB008@reptest@server2:8084 yes
-    (Aplica el atributo 'integrated' a la etiqueta 'LB008' del repositorio 'reptest
-    asignándola el valor 'yes'.)
+    (Aplica el atributo 'integrated' a la etiqueta 'LB008' del repositorio 'reptest'
+    asignándole el valor 'yes'.)
+
+    cm attribute set att:results br:/main/SCM105 --valuecontents=resultados.txt
+    (Aplica el atributo 'results' a la rama 'SCM105' leyendo el valor del
+    fichero 'resultados.txt'.)
 
 == CMD_DESCRIPTION_SETOWNER ==
 Establece el propietario de un objeto.
@@ -9325,6 +9383,11 @@ Tipos de búsqueda:
         búsqueda de movidos basada en la similitud del contenido. Por defecto
         sólo aquellos ficheros binarios que tengan la misma extensión
         son procesados.
+    --prefersamenamematch: Cuando varios candidatos movidos tienen contenido
+        idéntico (o la misma similitud), empareja aquel cuyo nombre de fichero
+        coincide con el original. Esto evita emparejamientos de movimientos
+        desordenados, pero puede ralentizar notablemente la búsqueda en
+        renombrados de carpetas grandes.
     --private: El comando busca elementos no controlados.
     --ignored: El comando busca elementos ignorados.
     --hiddenchanged: El comando busca elementos cambiados marcados como

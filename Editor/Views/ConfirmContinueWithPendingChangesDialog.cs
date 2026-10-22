@@ -1,3 +1,5 @@
+using System;
+
 using UnityEditor;
 using UnityEngine;
 
@@ -16,9 +18,23 @@ namespace Unity.PlasticSCM.Editor.Views
         internal ContinueWithPendingChangesQuestionerBuilder(
             IViewSwitcher viewSwitcher,
             EditorWindow parentWindow)
+            : this(viewSwitcher, () => parentWindow)
+        {
+        }
+
+        internal ContinueWithPendingChangesQuestionerBuilder(
+            IViewSwitcher viewSwitcher,
+            IGetUVCSWindow parentWindow)
+            : this(viewSwitcher, parentWindow.Get)
+        {
+        }
+
+        ContinueWithPendingChangesQuestionerBuilder(
+            IViewSwitcher viewSwitcher,
+            Func<EditorWindow> parentWindowFunc)
         {
             mViewSwitcher = viewSwitcher;
-            mParentWindow = parentWindow;
+            mParentWindowFunc = parentWindowFunc;
         }
 
         public IContinueWithPendingChangesQuestioner Get(string title, string explanation)
@@ -27,11 +43,11 @@ namespace Unity.PlasticSCM.Editor.Views
                 title,
                 explanation,
                 mViewSwitcher,
-                mParentWindow);
+                mParentWindowFunc());
         }
 
         IViewSwitcher mViewSwitcher;
-        EditorWindow mParentWindow;
+        readonly Func<EditorWindow> mParentWindowFunc;
     }
 
     internal class ContinueWithPendingChangesQuestioner : IContinueWithPendingChangesQuestioner

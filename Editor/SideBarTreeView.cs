@@ -242,13 +242,6 @@ namespace Unity.PlasticSCM.Editor
 
             mIsSelectionChanging = true;
 
-            if (item.TabType == ViewSwitcher.TabType.Shelves)
-            {
-                TrackFeatureUseEvent.For(
-                    mRepSpec,
-                    TrackFeatureUseEvent.Features.UnityPackage.OpenShelvesView);
-            }
-
             // Defer the view switch to the next editor frame to avoid a GUILayout group mismatch
             // when the selection changes during a MouseDown event.
             ViewSwitcher.TabType tabType = item.TabType;

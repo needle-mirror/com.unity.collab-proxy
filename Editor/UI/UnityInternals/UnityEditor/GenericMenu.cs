@@ -12,6 +12,7 @@ namespace Unity.PlasticSCM.Editor.UnityInternals.UnityEditor
 
             internal GUIContent content => GetContent(this);
             internal UnityGenericMenu.MenuFunction func => GetFunc(this);
+            internal bool separator => GetSeparator(this);
 
             internal MenuItem(object menuItem)
             {
@@ -25,6 +26,10 @@ namespace Unity.PlasticSCM.Editor.UnityInternals.UnityEditor
             internal delegate UnityGenericMenu.MenuFunction GetFuncDelegate(MenuItem menuItem);
 
             internal static GetFuncDelegate GetFunc { get; set; }
+
+            internal delegate bool GetSeparatorDelegate(MenuItem menuItem);
+
+            internal static GetSeparatorDelegate GetSeparator { get; set; }
         }
     }
 }

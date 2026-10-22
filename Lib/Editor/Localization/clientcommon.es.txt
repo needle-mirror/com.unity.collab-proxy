@@ -286,6 +286,12 @@ No se puede obtener el volumen externo de almacenamiento de datos, por favor con
 == ErrorArchiveCantRetrievePurgedData ==
 No se puede obtener el contenido del fichero '{0}' porque la revisión (id:{1}) fue purgada y su contenido ya no está disponible.
 
+== ErrorAttrValueFileNotFound ==
+La ruta {0} no fue encontrada.
+
+== ErrorAttrValueFileTooLong ==
+El fichero {0} supera el máximo tamaño para el valor de un atributo establecido en {1} caracteres.
+
 == ErrorCannotRenameDynamicWk ==
 Los espacios de trabajo dinámicos no pueden ser renombrados.
 
@@ -411,6 +417,9 @@ El Xlink de escritura '{0}' se editó para apuntar a un changeset anterior (uno 
 
 == IncomingChangesSubbranchesNotSupported ==
 Está trabajando en una subrama. Esto ocurre cuando el changeset cargado no es un padre del head de la rama. Las subramas no están soportadas actualmente por la Incoming Changes. Por favor, haga un merge del cs:{0} para traerse los últimos cambios de la rama.
+
+== ShowHiddenBranchesNotSupported ==
+El servidor '{0}' no soporta mostrar ramas ocultas en el Branch Explorer. Por favor, actualice el servidor para usar esta funcionalidad.
 
 == IncompatibleCmdOptions ==
 Opciones de comando incompatibles: {0}.
@@ -547,6 +556,39 @@ Se necesitan combinar los cambios del changeset cs:{0}@rep:{2}@repserver:{3}(mou
 
 == MergeRequestMergeChangesetRequiresMergedStatus ==
 La opción '--mergechangeset' solo está permitida junto con '--mergerequeststatus=Merged'.
+
+== MergeToFileConflictResolutionDuplicatedPath ==
+Hay más de una resolución para '{0}'.
+
+== MergeToFileConflictResolutionNeedsKeepOrResultFile ==
+La resolución de '{0}' debe tener 'keep' o 'resultFile', pero no ambos.
+
+== MergeToFileConflictResolutionNotAFileConflict ==
+Hay una resolución para '{0}', pero no es un conflicto de fichero de este merge.
+
+== MergeToFileConflictResolutionResultFileNotAbsolute ==
+La resolución de '{0}' tiene un 'resultFile' que no es una ruta absoluta: {1}.
+
+== MergeToFileConflictResolutionResultFileNotReadable ==
+El fichero resultado '{1}' de '{0}' no existe o no se puede leer.
+
+== MergeToFileConflictResolutionUnknownKeep ==
+La resolución de '{0}' tiene un valor de 'keep' desconocido: {1}. Use "source" o "destination".
+
+== MergeToFileConflictResolutionWithoutPath ==
+La resolución número {0} no tiene 'path'. Cada resolución debe ser un objeto cuyo 'path' sea un texto no vacío.
+
+== MergeToFileConflictResolutionsFileNotReadable ==
+No se puede leer el fichero de resoluciones '{0}': {1}
+
+== MergeToFileConflictResolutionsInvalidJson ==
+El fichero de resoluciones no es un JSON válido: {0}
+
+== MergeToFileConflictResolutionsMissingList ==
+El fichero de resoluciones debe contener un objeto JSON con un array 'resolutions'.
+
+== MergeToFileConflictResolutionsRequireMergeTo ==
+La opción '--fileconflictsresolutionsfile' solo está disponible para un merge-to. Úsela junto con '--to' (o '--destination') y '--merge'.
 
 == MergeToPendingDirectoryConflicts ==
 Hay conflictos de directorio pendientes que deben ser resueltos antes de procesar el merge-to.

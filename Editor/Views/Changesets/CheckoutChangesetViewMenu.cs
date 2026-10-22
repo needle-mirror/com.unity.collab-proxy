@@ -18,11 +18,18 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         internal void Popup()
         {
-            mMenu = new GenericMenu();
-
-            UpdateMenuItems(mMenu);
+            mMenu = BuildMenu();
 
             mMenu.ShowAsContext();
+        }
+
+        internal GenericMenu BuildMenu()
+        {
+            GenericMenu menu = new GenericMenu();
+
+            UpdateMenuItems(menu);
+
+            return menu;
         }
 
         void ShowPendingChanges_Click()

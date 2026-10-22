@@ -43,46 +43,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 UnityStyles.Topbar.ButtonRight);
         }
 
-        internal static void ForCommentsSection(
-            string text,
-            float totalWidth,
-            Action buttonAction,
-            GenericMenu actionMenu)
-        {
-            // Action button
-            GUIContent buttonContent = new GUIContent(text);
-
-            Rect rt = GUILayoutUtility.GetRect(
-                buttonContent,
-                UnityStyles.PendingChangesTab.ActionButtonLeft,
-                GUILayout.MinWidth(totalWidth - DROPDOWN_BUTTON_WIDTH),
-                GUILayout.MaxWidth(totalWidth - DROPDOWN_BUTTON_WIDTH));
-
-            if (GUI.Button(rt, buttonContent, UnityStyles.PendingChangesTab.ActionButton))
-            {
-                buttonAction();
-            }
-
-            // Menu dropdown
-            GUIContent dropDownContent = new GUIContent(
-                string.Empty, Images.GetDropDownIcon());
-
-            Rect dropDownRect = GUILayoutUtility.GetRect(
-                dropDownContent,
-                UnityStyles.PendingChangesTab.DropDownButton,
-                GUILayout.MinWidth(DROPDOWN_BUTTON_WIDTH),
-                GUILayout.MaxWidth(DROPDOWN_BUTTON_WIDTH));
-
-            if (EditorGUI.DropdownButton(
-                    dropDownRect,
-                    dropDownContent,
-                    FocusType.Passive,
-                    UnityStyles.PendingChangesTab.DropDownButton))
-            {
-                actionMenu.DropDown(dropDownRect);
-            }
-        }
-
         static void For(
             string text,
             string tooltip,

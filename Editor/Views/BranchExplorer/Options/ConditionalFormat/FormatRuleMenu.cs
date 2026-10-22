@@ -1,4 +1,4 @@
-using UnityEditor;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Configuration;
@@ -7,55 +7,51 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
 {
     internal class FormatRuleMenu
     {
-        internal FormatRuleMenu(FiltersAndConditionalFormatPanel view)
+        internal interface IFormatRuleMenuOperations
         {
-            mView = view;
+            void CreateNewRule(Rule.Type type, Rule.FormattedObject formatTarget);
         }
 
-        internal void Popup()
+        internal FormatRuleMenu(IFormatRuleMenuOperations operations)
         {
-            GenericMenu menu = new GenericMenu();
-
-            menu.AddItem(
-                new UnityEngine.GUIContent(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.BranchesWithPendingIntegrations)),
-                false,
-                () => CreateNewRule(Rule.Type.NonIntegrated, Rule.FormattedObject.Branch));
-
-            menu.AddItem(
-                new UnityEngine.GUIContent(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.ActiveBranch)),
-                false,
-                () => CreateNewRule(Rule.Type.CurrentBranchFormat, Rule.FormattedObject.Branch));
-
-            menu.AddSeparator(string.Empty);
-
-            menu.AddItem(
-                new UnityEngine.GUIContent(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.CustomBranchQuery)),
-                false,
-                () => CreateNewRule(Rule.Type.ConditionalFormat, Rule.FormattedObject.Branch));
-
-            menu.AddItem(
-                new UnityEngine.GUIContent(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.CustomChangesetQuery)),
-                false,
-                () => CreateNewRule(Rule.Type.ConditionalFormat, Rule.FormattedObject.Changeset));
-
-            menu.AddItem(
-                new UnityEngine.GUIContent(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.CustomLabelQuery)),
-                false,
-                () => CreateNewRule(Rule.Type.ConditionalFormat, Rule.FormattedObject.Label));
-
-            menu.ShowAsContext();
+            mOperations = operations;
         }
 
-        void CreateNewRule(Rule.Type type, Rule.FormattedObject targetFormat)
+        internal void Populate(DropdownMenu menu)
         {
-            mView.CreateNewRule(type, targetFormat);
+            menu.AppendAction(
+                PlasticLocalization.Name.BranchesWithPendingIntegrations.GetString(),
+                action => mOperations.CreateNewRule(
+                    Rule.Type.NonIntegrated, Rule.FormattedObject.Branch),
+                DropdownMenuAction.AlwaysEnabled);
+
+            menu.AppendAction(
+                PlasticLocalization.Name.ActiveBranch.GetString(),
+                action => mOperations.CreateNewRule(
+                    Rule.Type.CurrentBranchFormat, Rule.FormattedObject.Branch),
+                DropdownMenuAction.AlwaysEnabled);
+
+            menu.AppendSeparator();
+
+            menu.AppendAction(
+                PlasticLocalization.Name.CustomBranchQuery.GetString(),
+                action => mOperations.CreateNewRule(
+                    Rule.Type.ConditionalFormat, Rule.FormattedObject.Branch),
+                DropdownMenuAction.AlwaysEnabled);
+
+            menu.AppendAction(
+                PlasticLocalization.Name.CustomChangesetQuery.GetString(),
+                action => mOperations.CreateNewRule(
+                    Rule.Type.ConditionalFormat, Rule.FormattedObject.Changeset),
+                DropdownMenuAction.AlwaysEnabled);
+
+            menu.AppendAction(
+                PlasticLocalization.Name.CustomLabelQuery.GetString(),
+                action => mOperations.CreateNewRule(
+                    Rule.Type.ConditionalFormat, Rule.FormattedObject.Label),
+                DropdownMenuAction.AlwaysEnabled);
         }
 
-        readonly FiltersAndConditionalFormatPanel mView;
+        readonly IFormatRuleMenuOperations mOperations;
     }
 }

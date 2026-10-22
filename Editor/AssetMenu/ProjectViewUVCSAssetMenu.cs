@@ -21,7 +21,8 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         internal static void Enable(
             WorkspaceInfo wkInfo,
             IPlasticAPI plasticApi,
-            IAssetStatusCache assetStatusCache)
+            IAssetStatusCache assetStatusCache,
+            bool isGluonMode)
         {
             if (mIsEnabled)
                 return;
@@ -31,6 +32,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             mWkInfo = wkInfo;
             mPlasticAPI = plasticApi;
             mAssetStatusCache = assetStatusCache;
+            mIsGluonMode = isGluonMode;
 
             mIsEnabled = true;
 
@@ -77,6 +79,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             IAssetStatusCache assetStatusCache,
             ISaveAssets saveAssets,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
@@ -85,7 +88,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             bool isGluonMode)
         {
             if (!mIsEnabled)
-                Enable(wkInfo, plasticApi, assetStatusCache);
+                Enable(wkInfo, plasticApi, assetStatusCache, isGluonMode);
 
             AssetUVCSOperations assetUVCSOperations = new AssetUVCSOperations(
                 wkInfo,
@@ -100,6 +103,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 mAssetSelection,
                 saveAssets,
                 showDownloadPlasticExeWindow,
+                processExecutor,
                 workspaceOperationsMonitor,
                 pendingChangesUpdater,
                 developerIncomingChangesUpdater,
@@ -196,13 +200,30 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 GetPlasticMenuItemName(PlasticLocalization.Name.HistoryPlasticMenu),
                 GetPlasticShortcut.ForHistory(),
                 HISTORY_MENU_ITEM_PRIORITY,
-                History, ValidateHistory);
+                History,
+                ValidateHistory);
 
             HandleMenuItem.AddMenuItem(
                 GetPlasticMenuItemName(PlasticLocalization.Name.HistoryMetaPlasticMenu),
                 HISTORY_META_MENU_ITEM_PRIORITY,
                 HistoryMeta,
                 ValidateHistory);
+
+            if (!mIsGluonMode)
+            {
+                HandleMenuItem.AddMenuItem(
+                    GetPlasticMenuItemName(PlasticLocalization.Name.AnnotatePlasticMenu),
+                    GetPlasticShortcut.ForAnnotate(),
+                    ANNOTATE_MENU_ITEM_PRIORITY,
+                    Annotate,
+                    ValidateAnnotate);
+
+                HandleMenuItem.AddMenuItem(
+                    GetPlasticMenuItemName(PlasticLocalization.Name.AnnotateMetaPlasticMenu),
+                    ANNOTATE_META_MENU_ITEM_PRIORITY,
+                    AnnotateMeta,
+                    ValidateAnnotate);
+            }
 
             HandleMenuItem.UpdateAllMenus();
         }
@@ -330,6 +351,21 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             return ValidateOperation(AssetMenuOperations.History);
         }
 
+        static void Annotate()
+        {
+            mAssetMenuUVCSOperations.ShowAnnotate();
+        }
+
+        static void AnnotateMeta()
+        {
+            mAssetMenuUVCSOperations.ShowMetaAnnotate();
+        }
+
+        static bool ValidateAnnotate()
+        {
+            return ValidateOperation(AssetMenuOperations.Annotate);
+        }
+
         static bool ValidateOperation(AssetMenuOperations operation)
         {
             return AssetMenuUpdater.ShouldMenuOperationBeEnabled(
@@ -350,6 +386,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         static AssetFilesFilterPatternsMenuBuilder mFilterMenuBuilder;
 
         static bool mIsEnabled;
+        static bool mIsGluonMode;
         static IAssetStatusCache mAssetStatusCache;
         static IPlasticAPI mPlasticAPI;
         static WorkspaceInfo mWkInfo;
@@ -371,6 +408,8 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         const int DIFF_META_MENU_ITEM_PRIORITY = PENDING_CHANGES_MENU_ITEM_PRIORITY + 49;
         const int HISTORY_MENU_ITEM_PRIORITY = PENDING_CHANGES_MENU_ITEM_PRIORITY + 61;
         const int HISTORY_META_MENU_ITEM_PRIORITY = PENDING_CHANGES_MENU_ITEM_PRIORITY + 61;
+        const int ANNOTATE_MENU_ITEM_PRIORITY = PENDING_CHANGES_MENU_ITEM_PRIORITY + 62;
+        const int ANNOTATE_META_MENU_ITEM_PRIORITY = PENDING_CHANGES_MENU_ITEM_PRIORITY + 62;
 
         static readonly ILog mLog = PlasticApp.GetLogger("ProjectViewAssetMenu");
     }

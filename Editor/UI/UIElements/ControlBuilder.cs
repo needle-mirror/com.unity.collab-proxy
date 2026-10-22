@@ -8,6 +8,8 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
 {
     internal static class Styles
     {
+        internal const string DROPDOWN_ARROW_CLASS_NAME = "unity-base-popup-field__arrow";
+
         internal static class Toolbar
         {
             internal static void ApplyImageButtonStyle(ToolbarButton button)
@@ -38,6 +40,56 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 button.style.justifyContent = Justify.Center;
                 button.style.alignItems = Align.Center;
             }
+
+            internal static void ApplyActionButtonStyle(UnityEngine.UIElements.Button button)
+            {
+                button.style.color = UnityStyles.Colors.DefaultText;
+            }
+        }
+
+        internal static class Label
+        {
+            internal static void ApplyWarningMessageStyle(UnityEngine.UIElements.Label label)
+            {
+                label.style.whiteSpace = WhiteSpace.Normal;
+                label.style.backgroundColor = UnityStyles.Colors.Warning;
+                label.style.color = UnityStyles.Colors.WarningMessageText;
+                label.style.paddingLeft = WARNING_MESSAGE_HORIZONTAL_PADDING;
+                label.style.paddingRight = WARNING_MESSAGE_HORIZONTAL_PADDING;
+                label.style.paddingTop = WARNING_MESSAGE_VERTICAL_PADDING;
+                label.style.paddingBottom = WARNING_MESSAGE_VERTICAL_PADDING;
+                label.style.marginLeft = 0;
+                label.style.marginRight = 0;
+                label.style.marginTop = 0;
+                label.style.marginBottom = 0;
+            }
+
+            const int WARNING_MESSAGE_HORIZONTAL_PADDING = 8;
+            const int WARNING_MESSAGE_VERTICAL_PADDING = 6;
+        }
+
+        internal static class SplitButton
+        {
+            internal static void ApplyNoMarginStyle(UnityEngine.UIElements.Button button)
+            {
+                button.style.marginLeft = 0;
+                button.style.marginRight = 0;
+                button.style.marginTop = 0;
+                button.style.marginBottom = 0;
+            }
+
+            internal static void ApplyMainButtonStyle(UnityEngine.UIElements.Button button)
+            {
+                button.style.borderTopRightRadius = 0;
+                button.style.borderBottomRightRadius = 0;
+            }
+
+            internal static void ApplyDropdownButtonStyle(UnityEngine.UIElements.Button button)
+            {
+                button.style.borderLeftWidth = 0;
+                button.style.borderTopLeftRadius = 0;
+                button.style.borderBottomLeftRadius = 0;
+            }
         }
 
         internal static class ButtonGroup
@@ -61,6 +113,12 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
 
     internal static class ControlBuilder
     {
+        internal static class Margin
+        {
+            internal const float DEFAULT = 5f;
+            internal const float DIALOG_PADDING = 12f;
+        }
+
         internal static class Toolbar
         {
             internal static UnityEditor.UIElements.Toolbar Create()
@@ -235,7 +293,7 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 textElement.text = text;
 
                 VisualElement dropDownIcon = new VisualElement();
-                dropDownIcon.AddToClassList("unity-base-popup-field__arrow");
+                dropDownIcon.AddToClassList(Styles.DROPDOWN_ARROW_CLASS_NAME);
                 dropDownIcon.style.marginLeft = 4;
 
                 button.Add(textElement);
@@ -243,6 +301,16 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
 
                 return button;
             }
+
+            internal static SplitButton CreateSplitButton(
+                string text,
+                Action mainAction,
+                Action<DropdownMenu> populateMenuAction)
+            {
+                return new SplitButton(text, mainAction, populateMenuAction);
+            }
+
+            internal const float DIALOG_BUTTON_MIN_WIDTH = 80f;
         }
 
         internal static class ButtonGroup
@@ -274,8 +342,32 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             }
         }
 
+        internal static class Overlay
+        {
+            internal static VisualElement CreateAbsoluteCenteredOverlay(
+                VisualElement content)
+            {
+                VisualElement overlay = EntriesPacker.CreateAbsoluteFillPanel(content);
+                overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.2f);
+                overlay.style.justifyContent = Justify.Center;
+                overlay.style.alignItems = Align.Center;
+                overlay.SetVisible(false);
+
+                return overlay;
+            }
+        }
+
         internal static class Label
         {
+            internal static UnityEngine.UIElements.Label CreateWarningMessageLabel()
+            {
+                UnityEngine.UIElements.Label result = new UnityEngine.UIElements.Label();
+                Styles.Label.ApplyWarningMessageStyle(result);
+                result.SetVisible(false);
+
+                return result;
+            }
+
             internal static UnityEngine.UIElements.Label CreateSelectableLabel(string text = null)
             {
                 UnityEngine.UIElements.Label result = new UnityEngine.UIElements.Label();

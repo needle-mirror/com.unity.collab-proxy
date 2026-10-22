@@ -11,10 +11,11 @@ namespace Unity.PlasticSCM.Editor
         internal static void Enable(
             WorkspaceInfo wkInfo,
             IPlasticAPI plasticApi,
-            IAssetStatusCache assetStatusCache)
+            IAssetStatusCache assetStatusCache,
+            bool isGluonMode)
         {
             DrawHierarchyOverlay.Enable(wkInfo.ClientPath, assetStatusCache);
-            HierarchyViewAssetMenu.Enable(wkInfo, plasticApi, assetStatusCache);
+            HierarchyViewAssetMenu.Enable(wkInfo, plasticApi, assetStatusCache, isGluonMode);
         }
 
         internal static void Disable()

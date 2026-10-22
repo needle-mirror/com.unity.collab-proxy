@@ -1,5 +1,6 @@
 ﻿using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common.WebApi;
 using Codice.CM.Common;
@@ -140,35 +141,36 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 UVCSToolbar.Controller);
         }
 
-        internal void Popup()
+        internal void Populate(DropdownMenu menu)
         {
             if (mSelectionHandler.HasSelectedBranches())
             {
-                GetBranchesViewMenu().Popup();
+                GenericMenuToDropdownMenuBridge.Append(GetBranchesViewMenu().BuildMenu(), menu);
                 return;
             }
 
             if (mSelectionHandler.IsCheckoutChangesetSelected())
             {
-                GetCheckoutChangesetViewMenu().Popup();
+                GenericMenuToDropdownMenuBridge.Append(
+                    GetCheckoutChangesetViewMenu().BuildMenu(), menu);
                 return;
             }
 
             if (mSelectionHandler.HasSelectedChangesets())
             {
-                GetChangesetsViewMenu().Popup();
+                GenericMenuToDropdownMenuBridge.Append(GetChangesetsViewMenu().BuildMenu(), menu);
                 return;
             }
 
             if (mSelectionHandler.HasSelectedLabels())
             {
-                GetLabelsViewMenu().Popup();
+                GenericMenuToDropdownMenuBridge.Append(GetLabelsViewMenu().BuildMenu(), menu);
                 return;
             }
 
             if (mSelectionHandler.HasSelectedLinks())
             {
-                GetLinkMenu().Popup();
+                GetLinkMenu().Populate(menu);
                 return;
             }
         }
@@ -251,6 +253,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             {
                 mBranchesViewMenu = new BranchesViewMenu(
                     mBranchOperations,
+                    showInBranchExplorerMenuOperations: null,
                     PlasticGui.Plastic.API.IsGluonWorkspace(mWkInfo));
             }
 
@@ -273,6 +276,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                     mChangesetOperations,
                     this,
                     this,
+                    showInBranchExplorerMenuOperations: null,
                     PlasticGui.Plastic.API.IsGluonWorkspace(mWkInfo));
             }
 

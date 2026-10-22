@@ -39,12 +39,10 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
             RegisterCallback<AttachToPanelEvent>(_ =>
             {
                 AssetReloadNotifier.AssetsChanged += OnAssetsChanged;
-                EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             });
             RegisterCallback<DetachFromPanelEvent>(_ =>
             {
                 AssetReloadNotifier.AssetsChanged -= OnAssetsChanged;
-                EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             });
         }
 
@@ -85,8 +83,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
 
                     if (waiter.Exception != null)
                     {
-                        MergetoolExceptionsHandler.DisplayException(
-                            waiter.Exception);
+                        ExceptionsHandler.DisplayException(waiter.Exception);
                         return;
                     }
 
@@ -134,23 +131,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
             DisplayCurrentData(isReload: true);
         }
 
-        // Entering or exiting play mode causes Unity to drop the objects we
-        // loaded into mObjectContents via LoadSerializedFileAndForget.
-        // Without a fresh load the next re-bind would render every header
-        // as a fallback ("Unknown" / generic file icon), since the
-        // underlying native objects are gone even though the C# refs remain.
-        void OnPlayModeStateChanged(PlayModeStateChange state)
-        {
-            if (mDiffViewerData == null)
-                return;
-
-            if (state != PlayModeStateChange.EnteredEditMode
-                && state != PlayModeStateChange.EnteredPlayMode)
-                return;
-
-            DisplayCurrentData(isReload: true);
-        }
-
         void ShowAssetContent(string file, bool isReload)
         {
             mContributorLabel.style.borderBottomWidth = 0;
@@ -192,20 +172,15 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
 
         static UnityEngine.Texture GetGameObjectIcon(ObjectContent content)
         {
-            GameObject go = content.GetGameObject();
-            if (go != null)
-                return EditorGUIUtility.ObjectContent(go, typeof(GameObject)).image;
+            if (content.GameObjectIcon != null)
+                return content.GameObjectIcon;
 
-            return GetObjectIcon(content);
+            return content.Icon;
         }
 
         static UnityEngine.Texture GetObjectIcon(ObjectContent content)
         {
-            UnityEngine.Object obj = content.Object;
-            if (obj == null)
-                return null;
-
-            return EditorGUIUtility.ObjectContent(obj, obj.GetType()).image;
+            return content.Icon;
         }
 
         ExpansionSnapshot SnapshotExpansionState()

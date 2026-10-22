@@ -31,7 +31,7 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
             RepositorySpec repSpec,
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
-            EditorWindow parentWindow)
+            IGetUVCSWindow parentWindow)
         {
             mRepSpec = repSpec;
             mRefreshView = refreshView;
@@ -62,7 +62,7 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
 
             if (mConfigureLockRulesButtonClicked)
             {
@@ -293,7 +293,7 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
 
         readonly ProgressControlsForViews mProgressControls;
         readonly FillLocksTable mFillLocksTable;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly IRefreshView mRefreshView;
         readonly RepositorySpec mRepSpec;
         readonly IAssetStatusCache mAssetStatusCache;

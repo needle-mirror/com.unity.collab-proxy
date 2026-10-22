@@ -75,8 +75,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Texture
 
                     if (waiter.Exception != null)
                     {
-                        MergetoolExceptionsHandler.DisplayException(
-                            waiter.Exception);
+                        ExceptionsHandler.DisplayException(waiter.Exception);
                         return;
                     }
 

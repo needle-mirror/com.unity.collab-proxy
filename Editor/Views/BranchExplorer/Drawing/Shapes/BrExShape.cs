@@ -18,7 +18,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         {
             void OnShapeClicked(VirtualShape shape, bool isMultiSelection);
             void OnShapeDoubleClicked();
-            void OnContextMenuRequested();
+            void OnContextMenuRequested(BrExShape shape, EventBase triggerEvent);
         }
 
         internal VirtualShape VirtualShape { get { return mVirtualShape; } }
@@ -194,7 +194,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
             if (!HasContextMenu())
                 return;
 
-            clickListener.OnContextMenuRequested();
+            clickListener.OnContextMenuRequested(this, e);
 
             e.StopPropagation();
         }

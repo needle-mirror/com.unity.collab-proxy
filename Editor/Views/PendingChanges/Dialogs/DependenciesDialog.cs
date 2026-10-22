@@ -2,25 +2,25 @@ using System.Collections.Generic;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.PendingChanges;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
     internal class DependenciesDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 650, 430);
-            }
-        }
+        internal PlasticTree DependenciesTree { get { return mDependenciesTree; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
 
         internal static bool IncludeDependencies(
             WorkspaceInfo wkInfo,
@@ -29,95 +29,82 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
             EditorWindow parentWindow)
         {
             DependenciesDialog dialog = Create(wkInfo, changesDependencies, operation);
-            return dialog.RunModal(parentWindow) == ResponseType.Ok;
+            return dialog.ShowModal(parentWindow) == ResponseType.Ok;
         }
 
-        protected override void DoComponentsArea()
-        {
-            Title(PlasticLocalization.GetString(PlasticLocalization.Name.ItemColumn));
-
-            Rect scrollWidth = GUILayoutUtility.GetRect(0, position.width, 1, 1);
-            GUI.DrawTexture(
-                new Rect(scrollWidth.x, scrollWidth.y, scrollWidth.width, 200),
-                Texture2D.whiteTexture);
-
-            DoDependenciesArea();
-        }
-
-        protected override string GetTitle()
-        {
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.DependenciesDialogTitle);
-        }
-
-        protected override string GetExplanation()
-        {
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.DependenciesExplanation, mOkButtonText);
-        }
-
-        void DoDependenciesArea()
-        {
-            // NOTE(rafa): We cannot use a tree view here because it misbehaves with the way we create the modals
-            mScrollPosition = EditorGUILayout.BeginScrollView(mScrollPosition, GUILayout.Height(200));
-
-            for (int i = 0; i < mChangesDependencies.Count; i++)
-            {
-                var dependant = mChangesDependencies[i];
-                bool isExpanded = mExpandedDependencies[i];
-
-                isExpanded = EditorGUILayout.Foldout(
-                    isExpanded,
-                    ChangeInfoView.GetPathDescription(
-                        mWkInfo.ClientPath, dependant.Change),
-                    UnityStyles.Dialog.Foldout);
-
-                mExpandedDependencies[i] = isExpanded;
-
-                if (isExpanded)
-                {
-                    for (int j = 0; j < dependant.Dependencies.Count; j++)
-                    {
-                        using (new EditorGUILayout.HorizontalScope())
-                        {
-                            GUILayout.Space(20);
-                            GUILayout.Label(
-                                ChangeInfoView.GetPathDescription(
-                                    mWkInfo.ClientPath, dependant.Dependencies[j]),
-                                UnityStyles.Paragraph);
-                        }
-                    }
-                }
-            }
-
-            EditorGUILayout.EndScrollView();
-        }
-
-        static DependenciesDialog Create(
+        internal static DependenciesDialog Create(
             WorkspaceInfo wkInfo,
             IList<ChangeDependencies> changesDependencies,
             string operation)
         {
-            var instance = CreateInstance<DependenciesDialog>();
-
-            instance.mWkInfo = wkInfo;
-            instance.mChangesDependencies = changesDependencies;
-            instance.mOkButtonText = operation;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-
-            instance.mExpandedDependencies = new bool[changesDependencies.Count];
-            for (int i = 0; i < changesDependencies.Count; i++)
-                instance.mExpandedDependencies[i] = true;
-
-            return instance;
+            DependenciesDialog dialog = CreateInstance<DependenciesDialog>();
+            dialog.mWkInfo = wkInfo;
+            dialog.mChangesDependencies = changesDependencies;
+            dialog.mOperation = operation;
+            return dialog;
         }
 
-        bool[] mExpandedDependencies;
-        Vector2 mScrollPosition;
+        protected override Vector2 DefaultSize
+        {
+            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+        }
+
+        protected override string GetTitle()
+        {
+            return PlasticLocalization.Name.DependenciesDialogTitle.GetString();
+        }
+
+        protected override void BuildComponents()
+        {
+            SetExplanation(
+                PlasticLocalization.Name.DependenciesExplanation.GetString(mOperation));
+
+            AddComponents(CreateDependenciesTree());
+
+            mOkButton = ControlBuilder.Button.CreateButton(mOperation, OkButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mDependenciesTree.schedule.Execute(mDependenciesTree.FocusTree);
+        }
+
+        VisualElement CreateDependenciesTree()
+        {
+            mDependenciesTree = new PlasticTree(
+                DependenciesTreeDefinition.BuildColumns(),
+                DependenciesTreeDefinition.BuildCellRenderFunction(mWkInfo.ClientPath),
+                TreeOperations.BuildExpandAllFunction(),
+                SelectionType.Single,
+                UnityConstants.DEPENDENCIES_TREE_NAME,
+                legacySettingsName: null);
+            mDependenciesTree.style.flexGrow = 0;
+            mDependenciesTree.style.height = TREE_AREA_HEIGHT;
+
+            mDependenciesTree.FillItems(DependencyTree.Build(mChangesDependencies));
+
+            return mDependenciesTree;
+        }
+
+        void OnDisable()
+        {
+            if (mDependenciesTree == null)
+                return;
+
+            mDependenciesTree.OnDisable();
+        }
+
+        PlasticTree mDependenciesTree;
+        Button mOkButton;
+        Button mCancelButton;
 
         IList<ChangeDependencies> mChangesDependencies;
+        string mOperation;
         WorkspaceInfo mWkInfo;
+
+        const float DIALOG_WIDTH = 650f;
+        const float DIALOG_HEIGHT = 320f;
+        const float TREE_AREA_HEIGHT = 200f;
     }
 }
-

@@ -51,7 +51,7 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater incomingChangesUpdater,
             WindowStatusBar windowStatusBar,
-            EditorWindow parentWindow)
+            IGetUVCSWindow parentWindow)
         {
             mWkInfo = wkInfo;
             mAssetStatusCache = assetStatusCache;
@@ -60,7 +60,7 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
             mWindowStatusBar = windowStatusBar;
             mParentWindow = parentWindow;
 
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             BuildComponents();
 
@@ -129,7 +129,7 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
 
         void IIncomingChangesTab.Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         void IIncomingChangesTab.OnGUI()
@@ -798,7 +798,7 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
         readonly DelayedActionBySecondsRunner mDelayedClearUpdateSuccessAction;
         readonly ProgressControlsForViews mProgressControls;
         readonly EmptyStatePanel mEmptyStatePanel;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly WindowStatusBar mWindowStatusBar;
         readonly IncomingChangesUpdater mIncomingChangesUpdater;
         readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;

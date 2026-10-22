@@ -79,6 +79,7 @@ namespace Unity.PlasticSCM.Editor.Inspector
             IAssetStatusCache assetStatusCache,
             ISaveAssets saveAssets,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
@@ -102,6 +103,7 @@ namespace Unity.PlasticSCM.Editor.Inspector
                 mAssetSelection,
                 saveAssets,
                 showDownloadPlasticExeWindow,
+                processExecutor,
                 workspaceOperationsMonitor,
                 pendingChangesUpdater,
                 developerIncomingChangesUpdater,
@@ -239,7 +241,7 @@ namespace Unity.PlasticSCM.Editor.Inspector
                 DoUndoButton();
             }
 
-            DoDiffAndHistoryButtons(assetOperations);
+            DoDiffHistoryAndAnnotateButtons(assetOperations);
         }
 
         static void DrawStatusLabel(
@@ -338,10 +340,11 @@ namespace Unity.PlasticSCM.Editor.Inspector
             }
         }
 
-        static void DoDiffAndHistoryButtons(AssetMenuOperations assetOperations)
+        static void DoDiffHistoryAndAnnotateButtons(AssetMenuOperations assetOperations)
         {
             if (!assetOperations.HasFlag(AssetMenuOperations.Diff) &&
-                !assetOperations.HasFlag(AssetMenuOperations.History))
+                !assetOperations.HasFlag(AssetMenuOperations.History) &&
+                !assetOperations.HasFlag(AssetMenuOperations.Annotate))
                 return;
 
             var content = new GUIContent(
@@ -392,6 +395,22 @@ namespace Unity.PlasticSCM.Editor.Inspector
                     {
                         ShowWindow.UVCS();
                         mOperations.ShowMetaHistory();
+                    });
+
+                menu.AddItem(
+                    new GUIContent(PlasticLocalization.Name.AnnotatePlasticMenu.GetString()),
+                    false,
+                    () =>
+                    {
+                        mOperations.ShowAnnotate();
+                    });
+
+                menu.AddItem(
+                    new GUIContent(PlasticLocalization.Name.AnnotateMetaPlasticMenu.GetString()),
+                    false,
+                    () =>
+                    {
+                        mOperations.ShowMetaAnnotate();
                     });
 
                 menu.ShowAsContext();

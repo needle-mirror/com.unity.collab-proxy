@@ -52,24 +52,25 @@ namespace Unity.PlasticSCM.Editor.Settings
 
             EditorWindow currentWindow = EditorWindow.focusedWindow;
 
-            SwitchUVCSPlugin.OnIfNeeded(mUVCSPlugin);
+            SwitchUVCSPlugin.EnableIfNeeded(mUVCSPlugin);
 
             if (SettingsWindow.IsProjectSettingsWindow(currentWindow))
-            {
                 currentWindow.Focus();
-            }
         }
 
         public override void OnDeactivate()
         {
+            // We want to deactivate the plugin only when there is an actual change in the selected mode.
+            // If there isn't, this event was received from the editor quitting process, so we skip the switching off.
+            if (VCSBuiltInPlugin.IsEnabled())
+                return;
+
             EditorWindow currentWindow = EditorWindow.focusedWindow;
 
             SwitchUVCSPlugin.Off(mUVCSPlugin);
 
             if (SettingsWindow.IsProjectSettingsWindow(currentWindow))
-            {
                 currentWindow.Focus();
-            }
         }
 
         internal static UVCSProjectSettingsProvider GetIfActive()

@@ -286,6 +286,7 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
         void IWorkspacesRefreshableView.RefreshAndSelect(WorkspaceInfo wkInfo)
         {
             GetWindowIfOpened.BranchExplorer()?.OnWorkspaceCreated(wkInfo);
+            GetWindowIfOpened.Diff()?.OnWorkspaceCreated(wkInfo);
 
             PerformInitialCheckin.IfRepositoryIsEmpty(
                 wkInfo,

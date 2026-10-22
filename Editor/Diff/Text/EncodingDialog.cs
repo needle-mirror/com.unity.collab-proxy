@@ -16,16 +16,9 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
 {
     internal class EncodingDialog : EditorWindow
     {
-        internal const string NAME_ENCODING_FIELD = "encoding-field";
-        internal const string NAME_OK_BUTTON = "encoding-ok-button";
-        internal const string NAME_CANCEL_BUTTON = "encoding-cancel-button";
-
-        internal DropdownField GetEncodingField() =>
-            rootVisualElement.Q<DropdownField>(NAME_ENCODING_FIELD);
-        internal Button GetOkButton() =>
-            rootVisualElement.Q<Button>(NAME_OK_BUTTON);
-        internal Button GetCancelButton() =>
-            rootVisualElement.Q<Button>(NAME_CANCEL_BUTTON);
+        internal DropdownField EncodingField => mEncodingField;
+        internal Button OkButton => mOkButton;
+        internal Button CancelButton => mCancelButton;
 
         internal static void Show(
             Encoding encodingToSelect,
@@ -82,7 +75,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
                 .ToList();
 
             mEncodingField = new DropdownField(encodingNames, selectedIndex);
-            mEncodingField.name = NAME_ENCODING_FIELD;
 
             container.Add(label);
             container.Add(mEncodingField);
@@ -102,23 +94,21 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
             string cancelText = PlasticLocalization.GetString(
                 PlasticLocalization.Name.CancelButton);
 
-            Button okButton = ControlBuilder.Button.CreateButton(okText, Confirm);
-            okButton.name = NAME_OK_BUTTON;
-            Button cancelButton = ControlBuilder.Button.CreateButton(cancelText, Close);
-            cancelButton.name = NAME_CANCEL_BUTTON;
+            mOkButton = ControlBuilder.Button.CreateButton(okText, Confirm);
+            mCancelButton = ControlBuilder.Button.CreateButton(cancelText, Close);
 
-            okButton.style.minWidth = BUTTON_WIDTH;
-            cancelButton.style.minWidth = BUTTON_WIDTH;
+            mOkButton.style.minWidth = BUTTON_WIDTH;
+            mCancelButton.style.minWidth = BUTTON_WIDTH;
 
             if (Application.platform == RuntimePlatform.WindowsEditor)
             {
-                container.Add(okButton);
-                container.Add(cancelButton);
+                container.Add(mOkButton);
+                container.Add(mCancelButton);
             }
             else
             {
-                container.Add(cancelButton);
-                container.Add(okButton);
+                container.Add(mCancelButton);
+                container.Add(mOkButton);
             }
 
             return container;
@@ -192,6 +182,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
         Encoding mEncodingToSelect;
         List<Encoding> mEncodings;
         DropdownField mEncodingField;
+        Button mOkButton;
+        Button mCancelButton;
 
         const float DIALOG_WIDTH = 475f;
         const float DIALOG_HEIGHT = 105f;

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 using UnityEditor;
 using UnityEngine;
 
 using Codice.Client.BaseCommands;
 using Codice.Client.BaseCommands.CheckIn;
+using Codice.Client.BaseCommands.Config;
 using Codice.Client.BaseCommands.Merge;
 using Codice.Client.Commands;
 using Codice.Client.Common;
@@ -65,12 +67,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater incomingChangesUpdater,
             IShelvedChangesUpdater shelvedChangesUpdater,
             PlasticNotifier plasticNotifier,
             WindowStatusBar windowStatusBar,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isIncomingMerge,
             bool isMergeFinished,
             bool showDiscardChangesButton)
@@ -91,6 +94,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 refreshView,
                 assetStatusCache,
                 showDownloadPlasticExeWindow,
+                processExecutor,
                 pendingChangesUpdater,
                 incomingChangesUpdater,
                 shelvedChangesUpdater,
@@ -123,12 +127,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater incomingChangesUpdater,
             IShelvedChangesUpdater shelvedChangesUpdater,
             PlasticNotifier plasticNotifier,
             WindowStatusBar windowStatusBar,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             CalculatedMergeResult calculatedMergeResult,
             bool isIncomingMerge,
             bool isMergeFinished,
@@ -150,6 +155,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 refreshView,
                 assetStatusCache,
                 showDownloadPlasticExeWindow,
+                processExecutor,
                 pendingChangesUpdater,
                 incomingChangesUpdater,
                 shelvedChangesUpdater,
@@ -183,12 +189,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             IPendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater incomingChangesUpdater,
             IShelvedChangesUpdater shelvedChangesUpdater,
             PlasticNotifier plasticNotifier,
             WindowStatusBar windowStatusBar,
-            EditorWindow parentWindow,
+            IGetUVCSWindow parentWindow,
             bool isIncomingMerge,
             bool isMergeFinished,
             bool showDiscardChangesButton)
@@ -208,6 +215,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             mRefreshView = refreshView;
             mAssetStatusCache = assetStatusCache;
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
             mWindowStatusBar = windowStatusBar;
             mParentWindow = parentWindow;
             mIsIncomingMerge = isIncomingMerge;
@@ -216,7 +224,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             mGuiMessage = new UnityPlasticGuiMessage();
 
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mIsMergeTo = MergeTypeClassifier.IsMergeTo(mergeType);
 
@@ -259,7 +267,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 NewChangesInWk.Build(mWkInfo, new BuildWorkspacekIsRelevantNewChange()),
                 mProgressControls,
                 null,
-                new ApplyShelveReport(parentWindow));
+                new ApplyShelveReport(mParentWindow));
         }
 
         internal void OnEnable()
@@ -294,7 +302,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
         internal void OnGUI(Action closeMergeViewAction)
@@ -308,7 +316,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             DoTitle(
                 mTitleText,
-                mParentWindow,
+                mParentWindow.Get(),
                 mMergeDialogParameters,
                 mMergeViewLogic,
                 mSearchField,
@@ -426,6 +434,14 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 GetCheckedPaths(mEnableFiltering, mMergeChangesTree),
                 null,
                 mMergeDialogParameters.Options.Contributor);
+        }
+
+        internal void SetLaunchToolForTesting(
+            LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor)
+        {
+            mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
         }
 
         internal void ResolveDirectoryConflict(MergeChangeInfo conflict)
@@ -755,6 +771,34 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 revInfo.Type == EnumRevisionType.enDirectory);
         }
 
+        void MergeViewFileConflictMenu.IMetaMenuOperations.ShowAnnotate()
+        {
+            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
+            MergeChangeInfo metaChangeInfo = mMergeTreeView.GetMetaChange(mergeChangeInfo);
+            RevisionInfo revInfo = metaChangeInfo.GetRevision();
+            string cmPath = metaChangeInfo.GetPath();
+
+            if (!AnnotateItemCheck.CanBeAnnotated(
+                    GlobalConfig.Instance,
+                    mWkInfo,
+                    string.Empty,
+                    Path.GetFileName(cmPath),
+                    Path.GetExtension(cmPath),
+                    revInfo))
+            {
+                AnnotateItemCheck.ShowCantAnnotateAlert();
+                return;
+            }
+
+            LaunchTool.OpenAnnotate(
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mWkInfo,
+                metaChangeInfo.GetMount().RepSpec,
+                revInfo,
+                cmPath);
+        }
+
         void MergeViewFileConflictMenu.IMetaMenuOperations.DiffDestinationWithAncestor()
         {
             MergeChangeInfo mergeChange = MergeSelection.
@@ -853,6 +897,29 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         void IMergeViewMenuOperations.ShowAnnotate()
         {
+            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
+            RevisionInfo revInfo = mergeChangeInfo.GetRevision();
+            string cmPath = mergeChangeInfo.GetPath();
+
+            if (!AnnotateItemCheck.CanBeAnnotated(
+                    GlobalConfig.Instance,
+                    mWkInfo,
+                    string.Empty,
+                    Path.GetFileName(cmPath),
+                    Path.GetExtension(cmPath),
+                    revInfo))
+            {
+                AnnotateItemCheck.ShowCantAnnotateAlert();
+                return;
+            }
+
+            LaunchTool.OpenAnnotate(
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mWkInfo,
+                mergeChangeInfo.GetMount().RepSpec,
+                revInfo,
+                cmPath);
         }
 
         void AfterProcessMerges(UpdateProgress progress)
@@ -1601,9 +1668,10 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         readonly bool mShowDiscardChangesButton;
         readonly bool mIsIncomingMerge;
         readonly bool mEnableFiltering;
-        readonly EditorWindow mParentWindow;
+        readonly IGetUVCSWindow mParentWindow;
         readonly WindowStatusBar mWindowStatusBar;
-        readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        LaunchTool.IProcessExecutor mProcessExecutor;
         readonly IAssetStatusCache mAssetStatusCache;
         readonly IRefreshView mRefreshView;
         readonly IShelvedChangesUpdater mShelvedChangesUpdater;

@@ -75,7 +75,7 @@ namespace Unity.PlasticSCM.Editor
                     bool hasLongRunningOperations = HasLongRunningOperations();
 
                     // Always wait for UVCS operations without timeout.
-                    // Only apply timeout to ThreadWaiters and InUseConnections.
+                    // Only apply timeout to ThreadWaiters, InUseConnections and DispatchActions.
                     bool timeoutReached = stopwatch.ElapsedMilliseconds >= MAX_WAIT_TIMEOUT_MS;
                     if (timeoutReached && !hasLongRunningOperations)
                     {
@@ -159,7 +159,7 @@ namespace Unity.PlasticSCM.Editor
             bool hasLongRunningOperations = HasLongRunningOperations();
 
             // Always wait for UVCS operations without timeout.
-            // Only apply timeout to ThreadWaiters and InUseConnections.
+            // Only apply timeout to ThreadWaiters, InUseConnections and DispatchActions.
             mPlayModeWaitTimeoutReached = mPlayModeWaitStopwatch.ElapsedMilliseconds >= MAX_WAIT_TIMEOUT_MS;
             if (mPlayModeWaitTimeoutReached && !hasLongRunningOperations)
             {
@@ -217,23 +217,21 @@ namespace Unity.PlasticSCM.Editor
 
         static bool HasLowLevelRunningOperations()
         {
-            return ThreadWaiterRegistry.HasRunningOperations() || CmConnection.HasInUseConnections();
+            return ThreadWaiterRegistry.HasRunningOperations() ||
+                   CmConnection.HasInUseConnections() ||
+                   EditorDispatcher.HasPendingDispatchActions();
         }
 
         // Side work that must not be aborted by the timeout:
         // - workspace window operations
         // - workspace monitor queued/running tasks (asset processor add/move/delete/checkout)
-        // - EditorDispatcher callbacks that the monitor posts back to the main thread
         static bool HasLongRunningOperations()
         {
-            return UVCSPlugin.Instance.HasRunningOperation() || HasWorkspacePipelinePendingWork();
+            return UVCSPlugin.Instance.HasRunningOperation() || HasWorkspaceMonitorPendingOperations();
         }
 
-        static bool HasWorkspacePipelinePendingWork()
+        static bool HasWorkspaceMonitorPendingOperations()
         {
-            if (EditorDispatcher.HasPendingDispatchActions())
-                return true;
-
             WorkspaceOperationsMonitor monitor = UVCSPlugin.Instance.WorkspaceOperationsMonitor;
 
             return monitor != null && monitor.HasPendingOperations();
@@ -258,11 +256,12 @@ namespace Unity.PlasticSCM.Editor
         {
             mLog.WarnFormat(
                 "Timeout reached after {0}ms. {1} " +
-                "Remaining: ThreadWaiters={2}, InUseConnections={3}",
+                "Remaining: ThreadWaiters={2}, InUseConnections={3}, DispatchActions={4}",
                 elapsedMs,
                 action,
                 ThreadWaiterRegistry.GetRunningOperationsCount(),
-                CmConnection.GetInUseConnectionsCount());
+                CmConnection.GetInUseConnectionsCount(),
+                EditorDispatcher.GetPendingDispatchActionsCount());
         }
 
         static void LogWaitingForOperations(long elapsedMs)
@@ -275,11 +274,13 @@ namespace Unity.PlasticSCM.Editor
             mLastLoggedSecond = currentSecond;
 
             mLog.DebugFormat(
-                "Waiting: ThreadWaiters={0}, InUseConnections={1}, " +
-                "UVCSOperations={2}, elapsed={3}ms",
+                "Waiting: ThreadWaiters={0}, InUseConnections={1}, DispatchActions={2}, " +
+                "UVCSOperations={3}, MonitorOperations={4}, elapsed={5}ms",
                 ThreadWaiterRegistry.GetRunningOperationsCount(),
                 CmConnection.GetInUseConnectionsCount(),
+                EditorDispatcher.GetPendingDispatchActionsCount(),
                 UVCSPlugin.Instance.HasRunningOperation(),
+                HasWorkspaceMonitorPendingOperations(),
                 elapsedMs);
         }
 

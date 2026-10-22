@@ -23,11 +23,13 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             IChangesetMenuOperations changesetMenuOperations,
             IMenuOperations menuOperations,
             IGetWorkingObject getWorkingObject,
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations,
             bool isGluonMode)
         {
             mChangesetMenuOperations = changesetMenuOperations;
             mMenuOperations = menuOperations;
             mGetWorkingObject = getWorkingObject;
+            mShowInBranchExplorerMenuOperations = showInBranchExplorerMenuOperations;
             mIsGluonMode = isGluonMode;
 
             BuildComponents();
@@ -35,11 +37,18 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         internal void Popup()
         {
-            mMenu = new GenericMenu();
-
-            UpdateMenuItems(mMenu);
+            mMenu = BuildMenu();
 
             mMenu.ShowAsContext();
+        }
+
+        internal GenericMenu BuildMenu()
+        {
+            GenericMenu menu = new GenericMenu();
+
+            UpdateMenuItems(menu);
+
+            return menu;
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)
@@ -109,6 +118,11 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         void CreateCodeReviewMenuItem_Click()
         {
             mChangesetMenuOperations.CreateCodeReview();
+        }
+
+        void ShowInBranchExplorerMenuItem_Click()
+        {
+            mShowInBranchExplorerMenuOperations.ShowInBranchExplorer();
         }
 
         void UpdateMenuItems(GenericMenu menu)
@@ -202,6 +216,35 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 operations,
                 ChangesetMenuOperations.CreateCodeReview,
                 CreateCodeReviewMenuItem_Click);
+
+            if (mShowInBranchExplorerMenuOperations != null)
+            {
+                menu.AddSeparator(string.Empty);
+
+                AddShowInBranchExplorerMenuItem(
+                    mShowInBranchExplorerMenuItemContent,
+                    menu,
+                    mShowInBranchExplorerMenuOperations.CanShowInBranchExplorer(),
+                    ShowInBranchExplorerMenuItem_Click);
+            }
+        }
+
+        static void AddShowInBranchExplorerMenuItem(
+            GUIContent menuItemContent,
+            GenericMenu menu,
+            bool isEnabled,
+            GenericMenu.MenuFunction menuFunction)
+        {
+            if (isEnabled)
+            {
+                menu.AddItem(
+                    menuItemContent,
+                    false,
+                    menuFunction);
+                return;
+            }
+
+            menu.AddDisabledItem(menuItemContent);
         }
 
         void ProcessMenuOperation(
@@ -364,6 +407,8 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 GetPlasticShortcut.ForMerge()));
             mCreateCodeReviewMenuItemContent = new GUIContent(
                 PlasticLocalization.Name.ChangesetMenuCreateANewCodeReview.GetString());
+            mShowInBranchExplorerMenuItemContent = new GUIContent(
+                PlasticLocalization.Name.ShowInBranchExplorerMenuItem.GetString());
         }
 
         GenericMenu mMenu;
@@ -377,10 +422,12 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         GUIContent mRevertToChangesetMenuItemContent;
         GUIContent mMergeChangesetMenuItemContent;
         GUIContent mCreateCodeReviewMenuItemContent;
+        GUIContent mShowInBranchExplorerMenuItemContent;
 
         readonly IChangesetMenuOperations mChangesetMenuOperations;
         readonly IMenuOperations mMenuOperations;
         readonly IGetWorkingObject mGetWorkingObject;
+        readonly IShowInBranchExplorerMenuOperations mShowInBranchExplorerMenuOperations;
         readonly bool mIsGluonMode;
 
         const string MAIN_BRANCH_NAME = "/main";

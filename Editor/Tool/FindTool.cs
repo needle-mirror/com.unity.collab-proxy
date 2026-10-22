@@ -85,7 +85,10 @@ namespace Unity.PlasticSCM.Editor.Tool
 
             Environment.SetEnvironmentVariable(
                 PATH_ENVIRONMENT_VARIABLE,
-                string.Concat(plasticInstallDir, Path.PathSeparator, processPaths),
+                string.Concat(
+                    plasticInstallDir,
+                    Path.PathSeparator,
+                    string.Join(Path.PathSeparator, processPaths)),
                 EnvironmentVariableTarget.Process);
         }
 

@@ -12,6 +12,8 @@ namespace Unity.Cloud.Collaborate
     {
         static UVCSToolbarBoostrap()
         {
+            UnityAssemblyLocationProvider.Register();
+
             mDropDownButton = new UVCSToolbarButton(
                 UVCSToolbar.Controller.PopupClicked,
                 Toolbar.RepaintToolbar);

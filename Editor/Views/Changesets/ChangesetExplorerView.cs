@@ -202,7 +202,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 fillChangesetsView,
                 fillChangesetsView,
                 delayedSelectionChangedAction: () => {},
-                doubleClickAction: mParentWindow.OkButtonAction,
+                doubleClickAction: mParentWindow.SelectChangesetAction,
                 afterItemsChangedAction: fillChangesetsView.ShowContentOrEmptyState);
 
             mChangesetsListView.Reload();

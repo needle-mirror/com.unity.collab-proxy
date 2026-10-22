@@ -4,7 +4,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Threading;
 
+using Codice.Client.Common.Threading;
 using Codice.LogWrapper;
+using PlasticGui;
 
 namespace Unity.PlasticSCM.Editor.UI
 {
@@ -92,8 +94,7 @@ namespace Unity.PlasticSCM.Editor.UI
                 }
                 catch (Exception ex)
                 {
-                    mLog.ErrorFormat("Error dispatching action: {0}", ex.Message);
-                    mLog.DebugFormat("Stack trace: {0}", ex.StackTrace);
+                    HandleException(ex);
                 }
             }
         }
@@ -104,6 +105,25 @@ namespace Unity.PlasticSCM.Editor.UI
             {
                 return mDispatchQueue.Count > 0;
             }
+        }
+
+        internal static int GetPendingDispatchActionsCount()
+        {
+            lock (mLock)
+            {
+                return mDispatchQueue.Count;
+            }
+        }
+
+        static void HandleException(Exception ex)
+        {
+            if (PlasticGuiConfig.Get().Configuration.DisplayDispatcherExceptions)
+            {
+                ExceptionsHandler.HandleException(ex);
+                return;
+            }
+
+            ExceptionsHandler.LogException(ex);
         }
 
         static readonly ILog mLog = PlasticApp.GetLogger("EditorDispatcher");

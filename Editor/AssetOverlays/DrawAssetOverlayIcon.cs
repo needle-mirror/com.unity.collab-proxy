@@ -1,4 +1,5 @@
 ﻿using UnityEngine;
+using UnityEngine.UIElements;
 
 using Unity.PlasticSCM.Editor.UI;
 
@@ -23,6 +24,30 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
             Rect tooltipRect = GetTooltipRect(selectionRect, overlayRect);
 
             GUI.Label(tooltipRect, new GUIContent(string.Empty, tooltipText));
+        }
+
+        internal static void ForHierarchyV2(
+            VisualElement iconElement,
+            VisualElement overlayIconElement,
+            AssetStatus status,
+            string tooltipText)
+        {
+            Texture overlayIcon = GetOverlayIcon(status);
+
+            if (overlayIcon == null)
+            {
+                overlayIconElement.style.backgroundImage = null;
+                overlayIconElement.tooltip = string.Empty;
+                return;
+            }
+
+            iconElement.Add(overlayIconElement);
+            overlayIconElement.style.display = DisplayStyle.Flex;
+            overlayIconElement.style.position = Position.Absolute;
+            overlayIconElement.style.marginLeft = 4;
+            overlayIconElement.style.marginTop = 4;
+            overlayIconElement.style.backgroundImage = new StyleBackground(overlayIcon as Texture2D);
+            overlayIconElement.tooltip = tooltipText;
         }
 
         internal static Texture GetOverlayIcon(AssetStatus assetStatus)

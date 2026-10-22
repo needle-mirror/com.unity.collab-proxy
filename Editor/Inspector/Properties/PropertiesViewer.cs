@@ -221,6 +221,7 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
                     new HeadlessRefreshView(),
                     UVCSPlugin.Instance.AssetStatusCache,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     UVCSPlugin.Instance.PendingChangesUpdater,
                     UVCSPlugin.Instance.DeveloperIncomingChangesUpdater,
                     UVCSPlugin.Instance.GluonIncomingChangesUpdater,
@@ -262,6 +263,7 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
                     new HeadlessRefreshView(),
                     UVCSPlugin.Instance.AssetStatusCache,
                     mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
                     UVCSPlugin.Instance.PendingChangesUpdater,
                     UVCSPlugin.Instance.DeveloperIncomingChangesUpdater,
                     UVCSPlugin.Instance.GluonIncomingChangesUpdater,
@@ -347,5 +349,7 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
 
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow =
             new LaunchTool.ShowDownloadPlasticExeWindow();
+        LaunchTool.IProcessExecutor mProcessExecutor =
+            new LaunchTool.ProcessExecutor();
     }
 }

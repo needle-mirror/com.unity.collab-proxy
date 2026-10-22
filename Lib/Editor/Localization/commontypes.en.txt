@@ -1,4 +1,4 @@
-== AccessTokensAdminAllowlistNotSupportedByServer ==
+﻿== AccessTokensAdminAllowlistNotSupportedByServer ==
 The server {0} doesn't support administering the allowlist from the client. Please upgrade the server or configure the allowlist through server.conf.
 
 == AccessTokensAdminListallNotSupportedByServer ==
@@ -85,9 +85,6 @@ The branch {0} already exists.
 == BranchPromoteConflict ==
 Can't promote the branch because the parent has new changesets since the branch base. A merge is required.
 
-== BranchPromoteEmpty ==
-Can't promote the branch because it is empty.
-
 == BranchPromoteHasChildren ==
 Can't promote the branch because it has child branches.
 
@@ -164,6 +161,9 @@ Can't edit the xlink type.
 
 == CannotEditXlinkWithChanges ==
 Can't edit the xlink because it contains checkouts.
+
+== CannotMoveChangesetsItemsLocked ==
+The changesets range cs:{0} - cs:{1} cannot be moved until the following locked items are released: {2}
 
 == CannotReleaseLocks ==
 Cannot release the following locked items since the current user is not the administrator nor the owner of the locks: {0}
@@ -652,11 +652,8 @@ Invalid user credentials.
 == GitConnectionDoesntExist ==
 Git connection doesn't exist.
 
-== GitWorkspaceNoContentToPush ==
-There is no content to push.
-
-== GitWorkspaceNotProperlyLinked ==
-The git workspace is not properly linked.
+== GitServerAddressNotAllowed ==
+Can't connect to the Git server '{0}': its address is not allowed.
 
 == GitWorkspacePushFailed ==
 The push operation failed.
@@ -1683,6 +1680,18 @@ System users cannot be obtained.
 == UsersExceeded ==
 The maximum number of licensed users has been exceeded.
 
+== VcsConnectionCannotBeRetrieved ==
+Cannot get the information of the VCS connection {0}.
+
+== VcsConnectionNotFound ==
+The VCS connection {0} doesn't exist.
+
+== VcsConnectionTokenCannotBeDecrypted ==
+The token of the VCS connection {0} cannot be decrypted.
+
+== VcsConnectionTokenNotAvailable ==
+The VCS connection {0} cannot provide a credential.
+
 == VcsRepositoryInUnityOrgMustBeUnderProject ==
 Repositories must be created under a project in Unity Organizations.
 
@@ -1710,6 +1719,18 @@ The workspace {0} does not exist.
 == WktreeCorrupt ==
 The workspace metadata file ({0}) is corrupt. Please update the workspace.
 
+== WorkbenchChangedWhileUpdating ==
+Cannot update the workbench '{0}' because it kept changing while the update was in progress. Try again.
+
+== WorkbenchUpdateCannotMerge ==
+Cannot update the workbench '{0}' because the incoming changes cannot be merged into it ({1}).
+
+== WorkbenchUpdateCannotSolveConflicts ==
+Cannot update the workbench '{0}' because some of the conflicts between the incoming changes and the workbench changes cannot be solved automatically.
+
+== WorkbenchUpdateFoundConflicts ==
+Cannot update the workbench '{0}' because the incoming changes conflict with the workbench changes. Choose how to solve the conflicts and try again.
+
 == WorkingModeDoesNotSupportUserPasswd ==
 The {0} working mode does not support user and password configuration.
 
@@ -1719,8 +1740,17 @@ Security Working mode not initialized. Must be Name, Name+Id or LDAP.
 == WorkingModeNotSupported ==
 The {0} users configuration is not supported on this platform.
 
+== WorkspaceCheckinGateCheckFailed ==
+The project status has changed since it was last validated. Content cannot be published.
+
 == WorkspaceNameAlreadyInUse ==
 Workspace name '{0}' is already in use.
+
+== WorkspaceNoContentToPublish ==
+There is no content to publish.
+
+== WorkspaceNotProperlyLinked ==
+The workspace is not properly linked.
 
 == WorkspaceRepAlreadyShared ==
 Workspace '{0}' is already shared.

@@ -20,6 +20,16 @@
             "name": "Unity",
             "expression": "6000.5.0a9",
             "define": "LIFECYCLE_APIS_AVAILABLE"
+        },
+        {
+            "name": "Unity",
+            "expression": "[6000.0.75f1,6000.1.0a1)",
+            "define": "DEEPLINK_HANDLER_AVAILABLE"
+        },
+        {
+            "name": "Unity",
+            "expression": "6000.3.0b1",
+            "define": "DEEPLINK_HANDLER_AVAILABLE"
         }
     ],
     "noEngineReferences": false

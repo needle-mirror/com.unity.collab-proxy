@@ -23,7 +23,8 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         Add =                    1 << 3,
         Checkin =                1 << 4,
         Undo =                   1 << 5,
-        CopyFilePath =           1 << 6
+        CopyFilePath =           1 << 6,
+        Annotate =               1 << 7
     }
 
     internal class SelectedAssetGroupInfo
@@ -204,6 +205,8 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         void ShowMetaDiff();
         void ShowHistory();
         void ShowMetaHistory();
+        void ShowAnnotate();
+        void ShowMetaAnnotate();
     }
 
     internal interface IAssetMenuCopyPathOperation
@@ -270,6 +273,14 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 !info.HasAnyAddedInSelection)
             {
                 result |= AssetMenuOperations.History;
+            }
+
+            if (info.SelectedCount == 1 &&
+                info.IsControlledSelection &&
+                !info.HasAnyAddedInSelection &&
+                info.IsFileSelection)
+            {
+                result |= AssetMenuOperations.Annotate;
             }
 
             return result;

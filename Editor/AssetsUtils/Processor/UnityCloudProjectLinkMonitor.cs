@@ -15,18 +15,10 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
 {
     internal class UnityCloudProjectLinkMonitor : AssetModificationProcessor
     {
-        internal class CloudSettings
-        {
-            internal string OrganizationId;
-            internal string OrganizationName;
-            internal string ProjectId;
-            internal string ProjectName;
-        }
-
         /// <summary>
         /// Factory class to retrieve the cloud settings for the current project.
         /// </summary>
-        internal static Func<CloudSettings> CloudSettingsFactory = () => new CloudSettings()
+        internal static Func<UnityCloudSettings> CloudSettingsFactory = () => new UnityCloudSettings()
         {
             OrganizationId = CloudProjectSettings.organizationId,
             OrganizationName = CloudProjectSettings.organizationName,
@@ -44,7 +36,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
 
             mCachedWkInfo = wkInfo;
 
-            CloudSettings cloudSettings = CloudSettingsFactory();
+            UnityCloudSettings cloudSettings = CloudSettingsFactory();
 
             if (string.IsNullOrEmpty(cloudSettings.OrganizationId) || string.IsNullOrEmpty(cloudSettings.ProjectId))
             {
@@ -132,7 +124,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
         }
 
         static WorkspaceInfo mCachedWkInfo;
-        static CloudSettings mCachedCloudSettings = new CloudSettings();
+        static UnityCloudSettings mCachedCloudSettings = new UnityCloudSettings();
 
         static readonly string ProjectSettingsAsset = "ProjectSettings/ProjectSettings.asset";
 

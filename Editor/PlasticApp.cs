@@ -19,12 +19,15 @@ using Codice.LogWrapper;
 using Codice.Utils;
 using CodiceApp.EventTracking;
 using PlasticGui;
+using PlasticGui.EventTracking;
+using PlasticGui.UnityGateway;
 using PlasticGui.WorkspaceWindow.Configuration;
 using PlasticPipe.Certificates;
 using Unity.PlasticSCM.Editor.CloudDrive;
 using Unity.PlasticSCM.Editor.Configuration;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UnityGateway;
 
 // Aliased to avoid name conflicts with Unity.Localization
 using PlasticLocalization = Codice.CM.Common.Localization;
@@ -64,6 +67,8 @@ namespace Unity.PlasticSCM.Editor
             if (!IsUnitTesting)
                 GuiMessage.Initialize(new UnityPlasticGuiMessage());
 
+            PlasticGuiConfig.SetConfigFile(PlasticGuiConfig.UNITY_GUI_CONFIG_FILE);
+
             RegisterExceptionHandlers();
             RegisterApplicationFocusHandlers();
             RegisterPlayModeHandler();
@@ -86,9 +91,10 @@ namespace Unity.PlasticSCM.Editor
 
             ClientHandlers.Register();
 
-            PlasticGuiConfig.SetConfigFile(PlasticGuiConfig.UNITY_GUI_CONFIG_FILE);
             WorkspaceUIConfigurationPath.SetConfigFile(
                 WorkspaceFiles.UNITY_WORKSPACE_UI_CONF_FILE);
+
+            UnityGatewayServicesProvider.Initialize(new UnityGatewayTokenProvider());
 
             if (!IsUnitTesting)
             {
@@ -254,6 +260,15 @@ namespace Unity.PlasticSCM.Editor
                 return;
 
             GUIActionRunner.RunGUIAction(delegate {
+                string applicationDataPath = ApplicationDataPath.Get();
+
+                TrackExceptionEvent.ForString(
+                    () => GetEventCloudOrganization.FromWorkspace(
+                        FindWorkspace.InfoForApplicationPath(
+                            applicationDataPath, PlasticGui.Plastic.API)),
+                    TrackExceptionEvent.Types.UnityPackage.LogExceptionMessage,
+                    logString, stackTrace, isTerminating: false);
+
                 mLog.ErrorFormat("[HandleLog] Unexpected error: {0}", logString);
                 mLog.DebugFormat("Stack trace: {0}", stackTrace);
 

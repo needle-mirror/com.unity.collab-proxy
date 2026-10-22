@@ -13,6 +13,8 @@ namespace Unity.PlasticSCM.Editor
     {
         static PackageEntryPoint()
         {
+            UnityAssemblyLocationProvider.Register();
+
             EditorDispatcher.InitializeMainThreadIdAndContext(
                 Thread.CurrentThread.ManagedThreadId,
                 SynchronizationContext.Current);

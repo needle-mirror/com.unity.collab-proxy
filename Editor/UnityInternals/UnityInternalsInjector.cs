@@ -218,6 +218,12 @@ namespace Unity.Cloud.Collaborate
                 {
                     return ((GenericMenu.MenuItem)menuItem.InternalObject).func;
                 };
+
+            UnityInternals.UnityEditor.GenericMenu.MenuItem.GetSeparator =
+                (UnityInternals.UnityEditor.GenericMenu.MenuItem menuItem) =>
+                {
+                    return ((GenericMenu.MenuItem)menuItem.InternalObject).separator;
+                };
         }
     }
 }

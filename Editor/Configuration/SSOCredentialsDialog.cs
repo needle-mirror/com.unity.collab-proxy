@@ -178,7 +178,7 @@ namespace Unity.PlasticSCM.Editor.Configuration
                 mCredentials.User.Data,
                 mCredentials.User.Password);
 
-            GetWindow<UVCSWindow>().InitializePlastic();
+            GetWindow<UVCSWindow>().RefreshWorkspaceUI();
             OkButtonAction();
         }
 

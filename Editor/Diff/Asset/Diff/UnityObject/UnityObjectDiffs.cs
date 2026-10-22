@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Diagnostics;
-using UnityEditorInternal;
 
 using Codice.LogWrapper;
 
@@ -16,66 +15,73 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         {
             Stopwatch sw = Stopwatch.StartNew();
 
-            List<ObjectDiff> objectDiffs = new List<ObjectDiff>();
+            List<ObjectDiffPair> pairs = new List<ObjectDiffPair>();
+            List<ObjectDiff> objectDiffs;
 
-            UnityEngine.Object[] srcObjects = InternalEditorUtility.LoadSerializedFileAndForget(srcFile);
-            UnityEngine.Object[] dstObjects = InternalEditorUtility.LoadSerializedFileAndForget(dstFile);
-
-            FileIdInfo srcFileIdInfo = FileIdReader.Read(srcFile);
-            FileIdInfo dstFileIdInfo = FileIdReader.Read(dstFile);
-
-            Dictionary<long, UnityEngine.Object> srcById = IdentityPairedDiffs.BuildFileIdMap(srcObjects);
-            Dictionary<long, UnityEngine.Object> dstById = IdentityPairedDiffs.BuildFileIdMap(dstObjects);
-
-            // Detect objects where LoadSerializedFileAndForget silently dropped
-            // data — missing scripts substituted as UnityEditor.FallbackEditorWindow,
-            // MonoBehaviours with unresolved MonoScript references,
-            // AnimatorOverrideControllers whose controller couldn't be
-            // resolved (BuildAsset wipes m_Clips in that state). These maps
-            // are consumed by the diff builders to tag each ObjectDiff with a
-            // DataLoss reason. See DataLossDetection for the per-object rules.
-            Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss =
-                DataLossDetection.DetectPerObject(srcObjects);
-            Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss =
-                DataLossDetection.DetectPerObject(dstObjects);
-
-            if (CanPairByFileId(srcObjects, dstObjects, srcById, dstById))
+            using (SerializedFileObjects src = SerializedFileObjects.Read(srcFile))
+            using (SerializedFileObjects dst = SerializedFileObjects.Read(dstFile))
             {
-                IdentityPairedDiffs.Build(
-                    srcById, dstById,
-                    srcFileIdInfo.HashByFileId,
-                    dstFileIdInfo.HashByFileId,
-                    srcDataLoss, dstDataLoss,
-                    objectDiffs);
+                UnityEngine.Object[] srcObjects = src.Objects;
+                UnityEngine.Object[] dstObjects = dst.Objects;
 
-                ComponentReorderDiffs.Append(srcById, dstById, objectDiffs);
-                SiblingReorderDiffs.Append(
-                    srcObjects, dstObjects, srcById, dstById, objectDiffs);
-                ParentChangeDiffs.Append(srcById, dstById, objectDiffs);
+                FileIdInfo srcFileIdInfo = FileIdReader.Read(srcFile);
+                FileIdInfo dstFileIdInfo = FileIdReader.Read(dstFile);
+
+                Dictionary<long, UnityEngine.Object> srcById = IdentityPairedDiffs.BuildFileIdMap(srcObjects);
+                Dictionary<long, UnityEngine.Object> dstById = IdentityPairedDiffs.BuildFileIdMap(dstObjects);
+
+                // Detect objects where LoadSerializedFileAndForget silently dropped
+                // data — missing scripts substituted as UnityEditor.FallbackEditorWindow,
+                // MonoBehaviours with unresolved MonoScript references,
+                // AnimatorOverrideControllers whose controller couldn't be
+                // resolved (BuildAsset wipes m_Clips in that state). These maps
+                // are consumed by the diff builders to tag each ObjectDiff with a
+                // DataLoss reason. See DataLossDetection for the per-object rules.
+                Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss =
+                    DataLossDetection.DetectPerObject(srcObjects);
+                Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss =
+                    DataLossDetection.DetectPerObject(dstObjects);
+
+                if (CanPairByFileId(srcObjects, dstObjects, srcById, dstById))
+                {
+                    IdentityPairedDiffs.Build(
+                        srcById, dstById,
+                        srcFileIdInfo.HashByFileId,
+                        dstFileIdInfo.HashByFileId,
+                        srcDataLoss, dstDataLoss,
+                        pairs);
+
+                    ComponentReorderDiffs.Append(srcById, dstById, pairs);
+                    SiblingReorderDiffs.Append(
+                        srcObjects, dstObjects, srcById, dstById, pairs);
+                    ParentChangeDiffs.Append(srcById, dstById, pairs);
+                }
+                else
+                {
+                    // Component, sibling and parent change detection are skipped on
+                    // the fallback path because the name-based matcher cannot
+                    // reliably pair GameObjects across the two sides.
+                    mLog.InfoFormat("Falling back to name-based diff for files '{0}' and '{1}' " +
+                                    "because file IDs could not be read", srcFile, dstFile);
+
+                    NameMatchedDiffs.Build(
+                        srcObjects, dstObjects,
+                        srcDataLoss, dstDataLoss,
+                        pairs);
+                }
+
+                ObjectDiffGrouping.GroupComponentsUnderGameObjects(pairs);
+
+                HierarchyOrderSorting.SortByHierarchyOrder(
+                    pairs,
+                    p => p.DstObject ?? p.SrcObject,
+                    // dst hierarchy first — matches what the user sees in their
+                    // workspace after pulling/checking out the destination. Then
+                    // src-only objects (Removed) keep their src-side position.
+                    dstObjects, srcObjects);
+
+                objectDiffs = BuildObjectDiffs(pairs);
             }
-            else
-            {
-                // Component, sibling and parent change detection are skipped on
-                // the fallback path because the name-based matcher cannot
-                // reliably pair GameObjects across the two sides.
-                mLog.InfoFormat("Falling back to name-based diff for files '{0}' and '{1}' " +
-                                "because file IDs could not be read", srcFile, dstFile);
-
-                NameMatchedDiffs.Build(
-                    srcObjects, dstObjects,
-                    srcDataLoss, dstDataLoss,
-                    objectDiffs);
-            }
-
-            ObjectDiffGrouping.GroupComponentsUnderGameObjects(objectDiffs);
-
-            HierarchyOrderSorting.SortByHierarchyOrder(
-                objectDiffs,
-                d => d.DstObject ?? d.SrcObject,
-                // dst hierarchy first — matches what the user sees in their
-                // workspace after pulling/checking out the destination. Then
-                // src-only objects (Removed) keep their src-side position.
-                dstObjects, srcObjects);
 
             int dataLossCount = CountObjectsWithDataLoss(objectDiffs);
             if (dataLossCount > 0)
@@ -92,6 +98,31 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 objectDiffs.Count, sw.ElapsedMilliseconds);
 
             return objectDiffs;
+        }
+
+        static List<ObjectDiff> BuildObjectDiffs(List<ObjectDiffPair> pairs)
+        {
+            List<ObjectDiff> result = new List<ObjectDiff>(pairs.Count);
+
+            foreach (ObjectDiffPair pair in pairs)
+            {
+                DiffDisplayProperties.Fill(pair);
+                result.Add(pair.Diff);
+
+                if (pair.ComponentPairs == null)
+                    continue;
+
+                pair.Diff.ComponentDiffs = new List<ObjectDiff>(
+                    pair.ComponentPairs.Count);
+
+                foreach (ObjectDiffPair comp in pair.ComponentPairs)
+                {
+                    DiffDisplayProperties.Fill(comp);
+                    pair.Diff.ComponentDiffs.Add(comp.Diff);
+                }
+            }
+
+            return result;
         }
 
         static bool CanPairByFileId(

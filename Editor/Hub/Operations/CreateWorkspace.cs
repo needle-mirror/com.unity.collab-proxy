@@ -102,8 +102,12 @@ namespace Unity.PlasticSCM.Editor.Hub.Operations
                     window.ExecuteFullReload();
 
                     if (mCreatedWkInfo != null)
+                    {
                         GetWindowIfOpened.BranchExplorer()?.OnWorkspaceCreated(
                             mCreatedWkInfo);
+                        GetWindowIfOpened.Diff()?.OnWorkspaceCreated(
+                            mCreatedWkInfo);
+                    }
                 }
             }
         }

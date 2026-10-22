@@ -2,8 +2,6 @@ using System;
 
 using UnityEditor;
 
-using Codice.Client.Common.Threading;
-
 using PlasticGui;
 
 namespace Unity.PlasticSCM.Editor.UI.Progress
@@ -48,22 +46,22 @@ namespace Unity.PlasticSCM.Editor.UI.Progress
 
         void IProgressControls.ShowError(string message)
         {
-            ExceptionsHandler.HandleError(message);
+            UnityEngine.Debug.LogError(message);
         }
 
         void IProgressControls.ShowNotification(string message)
         {
-            throw new NotImplementedException();
+            UnityEngine.Debug.Log(message);
         }
 
         void IProgressControls.ShowSuccess(string message)
         {
-            throw new NotImplementedException();
+            UnityEngine.Debug.Log(message);
         }
 
         void IProgressControls.ShowWarning(string message)
         {
-            throw new NotImplementedException();
+            UnityEngine.Debug.LogWarning(message);
         }
 
         bool IsOperationRunning()

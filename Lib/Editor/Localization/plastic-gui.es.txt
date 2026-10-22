@@ -4,6 +4,12 @@ Atributo
 == Attributes ==
 Atributos
 
+== BranchAttributes ==
+Atributos de la rama
+
+== ChangesetAttributes ==
+Atributos del changeset
+
 == Object ==
 Objeto
 
@@ -186,6 +192,12 @@ Ctrl+Shift+C
 
 == GoToParentChangeset ==
 Ir al changeset padre
+
+== ShowInBranchExplorerMenuItem ==
+Mostrar en el Explorador de Ramas
+
+== ObjectNotVisibleInBranchExplorer ==
+El objeto seleccionado no es visible en el Explorador de Ramas con los filtros actuales
 
 == AddInclusion ==
 Añadir inclusión
@@ -384,6 +396,27 @@ Revisiones de código
 
 == MainSidebarMergeRequestsItem ==
 Solicitudes de merge
+
+== MainSidebarMergeRequestsNeedsMyReviewItem ==
+Necesita mi revisión
+
+== MainSidebarMergeRequestsOpenedByMeItem ==
+Abiertas por mí
+
+== NeedsMyReviewEmptyStateTitle ==
+No hay solicitudes de merge esperando tu revisión
+
+== NeedsMyReviewEmptyStateExplanation ==
+Las solicitudes de merge abiertas aparecerán aquí cuando estén listas para que las revises
+
+== NoOpenMergeRequestsEmptyStateTitle ==
+No tienes ninguna solicitud de merge abierta
+
+== NoOpenMergeRequestsEmptyStateExplanation ==
+Crea una desde una rama cuando quieras que alguien revise tus cambios antes de integrarlos
+
+== LearnAboutMergeRequestsButton ==
+Más información sobre las solicitudes de merge
 
 == ItemColumn ==
 Ítem
@@ -1929,6 +1962,9 @@ Switch workspace to this label
 == SwitchToBranchTitle ==
 Switch to branch
 
+== SwitchToBranchConfirmation ==
+¿Desea cambiar el workspace a la rama '{0}'?
+
 == SwitchToChangesetTitle ==
 Switch to changeset
 
@@ -2058,7 +2094,7 @@ Otherwise click "Cancel".
 Puedes renombrar el atributo y cambiar el texto de su comentario.
 
 == EmptyAttributes ==
-No hay ningún atributo
+Aún no se han aplicado atributos
 
 == ResetQueryButton ==
 Reset query
@@ -2237,6 +2273,12 @@ Apply
 
 == MergeButton ==
 Merge
+
+== MergeThisRequestButton ==
+Hacer merge a esta request
+
+== BypassRulesAndMergeButton ==
+Saltar reglas y hacer merge
 
 == BrExNewChangesetWillBeCreated ==
 New changeset
@@ -2551,7 +2593,7 @@ Comparison method:
 Manual conflict resolution
 
 == ManualConflictResolutionTooltip ==
-Always launch the merge tool to review conflicts, even if all of them are automatic conflicts
+Lanza siempre la herramienta de merge para revisar los conflictos, aunque todos sean automáticos. Cuando hay más de una herramienta de merge configurada para una extensión de archivo, solo se ejecuta la última de la cadena.
 
 == AutomaticConflictResolution ==
 Automatic conflict resolution (if possible)
@@ -2908,6 +2950,9 @@ History of {0}
 
 == AnnotateViewTitle ==
 Annotate of {0}
+
+== CouldNotResolveAnnotateSpec ==
+No se pudo resolver la spec de annotate '{0}'. Puede que la revisión no exista o que no tengas acceso a ella. Revisa el log para más detalles.
 
 == BrowseRepositoryViewTitle ==
 Browse repository - {0}
@@ -4010,6 +4055,13 @@ Confirm changeset delete
 Are you sure you want to delete the changeset:
 {0}?
 
+== ConfirmDeleteAttributeCaption ==
+Confirmar eliminación de atributo
+
+== DeleteAttributeWarning ==
+¿Seguro que quieres eliminar el atributo:
+{0}: {1}?
+
 == CantDeleteChangesetCaption ==
 Unable to delete the changeset
 
@@ -4581,6 +4633,12 @@ Hacer coincidir ficheros de texto sólo cuando tengan la misma extensión
 
 == PendingChangesMatchTextSameExtensionExplanation ==
 No intenta hacer coincidir un .cs con un .c. Puede ser útil en algunas circunstancias.
+
+== PendingChangesPreferSameNameMatch ==
+Preferir el mismo nombre de fichero cuando varios candidatos coinciden por igual
+
+== PendingChangesPreferSameNameMatchExplanation ==
+Cuando varios candidatos movidos tienen contenido idéntico (o la misma similitud), empareja aquel cuyo nombre de fichero coincide con el original. Esto evita emparejamientos de movimientos desordenados, pero puede ralentizar notablemente la búsqueda en renombrados de carpetas grandes.
 
 == PendingChangesSimilarityPercentage ==
 Porcentaje de similitud
@@ -5178,6 +5236,9 @@ Comentar
 == CloseMergeRequestButton ==
 Cerrar merge request
 
+== ReopenMergeRequestButton ==
+Reabrir merge request
+
 == ConvertToDraftMenuItem ==
 Convertir en borrador
 
@@ -5316,10 +5377,6 @@ Ha editado el comentario de revisión, ¿desea guardar los cambios?
 == DirtyCommentQuestion ==
 Ha editado el comentario, ¿desea guardar los cambios?
 
-== NullRepSpec ==
-Falta la información del repositorio para calcular las diferencias.
-Por favor reporte este caso a soporte para arreglarlo.
-
 == CommentsLabelSingular ==
 Comentario de revisión
 
@@ -5446,6 +5503,9 @@ No deberías marcar como revisada una revisión de código con comentarios pendi
 == SinceAGivenDate ==
 Una fecha concreta
 
+== SinceDateFilter ==
+Desde {0}
+
 == CloseChangeRequestedInReview ==
 Cerrar cambio pedido en revisión
 
@@ -5460,6 +5520,12 @@ Colapsar resumen de comentarios
 
 == ExpandCommentsSummaryTooltip ==
 Expandir resumen de comentarios
+
+== CollapseSidebarTooltip ==
+Colapsar barra lateral
+
+== ExpandSidebarTooltip ==
+Expandir barra lateral
 
 == ReviewCommentsSummaryTitle ==
 Resumen de comentarios de revisión
@@ -5620,6 +5686,9 @@ Actualizar
 == ViewButton ==
 Ver
 
+== ViewMergeRequestButton ==
+Ver merge request
+
 == DeleteRepositoryTitle ==
 Confirma la eliminación de repositorio
 
@@ -5726,6 +5795,9 @@ Título
 == ReviewStatusColumn ==
 Estado
 
+== MergeRequestStatusColumn ==
+Estado de Merge Request
+
 == MergingFile ==
 Mezclando fichero {0} de {1}: {2}
 
@@ -5744,6 +5816,108 @@ Crear nueva revisón de código para esta rama...
 == BranchMenuCreateANewMergeRequest ==
 Crear nueva merge request para esta rama...
 
+== CreateMergeRequestDialogTitle ==
+Crear merge request
+
+== NewMergeRequestButton ==
+Nueva merge request
+
+== MergeRequestSectionTitle ==
+Merge request
+
+== LoadingMergeRequests ==
+Cargando merge requests...
+
+== SourceBranchLabel ==
+Rama de origen
+
+== DestinationBranchLabel ==
+Rama de destino
+
+== MergeRequestTitleLabel ==
+Título
+
+== MergeRequestDescriptionLabel ==
+Descripción
+
+== MergeRequestDescriptionPlaceholder ==
+Escribe una descripción o instrucciones para los revisores.
+
+== ReviewersLabel ==
+Revisores
+
+== NoReviewersAddedYet ==
+Aún no se ha añadido ningún revisor
+
+== SearchUsersPlaceholder ==
+Buscar usuarios
+
+== CreateMergeRequestButton ==
+Crear merge request
+
+== CreateMergeRequestSubtitle ==
+Abre una merge request lista para revisión
+
+== CreateDraftMergeRequestButton ==
+Crear borrador de merge request
+
+== CreateDraftMergeRequestSubtitle ==
+No se puede fusionar hasta marcarla lista para revisión
+
+== LoadingDestinationBranch ==
+Cargando rama de destino...
+
+== MergeRequestTitleEmpty ==
+El título no puede estar vacío.
+
+== SourceBranchCannotBeMainBranch ==
+La rama main no puede ser la rama de origen.
+
+== SourceAndDestinationBranchesEqual ==
+Las ramas de origen y destino deben ser distintas.
+
+== DestinationBranchNotSelected ==
+Selecciona una rama de destino.
+
+== ExistingMergeRequestWarningTitle ==
+Ya existe una merge request para las ramas especificadas
+
+== CreateDisabledExistingMergeRequestTooltip ==
+Ya existe una merge request para estas ramas. Ciérrala para crear una nueva.
+
+== CheckingExistingMergeRequests ==
+Comprobando merge requests existentes...
+
+== CouldNotCheckExistingMergeRequests ==
+No se han podido comprobar comprobar los merge requests existentes.
+
+== CloseExistingMergeRequestMenuItem ==
+Cerrar la merge request existente
+
+== CloseExistingMergeRequestConfirmationTitle ==
+¿Cerrar la merge request existente?
+
+== CloseExistingMergeRequestConfirmationMessage ==
+La merge request existente "{0}" se cerrará para que puedas crear una nueva para las mismas ramas.
+
+== CloseExistingMergeRequestConfirmButton ==
+Cerrar merge request
+
+== ClosingExistingMergeRequest ==
+Cerrando la merge request existente...
+
+== CouldNotCloseExistingMergeRequest ==
+No se ha podido cerrar la merge request existente.
+
+== MergeRequestClosedSuccessTitle ==
+Se cerró la merge request existente
+
+== MergeRequestClosedSuccessDescription ==
+Ya puedes crear una nueva merge request para estas ramas.
+
+== RemoveAllReviewersLink ==
+Quitar todos
+
 == ChangesetMenuCreateANewCodeReview ==
 Crear nueva revisón de código para este changeset...
 
@@ -5752,6 +5926,15 @@ Creando nueva revisión de código con título {0}...
 
 == CreatingMergeRequest ==
 Creando nueva merge request con título {0}...
+
+== MergeRequestCreatedWithPartialFailure ==
+La merge request se ha creado, pero no se pudieron añadir los siguientes elementos: {0}. Puedes añadirlos manualmente desde la vista de la merge request.
+
+== MergeRequestPartialFailureDescription ==
+descripción
+
+== MergeRequestPartialFailureReviewer ==
+revisor '{0}'
 
 == ObtainingCodeReviewInfo ==
 Cargando revisón de código con título {0}...
@@ -6080,8 +6263,23 @@ Copiar link para compartir el diff
 == CodeReviewLinkButtonTooltip ==
 Copiar link para compartir la revisión
 
-== MergeRequestSubtitle ==
+== MergeRequestWantsToMergeSubtitle ==
 {0} quiere fusionar la rama {1} en
+
+== MergeRequestMergedSubtitle ==
+{0} fusionó la rama {1} en
+
+== SelectOtherDestinationBranchOption ==
+Seleccionar una rama...
+
+== MergeRequestOwnerAndDestination ==
+{0} quiere fusionar en {1}
+
+== MergeRequestSelectorLabel ==
+Merge Request {0} de {1}
+
+== MoreMergeRequestsCount ==
+({0} MRs más)
 
 == GluonFilePlasticLinkText ==
 Copiar link - obtén un link a este fichero para que puedas compartirlo fácilmente con otros
@@ -6367,6 +6565,12 @@ Historia
 == HistoryMetaPlasticMenu ==
 Ver historia del fichero .meta
 
+== AnnotatePlasticMenu ==
+Annotate
+
+== AnnotateMetaPlasticMenu ==
+Ver annotate del fichero .meta
+
 == StatusCheckout ==
 Checked out
 
@@ -6441,6 +6645,12 @@ Enter the server name or IP and the credentials
 
 == UnityHistoryShortcutForMacOS ==
 #%h
+
+== UnityAnnotateShortcutForWindows ==
+%t
+
+== UnityAnnotateShortcutForMacOS ==
+#%t
 
 == UnityDeleteShortcutForWindows ==
 _Del
@@ -7251,12 +7461,6 @@ Nueva versión {0} lista para instalar
 == RestartAndUpgradeButton ==
 Reiniciar y Actualizar
 
-== AboutVersionControlPackage ==
-About Version Control package {0}
-
-== UpdateVersionControlPackage ==
-Update Version Control package to {0}
-
 == ItemDeletedDialogTitle ==
 No se puede mostrar el item
 
@@ -7403,6 +7607,9 @@ Guardando comentario...
 
 == ClosingMergeRequest ==
 Cerrando merge request...
+
+== ReopeningMergeRequest ==
+Reabriendo merge request...
 
 == ConvertingMergeRequestToDraft ==
 Convirtiendo merge request en borrador...
@@ -8437,6 +8644,9 @@ Aún no se han creado atributos
 == NoCodeReviewsCreatedYet ==
 Aún no se han creado revisiones de código
 
+== NoMergeRequestsCreatedYet ==
+Aún no se han creado merge requests
+
 == EmptyWkExplorerMessage ==
 El espacio de trabajo esta vacío
 
@@ -8524,13 +8734,19 @@ Mark as {0}
 Comentario (opcional)
 
 == GettingReviewers ==
-Obteniendo los revisores ...
+Obteniendo los revisores...
+
+== GettingReviewInfo ==
+Obteniendo información de la review...
+
+== GettingMergeRequestInfo ==
+Obteniendo información de la merge request...
 
 == GettingReviewComments ==
-Obteniendo los comentarios de la review ...
+Obteniendo los comentarios de la review...
 
-== Conversation ==
-Conversación
+== Overview ==
+Resumen
 
 == ReviewChanges ==
 Revisar cambios
@@ -8582,6 +8798,33 @@ quitó la auto-solicitud de revisión
 
 == RemovedRequestedReviewFrom ==
 quitó la solicitud de revisión a
+
+== HidBranch ==
+ocultó la rama
+
+== UnhidBranch ==
+mostró la rama
+
+== MarkedMergeRequestAsReadyForReview ==
+marcó la merge request como lista para revisión
+
+== ClosedTheMergeRequest ==
+cerró la merge request
+
+== ReopenedTheMergeRequest ==
+reabrió la merge request
+
+== MarkedMergeRequestAsDraft ==
+marcó la merge request como borrador
+
+== ChangedTheMergeRequestDestination ==
+cambió el destino de la merge request
+
+== MergedTheMergeRequestInto ==
+mergeó la merge request en
+
+== InChangeset ==
+en
 
 == ChangedReviewTitle ==
 cambió el título de la revisión de
@@ -8688,7 +8931,7 @@ Otros
 == StatusFilterButton ==
 Estado
 
-== CodeReviewStatusFilterButton ==
+== ReviewStatusFilterButton ==
 Estado de la review
 
 == ReviewersStatusFilterButton ==
@@ -8708,6 +8951,9 @@ Cerrada
 
 == MergeRequestStatusMerged ==
 Mergeada
+
+== MergeRequestIncludeReviews ==
+Incluir revisiones
 
 == RelevantChangesetsText ==
 Ver sólo cambios relevantes
@@ -8736,6 +8982,15 @@ Extender la vista para incluir las ramas padre, hijas y conectadas por merge par
 == RelatedBranchesShortText ==
 Relacionadas
 
+== HiddenBranchesText ==
+Mostrar ramas ocultas
+
+== HiddenBranchesExplanation ==
+Incluir ramas ocultas en el diagrama
+
+== HiddenBranchesShortText ==
+Ocultas
+
 == NoBranchesMatchingFilters ==
 Ups! Parece que no hay ramas que coincidan con tus filtros
 
@@ -8759,6 +9014,9 @@ Ups! Parece que no hay atributos que coincidan con tus filtros
 
 == NoCodeReviewsMatchingFilters ==
 Ups! Parece que no hay code reviews que coincidan con tus filtros
+
+== NoMergeRequestsMatchingFilters ==
+Ups! Parece que no hay merge requests que coincidan con tus filtros
 
 == NoShelvesMatchingFilters ==
 Ups! Parece que no hay shelves que coincidan con tus filtros
@@ -8834,6 +9092,9 @@ Ramas recientes
 
 == OtherBranchesSection ==
 Otras ramas
+
+== AncestorBranchesSection ==
+Ramas antecesoras
 
 == ReviewersColumn ==
 Revisores
@@ -9689,3 +9950,154 @@ Conflictos
 
 == NoConflictsBadge ==
 Sin conflictos
+
+== InviteDialogTitle ==
+Invitar miembros al proyecto
+
+== InviteDialogUsersAndEmailsLabel ==
+Usuarios y emails
+
+== InviteDialogUserTypeLabel ==
+Tipo de usuario
+
+== InviteDialogEmailHelper ==
+Separa los emails por coma, espacio o salto de línea.
+
+== InviteDialogEmailLimit ==
+Puedes invitar hasta 5 miembros a la vez.
+
+== InviteDialogUserTypeTooltip ==
+Cada miembro tiene un rol base que determina los permisos predeterminados.
+
+== InviteDialogAddButton ==
+Añadir al proyecto
+
+== InviteDialogCancelButton ==
+Cancelar
+
+== InviteDialogInvalidEmailFormat ==
+Formato de email inválido
+
+== InviteDialogInvitingProgress ==
+Invitando...
+
+== InviteDialogErrorExistingUser ==
+Este email de usuario ya existe en el proyecto actual
+
+== InviteDialogErrorNoUnityId ==
+Este usuario necesita una cuenta de Unity para ser añadido. Invítalo desde la página de Miembros de la Organización en Unity Cloud. Una vez que haya creado su cuenta y se haya unido a la organización, podrás añadirlo a este proyecto.
+
+== InviteDialogErrorFailedInvite ==
+Error al invitar al usuario
+
+== InviteDialogSuccessSingular ==
+1 nuevo miembro fue añadido al proyecto.
+
+== InviteDialogSuccessPlural ==
+{0} nuevos miembros fueron añadidos al proyecto.
+
+== InviteDialogErrorSingular ==
+1 invitación falló.
+
+== InviteDialogErrorPlural ==
+{0} invitaciones fallaron.
+
+== InviteDialogUserTypeUserDescription ==
+Usuario por defecto sin permisos de administrador. Acceso de edición limitado a servicios.
+
+== InviteDialogUserTypeManagerDescription ==
+Puede gestionar usuarios y configuración general del proyecto. Acceso de edición a servicios.
+
+== InviteDialogUserTypeOwnerDescription ==
+Acceso completo a todo.
+
+== InviteDialogTryInUnityCloud ==
+Intentar en Unity Cloud
+
+== InviteServiceErrorNoServiceToken ==
+No se pudo obtener el token de servicio. Es posible que no hayas iniciado sesión.
+
+== InviteServiceErrorRequestFailed ==
+La solicitud de invitación falló.
+
+== ReviewRequired ==
+Revisión requerida
+
+== AtLeastOneApprovingReviewRequired ==
+Se requiere al menos 1 revisión aprobatoria
+
+== ChangesUnderReview ==
+Cambios en revisión
+
+== PendingReviewSingular ==
+1 revisión pendiente
+
+== PendingReviewPlural ==
+{0} revisiones pendientes
+
+== ChangesRequired ==
+Cambios requeridos
+
+== ReviewRequestingChangesSingular ==
+1 revisión solicitando cambios
+
+== ReviewRequestingChangesPlural ==
+{0} revisiones solicitando cambios
+
+== ChangesReviewed ==
+Cambios revisados
+
+== ApprovingReviewCountSingular ==
+1 revisión aprobatoria
+
+== ApprovingReviewCountPlural ==
+{0} revisiones aprobatorias
+
+== NoConflictsWithBaseBranch ==
+Sin conflictos con la rama base
+
+== ConflictsWithBaseBranch ==
+Hay conflictos con la rama base
+
+== MergingCanBePerformedAutomatically ==
+La fusión se puede realizar automáticamente.
+
+== MustSolveConflictsBeforeMerge ==
+Debes resolver los conflictos antes de realizar la fusión.
+
+== MergeWithoutWaitingForRequirementsBypassRules ==
+Fusionar sin esperar a que se cumplan los requisitos (saltar reglas).
+
+== SolveConflictsButton ==
+Resolver conflictos
+
+== MergeRequestSuccessfullyMerged ==
+Esta merge request se ha fusionado correctamente
+
+== MergeRequestIsClosed ==
+Esta merge request está cerrada
+
+== MergeRequestIsInDraftState ==
+Esta merge request esta todavía en progreso
+
+== MarkAsReadyForReviewToBeAbleToMerge ==
+Márcalo como listo para revisión para poder hacer merge
+
+== YouCanHideTheBranch ==
+Puedes ocultar la rama
+
+== BranchHasBeenHidden ==
+La rama ha sido ocultada
+
+== HideBranchButton ==
+Ocultar rama
+
+== UnhideBranchButton ==
+Mostrar rama
+
+
+== AllowAIAssistantSkillExplanation ==
+Habilita la skill unity-version-control para poder usar Unity Version Control con AI Assistant. Viene configurada como Deny por defecto.
+
+== OpenAIAssistantSkillsSettingsButton ==
+Abrir config de skills

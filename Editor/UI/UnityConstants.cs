@@ -64,7 +64,6 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal const float UVCS_WINDOW_MIN_SIZE_WIDTH = 600f;
         internal const float UVCS_WINDOW_MIN_SIZE_HEIGHT = 350f;
-        internal const float PENDING_CHANGES_COMMENT_HEIGHT = 55f;
 
         internal const int ACTIVE_TAB_UNDERLINE_HEIGHT = 1;
         internal const int SPLITTER_INDICATOR_HEIGHT = 1;
@@ -81,7 +80,10 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal const double NOTIFICATION_CLEAR_INTERVAL = 8;
 
-        internal const string PENDING_CHANGES_TABLE_SETTINGS_NAME = "{0}_PendingChangesTreeV3_{1}";
+        internal const string PENDING_CHANGES_TREE_NAME = "PendingChangesTree";
+        internal const string DEPENDENCIES_TREE_NAME = "DependenciesTree";
+        internal const string PENDING_CHANGES_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_PendingChangesTreeV3_{1}";
         internal const string PENDING_CHANGES_ERRORS_TABLE_SETTINGS_NAME = "{0}_PendingChangesErrorsList{1}";
         internal const string GLUON_INCOMING_CHANGES_TABLE_SETTINGS_NAME = "{0}_GluonIncomingChangesTreeV2_{1}";
         internal const string GLUON_INCOMING_ERRORS_TABLE_SETTINGS_NAME = "{0}_GluonIncomingErrorsListV2_{1}";
@@ -103,7 +105,6 @@ namespace Unity.PlasticSCM.Editor.UI
         internal const string LABELS_DATE_FILTER_SETTING_NAME = "{0}_LabelsDateFilter_{1}";
         internal const string BROWSE_REPOSITORY_TABLE_SETTINGS_NAME = "{0}_BrowseRepositoryList_{1}";
 
-        internal const string PENDING_CHANGES_COMMENTS_SPLITTER_SETTINGS_NAME = "{0}_PendingChangesCommentsSplitter_{1}";
         internal const string CLOUD_WORKSPACES_SPLITTER_SETTINGS_NAME = "{0}_CloudWorkspacesSplitter_{1}";
         internal const string DEVELOPER_UPDATE_REPORT_SPLITTER_SETTINGS_NAME = "{0}_DeveloperUpdateReportSplitter_{1}";
         internal const string GLUON_UPDATE_REPORT_SPLITTER_SETTINGS_NAME = "{0}_GluonUpdateReportSplitter_{1}";
@@ -113,7 +114,7 @@ namespace Unity.PlasticSCM.Editor.UI
         internal const string PROPERTIES_SPLITTER_SETTINGS_NAME = "{0}_PropertiesSplitter_{1}";
         internal const string LABELS_SPLITTER_SETTINGS_NAME = "{0}_LabelsSplitter_{1}";
         internal const string GLUON_INCOMING_CHANGES_SPLITTER_SETTINGS_NAME = "{0}_GluonIncomingChangesSplitter_{1}";
-        internal const string PENDING_CHANGES_ERRORS_SPLITTER_SETTINGS_NAME = "{0}_PendingChangesErrorsSplitter_{1}";
+        internal const string PENDING_CHANGES_COMMENTS_SPLITTER_VIEW_DATA_KEY = "PendingChangesTabCommentsSplit";
 
         internal const string UVCS_PLUGIN_IS_ENABLED_KEY_NAME = "{0}_UVCSPluginIsEnabled";
         internal const string UVCS_PLUGIN_IS_ENABLED_OLD_KEY_NAME = "{0}_PlasticPluginIsEnabled";
@@ -122,10 +123,13 @@ namespace Unity.PlasticSCM.Editor.UI
         internal const string SHOW_NOTIFICATION_KEY_NAME = "ShowNotification";
         internal const string IS_MANUAL_CHECKOUT_ENABLED_KEY_NAME = "{0}_IsManualCheckoutEnabled";
         internal const string IS_MANUAL_CHECKOUT_ALREADY_RECOMMENDED_KEY_NAME = "{0}_IsManualCheckoutAlreadyRecommended";
+        internal const string AI_ASSISTANT_SKILL_BANNER_DISMISSED_KEY_NAME =
+            "{0}_AIAssistantSkillBannerDismissed";
         internal const string PROJECT_LOADED_COUNTER_KEY_NAME = "{0}_ProjectLoadedCounter";
         internal const string AUTOMATIC_ADD_KEY_NAME = "{0}_AutomaticAdd";
         internal const string PENDING_CHANGES_CI_SUMMARY_KEY_NAME = "CheckInSummary";
         internal const string PENDING_CHANGES_CI_COMMENTS_KEY_NAME = "CheckInComments";
+        internal const string PENDING_CHANGES_CHECKED_ITEMS_KEY_NAME = "PendingChangesChecked";
         internal const string PENDING_CHANGES_UNCHECKED_ITEMS_KEY_NAME = "PendingChangesUnchecked";
 
         internal const float BROWSE_REPOSITORY_PANEL_MIN_WIDTH = SEARCH_FIELD_WIDTH / 2f + 8f;

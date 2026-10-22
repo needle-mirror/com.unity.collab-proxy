@@ -14,17 +14,17 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         internal static void Append(
             Dictionary<long, UnityEngine.Object> srcById,
             Dictionary<long, UnityEngine.Object> dstById,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
-            Dictionary<GameObject, ObjectDiff> bySrcGameObject =
-                new Dictionary<GameObject, ObjectDiff>();
-            Dictionary<GameObject, ObjectDiff> byDstGameObject =
-                new Dictionary<GameObject, ObjectDiff>();
+            Dictionary<GameObject, ObjectDiffPair> bySrcGameObject =
+                new Dictionary<GameObject, ObjectDiffPair>();
+            Dictionary<GameObject, ObjectDiffPair> byDstGameObject =
+                new Dictionary<GameObject, ObjectDiffPair>();
 
-            foreach (ObjectDiff diff in objectDiffs)
+            foreach (ObjectDiffPair pair in pairs)
             {
-                if (diff.SrcObject is GameObject sg) bySrcGameObject[sg] = diff;
-                if (diff.DstObject is GameObject dg) byDstGameObject[dg] = diff;
+                if (pair.SrcObject is GameObject sg) bySrcGameObject[sg] = pair;
+                if (pair.DstObject is GameObject dg) byDstGameObject[dg] = pair;
             }
 
             foreach (KeyValuePair<long, UnityEngine.Object> kvp in srcById)
@@ -45,7 +45,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 if (srcParentId == dstParentId)
                     continue;
 
-                ObjectDiff existing = null;
+                ObjectDiffPair existing = null;
                 if (!bySrcGameObject.TryGetValue(srcGo, out existing))
                     byDstGameObject.TryGetValue(dstGo, out existing);
 
@@ -53,13 +53,13 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 {
                     // GameObject reparented but otherwise unchanged — emit a
                     // Modified diff with no PropertyDiffs so the row still appears.
-                    existing = new ObjectDiff
+                    existing = new ObjectDiffPair
                     {
                         SrcObject = srcGo,
                         DstObject = dstGo,
-                        DiffType = DiffType.Modified
+                        Diff = { DiffType = DiffType.Modified }
                     };
-                    objectDiffs.Add(existing);
+                    pairs.Add(existing);
                     bySrcGameObject[srcGo] = existing;
                     byDstGameObject[dstGo] = existing;
                 }

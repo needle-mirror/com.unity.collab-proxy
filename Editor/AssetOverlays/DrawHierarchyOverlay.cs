@@ -5,6 +5,11 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+#if UNITY_6000_5_OR_NEWER
+using Unity.Hierarchy;
+using Unity.Hierarchy.Editor;
+#endif
+
 using Codice.Client.Common.Threading;
 using Codice.LogWrapper;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
@@ -37,6 +42,10 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
 
             mIsEnabled = true;
 
+#if UNITY_6000_5_OR_NEWER
+            HierarchyWindow.BindViewItem += OnHierarchyBindViewItem;
+#endif
+
 #if UNITY_6000_4_OR_NEWER
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI += OnHierarchyGUIByEntityId;
 #else
@@ -52,6 +61,10 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
 
             mIsEnabled = false;
 
+#if UNITY_6000_5_OR_NEWER
+            HierarchyWindow.BindViewItem -= OnHierarchyBindViewItem;
+#endif
+
 #if UNITY_6000_4_OR_NEWER
             EditorApplication.hierarchyWindowItemByEntityIdOnGUI -= OnHierarchyGUIByEntityId;
 #else
@@ -63,6 +76,36 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
             mWkPath = null;
             mAssetStatusCache = null;
         }
+
+#if UNITY_6000_5_OR_NEWER
+        static void OnHierarchyBindViewItem(HierarchyWindow window, HierarchyView view, HierarchyViewItem item)
+        {
+            try
+            {
+#if UNITY_6000_6_OR_NEWER
+                EntityId entityId = view.Source.GetEntityIdFromNode(in item.Node);
+#else
+                EntityId entityId = view.Source.GetEntityId(in item.Node);
+#endif
+
+                if (entityId == EntityId.None)
+                    return;
+
+                UnityObjectInstance instance = UnityObjectInstance.FromEntityId(entityId);
+
+                string assetPath = GetAssetPathFromInstance(instance);
+
+                if (assetPath == null)
+                    return;
+
+                DrawOverlayForHierarchyV2Asset(assetPath, item, mAssetStatusCache);
+            }
+            catch (Exception ex)
+            {
+                ExceptionsHandler.LogException(nameof(DrawHierarchyOverlay), ex);
+            }
+        }
+#endif
 
 #if UNITY_6000_4_OR_NEWER
         static void OnHierarchyGUIByEntityId(EntityId entityId, Rect selectionRect)
@@ -88,12 +131,7 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
                 if (assetPath == null)
                     return;
 
-                string assetFullPath = AssetsPath.GetFullPathUnderWorkspace.ForAsset(mWkPath, assetPath);
-
-                if (assetFullPath == null)
-                    return;
-
-                DrawOverlayForAsset(assetFullPath, selectionRect, mAssetStatusCache);
+                DrawOverlayForHierarchyAsset(assetPath, selectionRect, mAssetStatusCache);
             }
             catch (Exception ex)
             {
@@ -103,22 +141,13 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
 
         static string GetAssetPathFromInstance(UnityObjectInstance instance)
         {
-            string sceneAssetPath;
-            if (TryGetAssetPathForScene(instance, out sceneAssetPath))
-            {
-                return sceneAssetPath;
-            }
+            string assetPath;
 
-            string subSceneAssetPath;
-            if (TryGetAssetPathForSubScene(instance, out subSceneAssetPath))
+            if (TryGetAssetPathForScene(instance, out assetPath) ||
+                TryGetAssetPathForSubScene(instance, out assetPath) ||
+                TryGetAssetPathForPrefab(instance, out assetPath))
             {
-                return subSceneAssetPath;
-            }
-
-            string prefabAssetPath;
-            if (TryGetAssetPathForPrefab(instance, out prefabAssetPath))
-            {
-                return prefabAssetPath;
+                return AssetsPath.GetFullPathUnderWorkspace.ForAsset(mWkPath, assetPath);
             }
 
             return null;
@@ -185,7 +214,7 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
             return assetPath != null;
         }
 
-        static void DrawOverlayForAsset(
+        static void DrawOverlayForHierarchyAsset(
             string assetFullPath,
             Rect selectionRect,
             IAssetStatusCache assetStatusCache)
@@ -201,6 +230,26 @@ namespace Unity.PlasticSCM.Editor.AssetsOverlays
                 assetStatus,
                 tooltipText);
         }
+
+#if UNITY_6000_5_OR_NEWER
+        static void DrawOverlayForHierarchyV2Asset(
+            string assetFullPath,
+            HierarchyViewItem hierarchyViewItem,
+            IAssetStatusCache assetStatusCache)
+        {
+            AssetStatus assetStatus = assetStatusCache.GetStatus(assetFullPath);
+
+            string tooltipText = AssetOverlay.GetTooltipText(
+                assetStatus,
+                assetStatusCache.GetLockStatusData(assetFullPath));
+
+            DrawAssetOverlayIcon.ForHierarchyV2(
+                hierarchyViewItem.Icon,
+                hierarchyViewItem.OverlayIcon,
+                assetStatus,
+                tooltipText);
+        }
+#endif
 
         static bool mIsEnabled;
         static IAssetStatusCache mAssetStatusCache;

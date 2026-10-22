@@ -284,6 +284,12 @@ Can't retrieve archived volume, please configure the externaldata.conf file with
 == ErrorArchiveCantRetrievePurgedData ==
 Can't retrieve the content of the file '{0}' because the revision (id:{1}) was purged and its content is no longer available.
 
+== ErrorAttrValueFileNotFound ==
+The path {0} was not found.
+
+== ErrorAttrValueFileTooLong ==
+The file {0} exceeds the maximum attribute value size of {1} characters.
+
 == ErrorCannotRenameDynamicWk ==
 Dynamic workspaces cannot be renamed.
 
@@ -409,6 +415,9 @@ The writable Xlink '{0}' was edited to point to a previous (older) changeset. Th
 
 == IncomingChangesSubbranchesNotSupported ==
 You are working on a sub-branch. This happens when you are loading a changeset that is not a parent of the head of the branch. Sub-branches are not currently supported by the Incoming Changes. Please run a merge from cs:{0} to get the latest changes.
+
+== ShowHiddenBranchesNotSupported ==
+The server '{0}' doesn't support showing hidden branches in the Branch Explorer. Please upgrade the server to use this feature.
 
 == IncompatibleCmdOptions ==
 Incompatible options: {0}.
@@ -545,6 +554,39 @@ A merge is needed from changeset 'cs:{0}@rep:{2}@repserver:{3}(mount:{4})' to ch
 
 == MergeRequestMergeChangesetRequiresMergedStatus ==
 The '--mergechangeset' option is only allowed together with '--mergerequeststatus=Merged'.
+
+== MergeToFileConflictResolutionDuplicatedPath ==
+There is more than one resolution for '{0}'.
+
+== MergeToFileConflictResolutionNeedsKeepOrResultFile ==
+The resolution for '{0}' must have either 'keep' or 'resultFile', but not both.
+
+== MergeToFileConflictResolutionNotAFileConflict ==
+There is a resolution for '{0}', but it is not a file conflict of this merge.
+
+== MergeToFileConflictResolutionResultFileNotAbsolute ==
+The resolution for '{0}' has a 'resultFile' that is not an absolute path: {1}.
+
+== MergeToFileConflictResolutionResultFileNotReadable ==
+The result file '{1}' for '{0}' does not exist or cannot be read.
+
+== MergeToFileConflictResolutionUnknownKeep ==
+The resolution for '{0}' has an unknown 'keep' value: {1}. Use "source" or "destination".
+
+== MergeToFileConflictResolutionWithoutPath ==
+File resolution number {0} has no 'path'. Each resolution must be an object whose 'path' is a non-empty string.
+
+== MergeToFileConflictResolutionsFileNotReadable ==
+Cannot read the resolutions file '{0}': {1}
+
+== MergeToFileConflictResolutionsInvalidJson ==
+The resolutions file is not valid JSON: {0}
+
+== MergeToFileConflictResolutionsMissingList ==
+The resolutions file must contain a JSON object with a 'resolutions' array.
+
+== MergeToFileConflictResolutionsRequireMergeTo ==
+The '--fileconflictsresolutionsfile' option is only available for a merge-to. Use it together with '--to' (or '--destination') and '--merge'.
 
 == MergeToPendingDirectoryConflicts ==
 There are pending directory conflicts that must be resolved before processing the merge-to.

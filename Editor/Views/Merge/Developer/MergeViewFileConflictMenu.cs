@@ -15,6 +15,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             void DiffDestinationWithAncestor();
             void DiffSourceWithDestination();
             void ShowHistory();
+            void ShowAnnotate();
             bool SelectionHasMeta();
         }
 
@@ -112,6 +113,11 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             mMergeMetaMenuOperations.ShowHistory();
         }
 
+        void AnnotateMetaMenuItem_Click()
+        {
+            mMergeMetaMenuOperations.ShowAnnotate();
+        }
+
         void CopyFilePathMenuItem_Click()
         {
             mMergeViewMenuOperations.CopyFilePath(relativePath: false);
@@ -125,6 +131,11 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void HistoryMenuItem_Click()
         {
             mMergeViewMenuOperations.ShowHistory();
+        }
+
+        void AnnotateMenuItem_Click()
+        {
+            mMergeViewMenuOperations.ShowAnnotate();
         }
 
         void UpdateMenuItems(GenericMenu menu)
@@ -163,6 +174,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             menu.AddSeparator(string.Empty);
 
             AddHistoryMenuItem(mHistoryMenuItemContent, menu, operations, HistoryMenuItem_Click);
+
+            AddAnnotateMenuItem(mAnnotateMenuItemContent, menu, operations, AnnotateMenuItem_Click);
         }
 
         void AddMergeActions(
@@ -216,6 +229,9 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             AddHistoryMenuItem(
                 mHistoryMetaMenuItemContent, menu, operations, HistoryMetaMenuItem_Click);
+
+            AddAnnotateMenuItem(
+                mAnnotateMetaMenuItemContent, menu, operations, AnnotateMetaMenuItem_Click);
         }
 
         void AddCopyFilePathActions(
@@ -389,11 +405,34 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             menu.AddDisabledItem(menuItemContent);
         }
 
+        static void AddAnnotateMenuItem(
+            GUIContent menuItemContent,
+            GenericMenu menu,
+            MergeMenuOperations operations,
+            GenericMenu.MenuFunction menuFunction)
+        {
+            if (operations.HasFlag(MergeMenuOperations.ShowAnnotate))
+            {
+                menu.AddItem(
+                    menuItemContent,
+                    false,
+                    menuFunction);
+
+                return;
+            }
+
+            menu.AddDisabledItem(menuItemContent);
+        }
+
         static MergeMenuOperations GetMenuOperations(Event e)
         {
             if (Keyboard.IsControlOrCommandKeyPressed(e) &&
                 Keyboard.IsKeyPressed(e, KeyCode.H))
                 return MergeMenuOperations.ShowHistory;
+
+            if (Keyboard.IsControlOrCommandKeyPressed(e) &&
+                Keyboard.IsKeyPressed(e, KeyCode.T))
+                return MergeMenuOperations.ShowAnnotate;
 
             return MergeMenuOperations.None;
         }
@@ -405,6 +444,12 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             if (operationToExecute == MergeMenuOperations.ShowHistory)
             {
                 mergeViewMenuOperations.ShowHistory();
+                return;
+            }
+
+            if (operationToExecute == MergeMenuOperations.ShowAnnotate)
+            {
+                mergeViewMenuOperations.ShowAnnotate();
                 return;
             }
         }
@@ -461,6 +506,12 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                     MetaPath.META_EXTENSION,
                     PlasticLocalization.Name.ItemsMenuItemHistory.GetString()));
 
+            mAnnotateMetaMenuItemContent = new GUIContent(
+                string.Format(
+                    "{0}/{1}",
+                    MetaPath.META_EXTENSION,
+                    PlasticLocalization.Name.ItemsMenuItemAnnotate.GetString()));
+
             mCopyFilePathMenuItemContent = new GUIContent(PlasticLocalization.Name.CopyFilePathMenuItem.GetString());
 
             mCopyRelativeFilePathMenuItemContent =
@@ -469,6 +520,10 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             mHistoryMenuItemContent = new GUIContent(string.Format("{0} {1}",
                 PlasticLocalization.Name.ItemsMenuItemHistory.GetString(),
                     GetPlasticShortcut.ForHistory()));
+
+            mAnnotateMenuItemContent = new GUIContent(string.Format("{0} {1}",
+                PlasticLocalization.Name.ItemsMenuItemAnnotate.GetString(),
+                GetPlasticShortcut.ForAnnotate()));
         }
 
         GenericMenu mMenu;
@@ -487,10 +542,12 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         GUIContent mDiffMetaDestinationWithAncestorMenuItemContent;
         GUIContent mDiffMetaSourceWithAncestorMenuItemContent;
         GUIContent mHistoryMetaMenuItemContent;
+        GUIContent mAnnotateMetaMenuItemContent;
 
         GUIContent mCopyFilePathMenuItemContent;
         GUIContent mCopyRelativeFilePathMenuItemContent;
         GUIContent mHistoryMenuItemContent;
+        GUIContent mAnnotateMenuItemContent;
 
         readonly IMergeViewMenuOperations mMergeViewMenuOperations;
         readonly IMetaMenuOperations mMergeMetaMenuOperations;

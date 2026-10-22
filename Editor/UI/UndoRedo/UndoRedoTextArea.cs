@@ -189,7 +189,7 @@ namespace Unity.PlasticSCM.Editor.UI.UndoRedo
 
         static void ProcessKeyboardShorcuts(UndoRedoHelper undoRedoHelper, Event e)
         {
-            if (IsUndoShortcutPressed(e))
+            if (Keyboard.IsUndoShortcutPressed(e))
             {
                 e.Use();
 
@@ -200,7 +200,7 @@ namespace Unity.PlasticSCM.Editor.UI.UndoRedo
                 return;
             }
 
-            if (IsRedoShortcutPressed(e))
+            if (Keyboard.IsRedoShortcutPressed(e))
             {
                 e.Use();
 
@@ -210,25 +210,6 @@ namespace Unity.PlasticSCM.Editor.UI.UndoRedo
                 undoRedoHelper.Redo();
                 return;
             }
-        }
-
-        static bool IsUndoShortcutPressed(Event e)
-        {
-            return Keyboard.IsControlOrCommandKeyPressed(e) &&
-                   Keyboard.IsKeyPressed(e, KeyCode.Z);
-        }
-
-        static bool IsRedoShortcutPressed(Event e)
-        {
-            if (Keyboard.IsControlOrCommandAndShiftKeyPressed(e) &&
-                Keyboard.IsKeyPressed(e, KeyCode.Z))
-                return true;
-
-            if (Application.platform != RuntimePlatform.WindowsEditor)
-                return false;
-
-            return Keyboard.IsControlOrCommandKeyPressed(e) &&
-                   Keyboard.IsKeyPressed(e, KeyCode.Y);
         }
 
         protected static TextEditor GetActiveTextEditor()

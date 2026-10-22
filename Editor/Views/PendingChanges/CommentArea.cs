@@ -2,15 +2,18 @@ using System;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
-using Codice.Utils;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.Avatar;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UndoRedo;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
-    internal class CommentArea
+    internal class CommentArea : VisualElement
     {
         internal interface IPendingChangesTabOperations
         {
@@ -22,245 +25,410 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             void UndoCheckoutsKeepingLocalChanges();
         }
 
-        internal bool KeepItemsLocked => mKeepItemsLocked;
+        internal TextField SummaryField { get { return mSummaryField; } }
+        internal TextField CommentField { get { return mCommentField; } }
+        internal Image AvatarImage { get { return mAvatarImage; } }
+        internal Button CheckinButton { get { return mCheckinButton; } }
+        internal SplitButton ShelveButton { get { return mShelveButton; } }
+        internal SplitButton UndoButton { get { return mUndoButton; } }
+        internal Toggle KeepLockedToggle { get { return mKeepLockedToggle; } }
+        internal VisualElement ButtonsPanel { get { return mButtonsPanel; } }
+
+        internal bool KeepItemsLocked
+        {
+            get { return mKeepLockedToggle != null && mKeepLockedToggle.value; }
+        }
 
         internal CommentArea(
             IPendingChangesTabOperations pendingChangesTabOperations,
             bool isGluonMode,
-            Action clearIsCommentWarningNeeded,
-            Action repaintAction)
+            Action afterCommentChangedAction)
         {
             mOperations = pendingChangesTabOperations;
             mIsGluonMode = isGluonMode;
-            mClearIsCommentWarningNeeded = clearIsCommentWarningNeeded;
-            mRepaint = repaintAction;
+            mAfterCommentChangedAction = afterCommentChangedAction;
+
+            this.LoadStyle(typeof(CommentArea).Name);
 
             BuildComponents();
 
-            mSummaryTextArea.Text = SessionState.GetString(
+            mSummaryUndoRedo.SetValueWithoutNotify(SessionState.GetString(
                 UnityConstants.PENDING_CHANGES_CI_SUMMARY_KEY_NAME,
-                string.Empty);
-            mCommentTextArea.Text = SessionState.GetString(
+                string.Empty));
+            mCommentUndoRedo.SetValueWithoutNotify(SessionState.GetString(
                 UnityConstants.PENDING_CHANGES_CI_COMMENTS_KEY_NAME,
-                string.Empty);
+                string.Empty));
+
+            RegisterCommentAreaEvents();
+        }
+
+        internal void OnEnable()
+        {
+            RegisterCommentAreaEvents();
+
+            mShelveButton.OnEnable();
+            mUndoButton.OnEnable();
         }
 
         internal void OnDisable()
         {
             SessionState.SetString(
                 UnityConstants.PENDING_CHANGES_CI_SUMMARY_KEY_NAME,
-                mSummaryTextArea.Text);
+                mSummaryField.value);
             SessionState.SetString(
                 UnityConstants.PENDING_CHANGES_CI_COMMENTS_KEY_NAME,
-                mCommentTextArea.Text);
+                mCommentField.value);
+
+            UnRegisterCommentAreaEvents();
+
+            mShelveButton.OnDisable();
+            mUndoButton.OnDisable();
         }
 
         internal string GetComment()
         {
-            if (string.IsNullOrEmpty(mSummaryTextArea.Text))
-                return mCommentTextArea.Text;
+            if (string.IsNullOrEmpty(mSummaryField.value))
+                return mCommentField.value;
 
-            if (string.IsNullOrEmpty(mCommentTextArea.Text))
-                return mSummaryTextArea.Text;
+            if (string.IsNullOrEmpty(mCommentField.value))
+                return mSummaryField.value;
 
-            return mSummaryTextArea.Text + "\n" + mCommentTextArea.Text;
+            return mSummaryField.value + "\n" + mCommentField.value;
+        }
+
+        internal void SetCommentForTesting(string comment)
+        {
+            mCommentUndoRedo.SetValueWithoutNotify(comment);
         }
 
         internal void ClearComments()
         {
-            mCommentTextArea.Text = string.Empty;
-            mSummaryTextArea.Text = string.Empty;
+            mCommentUndoRedo.SetValueWithoutNotify(string.Empty);
+            mSummaryUndoRedo.SetValueWithoutNotify(string.Empty);
 
             SessionState.EraseString(UnityConstants.PENDING_CHANGES_CI_COMMENTS_KEY_NAME);
             SessionState.EraseString(UnityConstants.PENDING_CHANGES_CI_SUMMARY_KEY_NAME);
-
-            mRepaint();
         }
 
-        internal void OnGUI(ResolvedUser currentUser, bool isOperationRunning)
+        internal void SetCurrentUser(ResolvedUser currentUser)
         {
-            using (new EditorGUILayout.VerticalScope(UnityStyles.ToolbarBackground))
+            if (ReferenceEquals(mCurrentUser, currentUser))
+                return;
+
+            mCurrentUser = currentUser;
+
+            UpdateAvatarImage();
+        }
+
+        internal void UpdateOperationRunningState(bool isOperationRunning)
+        {
+            bool bIsEnabled = !isOperationRunning;
+
+            mSummaryField.SetEnabled(bIsEnabled);
+            mCommentField.SetEnabled(bIsEnabled);
+            mCheckinButton.SetEnabled(bIsEnabled);
+            mShelveButton.SetEnabled(bIsEnabled);
+            mUndoButton.SetEnabled(bIsEnabled);
+        }
+
+        void RegisterCommentAreaEvents()
+        {
+            mSummaryField.RegisterValueChangedCallback(CommentFields_OnValueChanged);
+            mCommentField.RegisterValueChangedCallback(CommentFields_OnValueChanged);
+            mSummaryField.RegisterCallback<KeyDownEvent>(
+                SummaryField_OnKeyDown, TrickleDown.TrickleDown);
+            mCommentField.RegisterCallback<KeyDownEvent>(
+                CommentField_OnKeyDown, TrickleDown.TrickleDown);
+            mButtonsPanel.RegisterCallback<GeometryChangedEvent>(
+                ButtonsPanel_OnGeometryChanged);
+
+            mSummaryUndoRedo.RegisterEvents();
+            mCommentUndoRedo.RegisterEvents();
+        }
+
+        void UnRegisterCommentAreaEvents()
+        {
+            mSummaryField.UnregisterValueChangedCallback(CommentFields_OnValueChanged);
+            mCommentField.UnregisterValueChangedCallback(CommentFields_OnValueChanged);
+            mSummaryField.UnregisterCallback<KeyDownEvent>(
+                SummaryField_OnKeyDown, TrickleDown.TrickleDown);
+            mCommentField.UnregisterCallback<KeyDownEvent>(
+                CommentField_OnKeyDown, TrickleDown.TrickleDown);
+            mButtonsPanel.UnregisterCallback<GeometryChangedEvent>(
+                ButtonsPanel_OnGeometryChanged);
+
+            mSummaryUndoRedo.UnRegisterEvents();
+            mCommentUndoRedo.UnRegisterEvents();
+        }
+
+        void CommentFields_OnValueChanged(ChangeEvent<string> evt)
+        {
+            mAfterCommentChangedAction();
+        }
+
+        void SummaryField_OnKeyDown(KeyDownEvent evt)
+        {
+            if (!ShouldFocusComment(evt.ToIMGUIEvent()))
+                return;
+
+            evt.StopPropagation();
+
+            mCommentField.schedule.Execute(FocusCommentField);
+        }
+
+        void CommentField_OnKeyDown(KeyDownEvent evt)
+        {
+            if (!ShouldFocusSummary(evt.ToIMGUIEvent()))
+                return;
+
+            evt.StopPropagation();
+
+            mSummaryField.schedule.Execute(FocusSummaryFieldAtEnd);
+        }
+
+        void FocusCommentField()
+        {
+            mCommentField.Focus();
+        }
+
+        void FocusSummaryFieldAtEnd()
+        {
+            mSummaryField.Focus();
+            mSummaryField.SelectRange(
+                mSummaryField.value.Length, mSummaryField.value.Length);
+        }
+
+        void ButtonsPanel_OnGeometryChanged(GeometryChangedEvent evt)
+        {
+            UpdateButtonsLayout(evt.newRect.width < MIN_WIDTH_FOR_HORIZONTAL_LAYOUT);
+        }
+
+        bool ShouldFocusComment(Event e)
+        {
+            if (Keyboard.IsKeyPressed(e, KeyCode.DownArrow) && !Keyboard.HasShiftModifier(e))
+                return true;
+
+            if (Keyboard.IsKeyPressed(e, KeyCode.RightArrow)
+                && !Keyboard.HasShiftModifier(e)
+                && mSummaryField.cursorIndex == mSummaryField.value.Length)
+                return true;
+
+            if (Keyboard.IsTabPressed(e))
+                return true;
+
+            return Keyboard.IsReturnOrEnterKeyPressed(e);
+        }
+
+        bool ShouldFocusSummary(Event e)
+        {
+            if (Keyboard.IsKeyPressed(e, KeyCode.UpArrow)
+                && !Keyboard.HasShiftModifier(e)
+                && IsCommentCursorOnFirstLine())
+                return true;
+
+            if (Keyboard.IsKeyPressed(e, KeyCode.Backspace)
+                && mCommentField.cursorIndex == 0
+                && mCommentField.selectIndex == 0)
+                return true;
+
+            return Keyboard.IsKeyPressed(e, KeyCode.LeftArrow)
+                && !Keyboard.HasShiftModifier(e)
+                && mCommentField.cursorIndex == 0;
+        }
+
+        bool IsCommentCursorOnFirstLine()
+        {
+            TextElement textElement = mCommentField.Q<TextElement>();
+
+            float lineHeight = textElement.MeasureTextSize(
+                LINE_HEIGHT_SAMPLE_TEXT,
+                0, MeasureMode.Undefined,
+                0, MeasureMode.Undefined).y;
+
+            return mCommentField.textSelection.cursorPosition.y < lineHeight;
+        }
+
+        void UpdateButtonsLayout(bool bStackVertically)
+        {
+            mButtonsPanel.style.flexDirection = bStackVertically ?
+                FlexDirection.Column : FlexDirection.Row;
+
+            foreach (VisualElement button in mActionButtons)
             {
-                EditorGUILayout.Space(10);
+                button.style.flexGrow = bStackVertically ? 0 : 1;
+                button.style.flexBasis = bStackVertically ?
+                    new StyleLength(StyleKeyword.Auto) : new StyleLength(0f);
+            }
+        }
 
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    EditorGUILayout.Space(2, false);
-
-                    DrawUserIcon.ForPendingChangesTab(
-                        currentUser,
-                        mRepaint);
-
-                    EditorGUILayout.Space(2, false);
-
-                    DrawCommentTextArea.ForSummary(
-                        mSummaryTextArea,
-                        mClearIsCommentWarningNeeded,
-                        isOperationRunning);
-
-                    EditorGUILayout.Space(3, false);
-                }
-
-                DrawCommentTextArea.ForComment(
-                    mCommentTextArea,
-                    mClearIsCommentWarningNeeded,
-                    isOperationRunning);
-
-                EditorGUILayout.Space(2, false);
-
-                DoOperationsToolbar(
-                    mIsGluonMode,
-                    mShelveDropdownMenu,
-                    mUndoDropdownMenu,
-                    isOperationRunning,
-                    mLastValidWidth);
-
-                EditorGUILayout.Space(10);
+        void UpdateAvatarImage()
+        {
+            if (mCurrentUser == null)
+            {
+                mAvatarImage.image = Images.GetEmptyGravatar();
+                mAvatarImage.tooltip = string.Empty;
+                return;
             }
 
-            if (Event.current.type == EventType.Repaint)
-                mLastValidWidth = GUILayoutUtility.GetLastRect().width;
+            mAvatarImage.image = GetAvatar.ForEmail(mCurrentUser.Name, UpdateAvatarImage);
+            mAvatarImage.tooltip = mCurrentUser.Name;
+        }
+
+        void PopulateShelveMenu(DropdownMenu menu)
+        {
+            menu.AppendAction(
+                PlasticLocalization.Name.ShowShelvesButton.GetString(),
+                action => mOperations.ShowShelvesView(),
+                DropdownMenuAction.AlwaysEnabled);
+        }
+
+        void PopulateUndoMenu(DropdownMenu menu)
+        {
+            menu.AppendAction(
+                PlasticLocalization.Name.UndoUnchangedButton.GetString(),
+                action => mOperations.UndoUnchanged(),
+                DropdownMenuAction.AlwaysEnabled);
+
+            menu.AppendAction(
+                PlasticLocalization.Name.UndoCheckoutsKeepingChanges.GetString(),
+                action => mOperations.UndoCheckoutsKeepingLocalChanges(),
+                DropdownMenuAction.AlwaysEnabled);
         }
 
         void BuildComponents()
         {
-            mCommentTextArea = new CommentTextArea(
-                mRepaint,
-                () =>
-                {
-                    mSummaryTextArea.SetFocus();
-                    mSummaryTextArea.SetCursorToLastChar();
-                },
-                string.Empty,
-                PlasticLocalization.Name.CheckinComment.GetString());
+            style.backgroundColor = UnityStyles.Colors.ToolbarBackground;
+            style.paddingTop = VERTICAL_PADDING;
+            style.paddingBottom = VERTICAL_PADDING;
 
-            mSummaryTextArea = new SummaryTextArea(
-                mRepaint,
-                () => { mCommentTextArea.SetFocus(); },
-                string.Empty,
-                "Summary (optional)");
+            mAvatarImage = new Image();
+            mAvatarImage.style.width = AVATAR_SIZE;
+            mAvatarImage.style.height = AVATAR_SIZE;
+            mAvatarImage.style.marginLeft = AVATAR_HORIZONTAL_MARGIN;
+            mAvatarImage.style.marginRight = AVATAR_HORIZONTAL_MARGIN;
+            UpdateAvatarImage();
 
-            mShelveDropdownMenu = new GenericMenu();
-            mShelveDropdownMenu.AddItem(
-                new GUIContent(PlasticLocalization.Name.ShowShelvesButton.GetString()),
-                false,
-                () => mOperations.ShowShelvesView());
+            mSummaryField = BuildTextField(SUMMARY_WATERMARK, bIsMultiline: false);
+            mSummaryField.style.height = SUMMARY_FIELD_HEIGHT;
+            mSummaryField.style.flexGrow = 1;
+            mSummaryField.style.marginRight = TEXT_FIELD_HORIZONTAL_MARGIN;
 
-            mUndoDropdownMenu = new GenericMenu();
-            mUndoDropdownMenu.AddItem(
-                new GUIContent(PlasticLocalization.Name.UndoUnchangedButton.GetString()),
-                false,
-                mOperations.UndoUnchanged);
+            VisualElement summaryRow = EntriesPacker.CreateHPanel(mAvatarImage, mSummaryField);
 
-            mUndoDropdownMenu.AddItem(
-                new GUIContent(PlasticLocalization.Name.UndoCheckoutsKeepingChanges.GetString()),
-                false,
-                mOperations.UndoCheckoutsKeepingLocalChanges);
+            mCommentField = BuildTextField(
+                PlasticLocalization.Name.CheckinComment.GetString(), bIsMultiline: true);
+            mCommentField.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            mCommentField.style.flexGrow = 1;
+            mCommentField.style.marginLeft = TEXT_FIELD_HORIZONTAL_MARGIN;
+            mCommentField.style.marginRight = TEXT_FIELD_HORIZONTAL_MARGIN;
+            mCommentField.style.marginTop = COMMENT_FIELD_TOP_MARGIN;
+            mCommentField.style.marginBottom = COMMENT_FIELD_BOTTOM_MARGIN;
+            mCommentField.Q(TextField.textInputUssName).style.paddingTop = COMMENT_FIELD_TOP_PADDING;
 
-        }
+            mSummaryUndoRedo = new UndoRedoTextField(mSummaryField);
+            mCommentUndoRedo = new UndoRedoTextField(mCommentField);
 
-        void DoOperationsToolbar(
-            bool isGluonMode,
-            GenericMenu shelveDropdownMenu,
-            GenericMenu undoDropdownMenu,
-            bool isOperationRunning,
-            float availableWidth)
-        {
-            bool drawVertically = availableWidth < MIN_WIDTH_FOR_HORIZONTAL_LAYOUT;
-            float buttonWidth;
+            mCheckinButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.Checkin.GetString(),
+                () => mOperations.CheckinAction(mIsGluonMode));
 
-            if (drawVertically)
+            mShelveButton = ControlBuilder.Button.CreateSplitButton(
+                PlasticLocalization.Name.Shelve.GetString(),
+                () => mOperations.ShelveAction(mIsGluonMode),
+                PopulateShelveMenu);
+
+            mUndoButton = ControlBuilder.Button.CreateSplitButton(
+                PlasticLocalization.Name.UndoChanges.GetString(),
+                () => mOperations.UndoChangesAction(mIsGluonMode),
+                mIsGluonMode ? null : (Action<DropdownMenu>)PopulateUndoMenu);
+
+            mActionButtons = new VisualElement[] { mCheckinButton, mShelveButton, mUndoButton };
+
+            Styles.Button.ApplyActionButtonStyle(mCheckinButton);
+            Styles.Button.ApplyActionButtonStyle(mShelveButton.MainButton);
+            Styles.Button.ApplyActionButtonStyle(mShelveButton.DropdownButton);
+            Styles.Button.ApplyActionButtonStyle(mUndoButton.MainButton);
+
+            if (mUndoButton.DropdownButton != null)
+                Styles.Button.ApplyActionButtonStyle(mUndoButton.DropdownButton);
+
+            foreach (VisualElement button in mActionButtons)
             {
-                buttonWidth = availableWidth - 6;
-                EditorGUILayout.BeginVertical();
-            }
-            else
-            {
-                buttonWidth = (availableWidth - 6) / 3 - 3;
-                EditorGUILayout.Space(6, false);
-                EditorGUILayout.BeginHorizontal();
-            }
-
-            string checkinButtonText = PlasticLocalization.Name.Checkin.GetString();
-            string shelveButtonText = PlasticLocalization.Name.Shelve.GetString();
-            string undoButtonText = PlasticLocalization.Name.UndoChanges.GetString();
-
-            using (new GuiEnabled(!isOperationRunning))
-            {
-                if (DrawActionButton.ForCommentSection(
-                        checkinButtonText,
-                        buttonWidth,
-                        UnityStyles.PendingChangesTab.CheckinButton))
-                {
-                    mOperations.CheckinAction(isGluonMode);
-                }
-
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    DrawActionButtonWithMenu.ForCommentsSection(
-                        shelveButtonText,
-                        buttonWidth,
-                        () => mOperations.ShelveAction(isGluonMode),
-                        shelveDropdownMenu);
-                }
-
-                DoUndoButton(isGluonMode, buttonWidth, undoButtonText, undoDropdownMenu);
+                button.style.height = ACTION_BUTTON_HEIGHT;
+                button.style.flexShrink = 0;
+                button.style.marginLeft = 0;
+                button.style.marginRight = ACTION_BUTTON_SPACING;
+                button.style.marginTop = ACTION_BUTTON_VERTICAL_MARGIN;
+                button.style.marginBottom = ACTION_BUTTON_VERTICAL_MARGIN;
             }
 
-            if (drawVertically)
-                EditorGUILayout.EndVertical();
-            else
-                EditorGUILayout.EndHorizontal();
+            mButtonsPanel = EntriesPacker.CreateHPanel(mActionButtons);
+            mButtonsPanel.style.paddingLeft = BUTTONS_PANEL_LEFT_PADDING;
+            mButtonsPanel.style.flexShrink = 0;
+            UpdateButtonsLayout(false);
 
-            if (!isGluonMode)
+            Add(summaryRow);
+            Add(mCommentField);
+            Add(mButtonsPanel);
+
+            if (!mIsGluonMode)
                 return;
 
-            mKeepItemsLocked = EditorGUILayout.ToggleLeft(
-                PlasticLocalization.Name.KeepLocked.GetString(),
-                mKeepItemsLocked,
-                GUILayout.Width(UnityConstants.EXTRA_LARGE_BUTTON_WIDTH));
+            mKeepLockedToggle = new Toggle();
+            mKeepLockedToggle.text = PlasticLocalization.Name.KeepLocked.GetString();
+            mKeepLockedToggle.style.width = UnityConstants.EXTRA_LARGE_BUTTON_WIDTH;
+            mKeepLockedToggle.style.marginLeft = KEEP_LOCKED_TOGGLE_LEFT_MARGIN;
+            mKeepLockedToggle.style.flexShrink = 0;
+            Add(mKeepLockedToggle);
         }
 
-        void DoUndoButton(
-            bool isGluonMode,
-            float width,
-            string undoButtonText,
-            GenericMenu undoDropdownMenu)
+        static TextField BuildTextField(string placeholder, bool bIsMultiline)
         {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                if (isGluonMode)
-                {
-                    if (DrawActionButton.ForCommentSection(
-                            undoButtonText,
-                            width,
-                            UnityStyles.PendingChangesTab.ActionButton))
-                        mOperations.UndoChangesAction(true);
+            TextField result = new TextField();
+            result.multiline = bIsMultiline;
+            result.textEdition.placeholder = placeholder;
+            result.textEdition.hidePlaceholderOnFocus = false;
+            result.textSelection.selectAllOnFocus = false;
+            result.textSelection.selectAllOnMouseUp = false;
+            result.Q(TextField.textInputUssName).style.paddingLeft = TEXT_FIELD_LEFT_PADDING;
 
-                    return;
-                }
-
-                DrawActionButtonWithMenu.ForCommentsSection(
-                    undoButtonText,
-                    width,
-                    () => mOperations.UndoChangesAction(false),
-                    undoDropdownMenu);
-            }
+            return result;
         }
 
-        bool mKeepItemsLocked;
-        float mLastValidWidth;
+        ResolvedUser mCurrentUser;
 
-        CommentTextArea mCommentTextArea;
-        SummaryTextArea mSummaryTextArea;
-        GenericMenu mShelveDropdownMenu;
-        GenericMenu mUndoDropdownMenu;
+        Image mAvatarImage;
+        TextField mSummaryField;
+        TextField mCommentField;
+        UndoRedoTextField mSummaryUndoRedo;
+        UndoRedoTextField mCommentUndoRedo;
+        Button mCheckinButton;
+        SplitButton mShelveButton;
+        SplitButton mUndoButton;
+        VisualElement[] mActionButtons;
+        VisualElement mButtonsPanel;
+        Toggle mKeepLockedToggle;
 
         readonly IPendingChangesTabOperations mOperations;
         readonly bool mIsGluonMode;
-        readonly Action mClearIsCommentWarningNeeded;
-        readonly Action mRepaint;
+        readonly Action mAfterCommentChangedAction;
 
+        const string SUMMARY_WATERMARK = "Summary (optional)";
+        const string LINE_HEIGHT_SAMPLE_TEXT = "X";
         const int MIN_WIDTH_FOR_HORIZONTAL_LAYOUT = 250;
+        const int VERTICAL_PADDING = 10;
+        const int AVATAR_SIZE = 28;
+        const int AVATAR_HORIZONTAL_MARGIN = 2;
+        const int SUMMARY_FIELD_HEIGHT = 28;
+        const int TEXT_FIELD_HORIZONTAL_MARGIN = 3;
+        const int TEXT_FIELD_LEFT_PADDING = 7;
+        const int COMMENT_FIELD_TOP_MARGIN = 4;
+        const int COMMENT_FIELD_BOTTOM_MARGIN = 2;
+        const int COMMENT_FIELD_TOP_PADDING = 5;
+        const int ACTION_BUTTON_HEIGHT = 20;
+        const int ACTION_BUTTON_SPACING = 3;
+        const int ACTION_BUTTON_VERTICAL_MARGIN = 1;
+        const int BUTTONS_PANEL_LEFT_PADDING = 6;
+        const int KEEP_LOCKED_TOGGLE_LEFT_MARGIN = 4;
     }
 }

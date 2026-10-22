@@ -10,8 +10,14 @@ using Unity.PlasticSCM.Editor.AssetUtils;
 
 namespace Unity.PlasticSCM.Editor.UI
 {
+    [InitializeOnLoad]
     internal class Images
     {
+        static Images()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += DisposeOwnedTextures;
+        }
+
         internal enum Name
         {
             // Cloud Drive plugin
@@ -102,6 +108,7 @@ namespace Unity.PlasticSCM.Editor.UI
             RGBAlpha,
             IconArrowDown,
             IconCheckMark,
+            IconUnityProject,
         }
 
         internal static Texture2D GetImage(Name image)
@@ -247,6 +254,11 @@ namespace Unity.PlasticSCM.Editor.UI
             return mIgnoredOverlayIcon;
         }
 
+        internal static Texture GetErrorIcon()
+        {
+            return GetIconFromEditorGUI("console.erroricon.sml");
+        }
+
         internal static Texture GetWarnIcon()
         {
             return GetIconFromEditorGUI("console.warnicon.sml");
@@ -303,6 +315,11 @@ namespace Unity.PlasticSCM.Editor.UI
         internal static Texture GetOptionsIcon()
         {
             return GetIconFromEditorGUI("pane options");
+        }
+
+        internal static Texture GetHelpIcon()
+        {
+            return GetIconFromEditorGUI("_Help");
         }
 
         internal static Texture GetCloseIcon()
@@ -628,6 +645,8 @@ namespace Unity.PlasticSCM.Editor.UI
             if (mLinkUnderlineImage == null)
             {
                 mLinkUnderlineImage = new Texture2D(1, 1);
+                mOwnedTextures.Add(mLinkUnderlineImage);
+
                 mLinkUnderlineImage.hideFlags = HideFlags.HideAndDontSave;
                 mLinkUnderlineImage.SetPixel(0, 0, UnityStyles.Colors.Link);
                 mLinkUnderlineImage.Apply();
@@ -844,20 +863,20 @@ namespace Unity.PlasticSCM.Editor.UI
             return mCheckMarkIcon;
         }
 
+        internal static Texture2D GetUnityProjectIcon()
+        {
+            if (mUnityProjectIcon == null)
+                mUnityProjectIcon = GetImage(Name.IconUnityProject);
+
+            return mUnityProjectIcon;
+        }
+
         internal static Texture2D GetTreeviewBackgroundTexture()
         {
             if (mTreeviewBackgroundTexture == null)
                 mTreeviewBackgroundTexture = GetTextureFromColor(UnityStyles.Colors.TreeViewBackground);
 
             return mTreeviewBackgroundTexture;
-        }
-
-        internal static Texture2D GetToolbarBackgroundTexture()
-        {
-            if (mToolbarBackground == null)
-                mToolbarBackground = GetTextureFromColor(UnityStyles.Colors.ToolbarBackground);
-
-            return mToolbarBackground;
         }
 
         internal static Texture2D GetColumnsBackgroundTexture()
@@ -879,6 +898,7 @@ namespace Unity.PlasticSCM.Editor.UI
         internal static Texture2D GetNewTextureFromTexture(Texture2D texture)
         {
             Texture2D result = new Texture2D(texture.width, texture.height, TextureFormat.BGRA32, false);
+            mOwnedTextures.Add(result);
 
             // To keep images consistent throughout the plugin,
             // manually set the filter mode
@@ -891,6 +911,7 @@ namespace Unity.PlasticSCM.Editor.UI
         internal static Texture2D GetNewTextureFromBytes(int width, int height, byte[] bytes)
         {
             Texture2D result = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            mOwnedTextures.Add(result);
 
             result.LoadImage(bytes);
 
@@ -900,6 +921,22 @@ namespace Unity.PlasticSCM.Editor.UI
             result.hideFlags = HideFlags.HideAndDontSave;
 
             return result;
+        }
+
+        // Textures created here use HideAndDontSave, so they survive a domain reload while the
+        // static caches that reference them do not, orphaning one per reload. Destroy the ones
+        // we own before the reload. Borrowed editor icons (IconContent/AssetPreview) are never added.
+        static void DisposeOwnedTextures()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload -= DisposeOwnedTextures;
+
+            foreach (Texture2D texture in mOwnedTextures)
+            {
+                if (texture != null)
+                    UnityEngine.Object.DestroyImmediate(texture);
+            }
+
+            mOwnedTextures.Clear();
         }
 
         static Texture2D GetNewTextureFromFile(string path)
@@ -954,6 +991,7 @@ namespace Unity.PlasticSCM.Editor.UI
         static Texture2D GetTextureFromColor(Color color)
         {
             Texture2D texture = new Texture2D(1, 1);
+            mOwnedTextures.Add(texture);
 
             texture.SetPixel(0, 0, color);
             texture.Apply();
@@ -1083,14 +1121,13 @@ namespace Unity.PlasticSCM.Editor.UI
             return result;
         }
 
-        static Dictionary<string, Texture2D> mImagesByPathCache =
-            new Dictionary<string, Texture2D>();
+        static readonly List<Texture2D> mOwnedTextures = new List<Texture2D>();
 
-        static Dictionary<string, Texture2D> mImagesFromEditorGUICache =
-            new Dictionary<string, Texture2D>();
+        static Dictionary<string, Texture2D> mImagesByPathCache = new Dictionary<string, Texture2D>();
 
-        static Dictionary<string, Texture2D> mImagesFromAssetPreviewCache =
-            new Dictionary<string, Texture2D>();
+        static Dictionary<string, Texture2D> mImagesFromEditorGUICache = new Dictionary<string, Texture2D>();
+
+        static Dictionary<string, Texture2D> mImagesFromAssetPreviewCache = new Dictionary<string, Texture2D>();
 
         static Texture mFileIcon;
 
@@ -1121,7 +1158,6 @@ namespace Unity.PlasticSCM.Editor.UI
 
         static Texture2D mTreeviewBackgroundTexture;
         static Texture2D mColumnsBackgroundTexture;
-        static Texture2D mToolbarBackground;
         static Texture2D mInspectorHeaderBackgroundTexture;
 
         static Texture2D mUndoIcon;
@@ -1189,6 +1225,8 @@ namespace Unity.PlasticSCM.Editor.UI
         static Texture2D mChannelAlphaIcon;
         static Texture2D mArrowDownIcon;
         static Texture2D mCheckMarkIcon;
+
+        static Texture2D mUnityProjectIcon;
 
         static readonly HashSet<string> mAudioExtensions = new HashSet<string> {
             ".wav", ".mp3", ".ogg", ".aiff", ".aif" };

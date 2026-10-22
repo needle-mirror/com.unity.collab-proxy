@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.VersionControl;
 
 using Codice.Client.BaseCommands;
+using Codice.Client.BaseCommands.Config;
 using Codice.Client.Commands;
 using Codice.Client.Commands.WkTree;
 using Codice.Client.Common;
@@ -55,6 +56,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             IAssetSelection assetSelection,
             ISaveAssets saveAssets,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
@@ -74,6 +76,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
             mAssetSelection = assetSelection;
             mSaveAssets = saveAssets;
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
             mWorkspaceOperationsMonitor = workspaceOperationsMonitor;
             mPendingChangesUpdater = pendingChangesUpdater;
             mDeveloperIncomingChangesUpdater = developerIncomingChangesUpdater;
@@ -277,6 +280,28 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 isFolder: false);
         }
 
+        void IAssetMenuUVCSOperations.ShowAnnotate()
+        {
+            Asset selectedAsset = AssetsSelection.GetSelectedAsset(
+                mWkInfo.ClientPath,
+                mAssetSelection.GetSelectedAssets());
+
+            string selectedPath = AssetsPath.GetFullPath.ForPath(selectedAsset.path);
+
+            ShowAnnotate(selectedPath);
+        }
+
+        void IAssetMenuUVCSOperations.ShowMetaAnnotate()
+        {
+            Asset selectedAsset = AssetsSelection.GetSelectedAsset(
+                mWkInfo.ClientPath,
+                mAssetSelection.GetSelectedAssets());
+
+            string selectedPath = AssetsPath.GetFullPath.ForPath(selectedAsset.path);
+
+            ShowAnnotate(MetaPath.GetMetaPath(selectedPath));
+        }
+
         void IAssetFilesFilterPatternsMenuOperations.AddFilesFilterPatterns(
             FilterTypes type,
             FilterActions action,
@@ -363,6 +388,32 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
                 isFolder);
         }
 
+        void ShowAnnotate(string selectedPath)
+        {
+            WorkspaceTreeNode node = PlasticGui.Plastic.API.
+                GetWorkspaceTreeNode(mWkInfo, selectedPath);
+
+            if (!AnnotateItemCheck.CanBeAnnotated(
+                    GlobalConfig.Instance,
+                    mWkInfo,
+                    string.Empty,
+                    Path.GetFileName(selectedPath),
+                    Path.GetExtension(selectedPath),
+                    node.RevInfo))
+            {
+                AnnotateItemCheck.ShowCantAnnotateAlert();
+                return;
+            }
+
+            LaunchTool.OpenAnnotate(
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mWkInfo,
+                node.RepSpec,
+                node.RevInfo,
+                WorkspacePath.GetWorkspaceRelativePath(mWkInfo.ClientPath, selectedPath));
+        }
+
         static string GetSymbolicName(WorkspaceInfo wkInfo, string selectedPath)
         {
             WorkspaceTreeNode node = PlasticGui.Plastic.API.
@@ -397,6 +448,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu
         readonly IAssetSelection mAssetSelection;
         readonly ISaveAssets mSaveAssets;
         readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        readonly LaunchTool.IProcessExecutor mProcessExecutor;
         readonly WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;
         readonly PendingChangesUpdater mPendingChangesUpdater;
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;

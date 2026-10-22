@@ -65,7 +65,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 wkInfo, repSpec, selectionHandler, this, progressControls);
                 */
 
-            mLabelsViewMenu = LabelsViewMenu.BuildForContextMenu(mLabelOperations);
+            mLabelsViewMenu = LabelsViewMenu.BuildForContextMenu(
+                mLabelOperations,
+                showInBranchExplorerMenuOperations: null);
         }
 
         internal void BrowseRepositoryOnLabel()
@@ -73,23 +75,26 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             mLabelOperations.BrowseRepositoryOnLabel();
         }
 
-        internal void Popup()
+        internal GenericMenu BuildMenu()
         {
             mSubmenuLabel = null;
 
             if (!mSelectionHandler.HasSelectedLabels())
-                return;
+                return null;
 
             LabelDrawInfo currentLabelDrawInfo = GetSelectedLabel(mSelectionHandler);
+
+            GenericMenu menu = new GenericMenu();
 
             if (currentLabelDrawInfo.Labels.Length == 1 ||
                 mSelectionHandler.GetSelectedLabels().Count > 2)
             {
-                mLabelsViewMenu.Popup();
-                return;
+                mLabelsViewMenu.UpdateMenuItems(menu);
+                return menu;
             }
 
-            PopupMultipleLabelMenu(currentLabelDrawInfo.Labels);
+            AppendMultipleLabelMenu(menu, currentLabelDrawInfo.Labels);
+            return menu;
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)
@@ -103,10 +108,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             //mExternalToolsMenuOperations.UpdateRepositorySpec(repSpec);
         }
 
-        void PopupMultipleLabelMenu(BrExLabel[] labels)
+        void AppendMultipleLabelMenu(GenericMenu menu, BrExLabel[] labels)
         {
-            GenericMenu menu = new GenericMenu();
-
             for (int i = 0; i < labels.Length; i++)
             {
                 if (NeedsSeparator(
@@ -127,8 +130,6 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                     escapedLabelName);
                 labelsViewMenu.UpdateMenuItems(menu);
             }
-
-            menu.ShowAsContext();
         }
 
         static bool NeedsSeparator(

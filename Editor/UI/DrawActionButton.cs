@@ -12,22 +12,6 @@ namespace Unity.PlasticSCM.Editor.UI
             return ForRegularButton(buttonContent);
         }
 
-        internal static bool ForCommentSection(
-            string buttonText,
-            float width,
-            GUIStyle style)
-        {
-            GUIContent buttonContent = new GUIContent(buttonText);
-
-            Rect rt = GUILayoutUtility.GetRect(
-                buttonContent,
-                style,
-                GUILayout.MinWidth(width),
-                GUILayout.MaxWidth(width));
-
-            return GUI.Button(rt, buttonContent, style);
-        }
-
         static bool ForRegularButton(GUIContent buttonContent)
         {
             GUIStyle style = UnityStyles.PendingChangesTab.ActionButton;

@@ -16,7 +16,16 @@ namespace Unity.PlasticSCM.Editor
     {
         internal bool IsTryingReconnection { get { return mIsTryingReconnection; } }
 
-        internal bool IsConnected { get { return PlasticApp.IsUnitTesting || mIsConnected; } }
+        internal bool IsConnected
+        {
+            get
+            {
+                if (PlasticApp.IsUnitTesting)
+                    return mIsConnectedForTesting;
+
+                return mIsConnected;
+            }
+        }
 
         internal UVCSConnectionMonitor(UVCSPlugin uvcsPlugin)
         {
@@ -31,6 +40,11 @@ namespace Unity.PlasticSCM.Editor
         internal void SetAsConnected()
         {
             mIsConnected = true;
+        }
+
+        internal void SetIsConnectedForTesting(bool bIsConnected)
+        {
+            mIsConnectedForTesting = bIsConnected;
         }
 
         internal void Stop()
@@ -223,6 +237,7 @@ namespace Unity.PlasticSCM.Editor
         volatile bool mIsMonitoringServerConnection;
         volatile bool mIsTryingReconnection;
         volatile bool mIsConnected = true;
+        volatile bool mIsConnectedForTesting = true;
 
         RepositorySpec mRepSpecForEventTracking;
 

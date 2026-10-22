@@ -20,7 +20,7 @@ namespace Unity.PlasticSCM.Editor.UnityInternals.UnityEditor
 
         internal static bool IsProjectSettingsWindow(UnityEditorWindow editorWindow)
         {
-            return IsProjectSettingsWindowInternal(editorWindow);
+            return IsProjectSettingsWindowInternal != null && IsProjectSettingsWindowInternal(editorWindow);
         }
 
         internal delegate SettingsWindow ShowDelegate(SettingsScope scopes, string settingsPath);

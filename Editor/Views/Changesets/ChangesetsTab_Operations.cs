@@ -83,7 +83,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             ChangesetExtendedInfo csetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromChangeset(
-                mParentWindow,
+                mParentWindow.Get(),
                 repSpec,
                 csetInfo,
                 null);
@@ -102,7 +102,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             ChangesetExtendedInfo csetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromChangeset(
-                mParentWindow,
+                mParentWindow.Get(),
                 repSpec,
                 csetInfo,
                 null);

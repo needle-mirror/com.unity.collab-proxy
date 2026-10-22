@@ -291,6 +291,36 @@ namespace Unity.PlasticSCM.Editor.Tool
             processExecutor.ExecuteProcess(plasticExePath, plasticLink);
         }
 
+        internal static void OpenAnnotate(
+            IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            IProcessExecutor processExecutor,
+            WorkspaceInfo wkInfo,
+            RepositorySpec repSpec,
+            RevisionInfo revInfo,
+            string cmPath)
+        {
+            if (showDownloadPlasticExeWindow.Show(
+                    wkInfo,
+                    isGluonMode: false,
+                    TrackFeatureUseEvent.Features.UnityPackage.InstallPlasticCloudFromOpenAnnotate,
+                    TrackFeatureUseEvent.Features.UnityPackage.InstallPlasticEnterpriseFromOpenAnnotate,
+                    TrackFeatureUseEvent.Features.UnityPackage.CancelPlasticInstallationFromOpenAnnotate))
+                return;
+
+            string revisionSpec = RevisionSpecResolver.GetRevSpecBasedOnId(repSpec, revInfo);
+
+            mLog.DebugFormat("Open Annotate view for revision {0}.", revisionSpec);
+
+            TrackFeatureUseEvent.For(
+                repSpec,
+                TrackFeatureUseEvent.Features.UnityPackage.LaunchAnnotate);
+
+            processExecutor.ExecuteProcess(
+                PlasticInstallPath.GetPlasticExePath(),
+                string.Format(
+                    ToolConstants.Plastic.GUI_ANNOTATE_ARG, wkInfo.ClientPath, revisionSpec, cmPath));
+        }
+
         internal static void OpenWorkspaceConfiguration(
             IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             IProcessExecutor processExecutor,

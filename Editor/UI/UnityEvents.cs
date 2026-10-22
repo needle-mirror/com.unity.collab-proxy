@@ -66,6 +66,25 @@ namespace Unity.PlasticSCM.Editor.UI
                 && e.character == character;
         }
 
+        internal static bool IsUndoShortcutPressed(Event e)
+        {
+            return IsControlOrCommandKeyPressed(e) &&
+                   IsKeyPressed(e, KeyCode.Z);
+        }
+
+        internal static bool IsRedoShortcutPressed(Event e)
+        {
+            if (IsControlOrCommandAndShiftKeyPressed(e) &&
+                IsKeyPressed(e, KeyCode.Z))
+                return true;
+
+            if (Application.platform != RuntimePlatform.WindowsEditor)
+                return false;
+
+            return IsControlOrCommandKeyPressed(e) &&
+                   IsKeyPressed(e, KeyCode.Y);
+        }
+
         internal static bool IsControlOrCommandKeyPressed(Event e)
         {
             if (e == null)

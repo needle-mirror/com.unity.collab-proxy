@@ -211,9 +211,6 @@ Buscar resultado anterior
 == NextSearchButtonTooltip ==
 Buscar resultado siguiente
 
-== UnexpectedError ==
-Ha ocurrido un error inesperado.
-
 == FirstDiffButtonTooltip ==
 Primera diferencia
 

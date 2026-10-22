@@ -40,6 +40,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             IRefreshView refreshView,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            LaunchTool.IProcessExecutor processExecutor,
             IPendingChangesUpdater pendingChangesUpdater,
             IIncomingChangesUpdater developerIncomingChangesUpdater,
             IIncomingChangesUpdater gluonIncomingChangesUpdater,
@@ -54,6 +55,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             mRefreshView = refreshView;
             mAssetStatusCache = assetStatusCache;
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
             mPendingChangesUpdater = pendingChangesUpdater;
             mDeveloperIncomingChangesUpdater = developerIncomingChangesUpdater;
             mGluonIncomingChangesUpdater = gluonIncomingChangesUpdater;
@@ -321,6 +323,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
                 mRefreshView,
                 mAssetStatusCache,
                 mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
                 mPendingChangesUpdater,
                 mDeveloperIncomingChangesUpdater,
                 mGluonIncomingChangesUpdater,
@@ -383,6 +386,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         readonly EditorWindow mParentWindow;
         readonly IRefreshView mRefreshView;
         readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        readonly LaunchTool.IProcessExecutor mProcessExecutor;
         readonly IAssetStatusCache mAssetStatusCache;
         readonly IHistoryViewLauncher mHistoryViewLauncher;
         readonly IViewSwitcher mViewSwitcher;

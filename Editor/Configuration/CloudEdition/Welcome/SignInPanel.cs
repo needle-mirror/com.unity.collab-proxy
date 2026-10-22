@@ -25,6 +25,11 @@ namespace Unity.PlasticSCM.Editor.Configuration.CloudEdition.Welcome
             void Start(WaitingSignInPanel waitingPanel, IPlasticWebRestApi restApi);
         }
 
+        internal Button UnityIdButton => mSignInWithUnityIdButton;
+        internal Button EmailButton => mSignInWithEmailButton;
+        internal Button SignUpButton => mSignUpButton;
+        internal Button PrivacyButton => mPrivacyPolicyStatementButton;
+
         internal SignInPanel(
             CloudEditionWelcomeWindow parentWindow, IPlasticWebRestApi restApi)
             : this(parentWindow, parentWindow, parentWindow, restApi,

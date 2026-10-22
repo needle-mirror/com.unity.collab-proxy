@@ -6,10 +6,12 @@ using Codice.Client.Common.Threading;
 using Codice.CM.Common;
 using Codice.LogWrapper;
 using PlasticGui;
+using PlasticGui.UnityGateway;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
 using Unity.PlasticSCM.Editor.Settings;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.Views.InviteMembers;
 using Unity.PlasticSCM.Editor.WebApi;
 
 namespace Unity.PlasticSCM.Editor.Topbar
@@ -65,7 +67,7 @@ namespace Unity.PlasticSCM.Editor.Topbar
                         ? PlasticLocalization.Name.InviteMembersToProject.GetString()
                         : PlasticLocalization.Name.InviteMembersToOrganization.GetString()))
                 {
-                    InviteMembers(repSpec);
+                    InviteMembers(repSpec, isUnityOrganization);
                 }
             }
             else
@@ -116,7 +118,7 @@ namespace Unity.PlasticSCM.Editor.Topbar
                 EditorStyles.toolbarButton);
         }
 
-        static void InviteMembers(RepositorySpec repSpec)
+        static void InviteMembers(RepositorySpec repSpec, bool isUnityOrganization)
         {
             string organizationName = ServerOrganizationParser.GetOrganizationFromServer(repSpec.Server);
 
@@ -176,6 +178,20 @@ namespace Unity.PlasticSCM.Editor.Topbar
                             PlasticLocalization.GetString(PlasticLocalization.Name.InviteMembersToOrganizationNotAdminError));
 
                         return;
+                    }
+
+                    // We show the custom in-editor invite dialog only for unity orgs with a valid cloud project.
+                    // Otherwise, it continues the fallback to Unity Cloud.
+                    if (isUnityOrganization && UnityGatewayServicesProvider.IsInitialized())
+                    {
+                        string projectId = CloudProjectSettings.projectId;
+                        string projectName = CloudProjectSettings.projectName;
+
+                        if (!string.IsNullOrEmpty(projectId) && !string.IsNullOrEmpty(projectName))
+                        {
+                            InviteMembersDialog.Show(projectId, projectName, repSpec);
+                            return;
+                        }
                     }
 
                     OpenUnityDashboardInviteUsersUrl(repSpec);

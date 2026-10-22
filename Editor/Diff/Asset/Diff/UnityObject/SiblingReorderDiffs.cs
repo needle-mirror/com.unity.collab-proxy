@@ -19,17 +19,17 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             UnityEngine.Object[] dstObjects,
             Dictionary<long, UnityEngine.Object> srcById,
             Dictionary<long, UnityEngine.Object> dstById,
-            List<ObjectDiff> objectDiffs)
+            List<ObjectDiffPair> pairs)
         {
-            Dictionary<GameObject, ObjectDiff> bySrcGameObject =
-                new Dictionary<GameObject, ObjectDiff>();
-            Dictionary<GameObject, ObjectDiff> byDstGameObject =
-                new Dictionary<GameObject, ObjectDiff>();
+            Dictionary<GameObject, ObjectDiffPair> bySrcGameObject =
+                new Dictionary<GameObject, ObjectDiffPair>();
+            Dictionary<GameObject, ObjectDiffPair> byDstGameObject =
+                new Dictionary<GameObject, ObjectDiffPair>();
 
-            foreach (ObjectDiff diff in objectDiffs)
+            foreach (ObjectDiffPair pair in pairs)
             {
-                if (diff.SrcObject is GameObject sg) bySrcGameObject[sg] = diff;
-                if (diff.DstObject is GameObject dg) byDstGameObject[dg] = diff;
+                if (pair.SrcObject is GameObject sg) bySrcGameObject[sg] = pair;
+                if (pair.DstObject is GameObject dg) byDstGameObject[dg] = pair;
             }
 
             // Scene-root level (not modeled as a Transform parent).
@@ -41,7 +41,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 EmitDiffs(
                     SceneRootsReader.ReadRootGameObjects(srcSceneRoots),
                     SceneRootsReader.ReadRootGameObjects(dstSceneRoots),
-                    bySrcGameObject, byDstGameObject, objectDiffs);
+                    bySrcGameObject, byDstGameObject, pairs);
             }
 
             // Every paired Transform's m_Children. Covers prefabs (no SceneRoots)
@@ -61,16 +61,16 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 EmitDiffs(
                     ReadChildGameObjects(srcParent),
                     ReadChildGameObjects(dstParent),
-                    bySrcGameObject, byDstGameObject, objectDiffs);
+                    bySrcGameObject, byDstGameObject, pairs);
             }
         }
 
         static void EmitDiffs(
             List<GameObject> srcOrdered,
             List<GameObject> dstOrdered,
-            Dictionary<GameObject, ObjectDiff> bySrcGameObject,
-            Dictionary<GameObject, ObjectDiff> byDstGameObject,
-            List<ObjectDiff> objectDiffs)
+            Dictionary<GameObject, ObjectDiffPair> bySrcGameObject,
+            Dictionary<GameObject, ObjectDiffPair> byDstGameObject,
+            List<ObjectDiffPair> pairs)
         {
             if (srcOrdered.Count == 0 || dstOrdered.Count == 0)
                 return;
@@ -106,30 +106,33 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 GameObject srcGo = srcByFileId[fileId];
                 GameObject dstGo = dstByFileId[fileId];
 
-                ObjectDiff existing = null;
+                ObjectDiffPair existing = null;
                 if (srcGo != null) bySrcGameObject.TryGetValue(srcGo, out existing);
                 if (existing == null && dstGo != null)
                     byDstGameObject.TryGetValue(dstGo, out existing);
 
                 if (existing != null)
                 {
-                    existing.PositionDelta = delta;
+                    existing.Diff.PositionDelta = delta;
                     continue;
                 }
 
                 // Sibling moved but its content is unchanged — emit a
                 // Modified diff with no PropertyDiffs so the row still appears.
-                ObjectDiff newDiff = new ObjectDiff
+                ObjectDiffPair newPair = new ObjectDiffPair
                 {
                     SrcObject = srcGo,
                     DstObject = dstGo,
-                    DiffType = DiffType.Modified,
-                    PositionDelta = delta
+                    Diff =
+                    {
+                        DiffType = DiffType.Modified,
+                        PositionDelta = delta
+                    }
                 };
-                objectDiffs.Add(newDiff);
+                pairs.Add(newPair);
 
-                if (srcGo != null) bySrcGameObject[srcGo] = newDiff;
-                if (dstGo != null) byDstGameObject[dstGo] = newDiff;
+                if (srcGo != null) bySrcGameObject[srcGo] = newPair;
+                if (dstGo != null) byDstGameObject[dstGo] = newPair;
             }
         }
 

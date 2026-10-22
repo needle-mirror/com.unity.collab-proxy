@@ -112,9 +112,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             return mSelectedObjectResolver.GetSelectedObjectsCount();
         }
 
-        public bool AreHiddenBranchesShown()
+        public BranchSelectionHiddenState GetSelectedBranchesHiddenState()
         {
-            return false;
+            return BranchSelectionHiddenState.AllNonHidden;
         }
 
         public void CreateBranch()

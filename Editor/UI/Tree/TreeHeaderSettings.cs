@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -103,6 +104,79 @@ namespace Unity.PlasticSCM.Editor.UI.Tree
                 GetSettingKey(treeSettingsName, SORT_COLUMN_INDEX_KEY));
             EditorPrefs.DeleteKey(
                 GetSettingKey(treeSettingsName, SORT_ASCENDING_KEY));
+        }
+
+        internal static List<string> LoadLegacyVisibleColumnNames(
+            string treeSettingsName,
+            IList<string> legacyColumnNamesByIndex)
+        {
+            int[] legacyVisibleColumns;
+            float[] ignoredColumnWidths;
+
+            GetColumnsSettings(
+                treeSettingsName,
+                legacyColumnNamesByIndex.Count,
+                out legacyVisibleColumns,
+                out ignoredColumnWidths);
+
+            if (legacyVisibleColumns.Length == 0)
+                return null;
+
+            return legacyVisibleColumns
+                .Select(idx => legacyColumnNamesByIndex[idx])
+                .ToList();
+        }
+
+        internal static Dictionary<string, float> LoadLegacyColumnWidths(
+            string treeSettingsName,
+            IList<string> legacyColumnNamesByIndex)
+        {
+            int[] ignoredVisibleColumns;
+            float[] legacyColumnWidths;
+
+            GetColumnsSettings(
+                treeSettingsName,
+                legacyColumnNamesByIndex.Count,
+                out ignoredVisibleColumns,
+                out legacyColumnWidths);
+
+            if (legacyColumnWidths.Length == 0 ||
+                legacyColumnWidths.Length != legacyColumnNamesByIndex.Count)
+                return null;
+
+            Dictionary<string, float> result = new Dictionary<string, float>();
+
+            for (int i = 0; i < legacyColumnWidths.Length; i++)
+                result[legacyColumnNamesByIndex[i]] = legacyColumnWidths[i];
+
+            return result;
+        }
+
+        internal static bool TryLoadLegacySortColumn(
+            string treeSettingsName,
+            IList<string> legacyColumnNamesByIndex,
+            out string sortColumnName,
+            out bool bSortAscending)
+        {
+            sortColumnName = null;
+            bSortAscending = true;
+
+            string legacySortColumnIndexKey =
+                GetSettingKey(treeSettingsName, SORT_COLUMN_INDEX_KEY);
+
+            if (!EditorPrefs.HasKey(legacySortColumnIndexKey))
+                return false;
+
+            int legacySortColumnIndex = EditorPrefs.GetInt(legacySortColumnIndexKey);
+
+            if (legacySortColumnIndex < 0 ||
+                legacySortColumnIndex >= legacyColumnNamesByIndex.Count)
+                return false;
+
+            sortColumnName = legacyColumnNamesByIndex[legacySortColumnIndex];
+            bSortAscending = EditorPrefs.GetBool(
+                GetSettingKey(treeSettingsName, SORT_ASCENDING_KEY), true);
+            return true;
         }
 
         static void GetColumnsSettings(string treeSettingsName,

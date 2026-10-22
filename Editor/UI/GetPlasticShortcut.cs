@@ -49,6 +49,19 @@ namespace Unity.PlasticSCM.Editor.UI
             return string.Empty;
         }
 
+        internal static string ForAnnotate()
+        {
+            if (PlatformIdentifier.IsWindows())
+                return PlasticLocalization.GetString(
+                    PlasticLocalization.Name.UnityAnnotateShortcutForWindows);
+
+            if (PlatformIdentifier.IsMac())
+                return PlasticLocalization.GetString(
+                    PlasticLocalization.Name.UnityAnnotateShortcutForMacOS);
+
+            return string.Empty;
+        }
+
         internal static string ForMerge()
         {
             if (PlatformIdentifier.IsWindows())

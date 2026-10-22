@@ -5,17 +5,30 @@ using UnityEngine.UIElements;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews.Labels;
+using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Changesets;
 
 using ImguiProgressControls = Unity.PlasticSCM.Editor.UI.Progress.ProgressControlsForDialogs;
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
 {
-    internal class CreateLabelDialog : EditorWindow
+    internal class CreateLabelDialog : PlasticDialog
     {
         internal const string CHANGESET_SELECT_BUTTON = "create-label-changeset-select-button";
         internal const string CHANGESET_BACK_BUTTON = "create-label-changeset-back-button";
+
+        internal TextField NameField { get { return mNameField; } }
+        internal TextField CommentField { get { return mCommentField; } }
+        internal Label ChangesetIdLabel { get { return mChangesetIdLabel; } }
+        internal Button ChooseButton { get { return mChooseButton; } }
+        internal Toggle LabelAllXlinksToggle { get { return mLabelAllXlinksToggle; } }
+        internal Toggle SwitchToLabelToggle { get { return mSwitchToLabelToggle; } }
+        internal Button CreateButton { get { return mCreateButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+
+        internal long ChangesetId { get { return mChangesetId; } }
 
         internal static LabelCreationData CreateLabel(
             EditorWindow parentWindow,
@@ -25,21 +38,34 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             long currentChangesetId =
                 PlasticGui.Plastic.API.GetCurrentChangesetOnWorkspace(wkInfo);
 
+            CreateLabelDialog dialog = Create(wkInfo, repSpec, currentChangesetId);
+
+            ResponseType response = dialog.ShowModal(parentWindow);
+
+            LabelCreationData result = dialog.GetResultData();
+            result.Result = response == ResponseType.Ok;
+            return result;
+        }
+
+        internal static CreateLabelDialog Create(
+            WorkspaceInfo wkInfo,
+            RepositorySpec repSpec,
+            long changesetId)
+        {
             CreateLabelDialog dialog = CreateInstance<CreateLabelDialog>();
             dialog.mWkInfo = wkInfo;
             dialog.mRepSpec = repSpec;
-            dialog.mInitialChangesetId = currentChangesetId;
-            dialog.titleContent = new GUIContent(
-                PlasticLocalization.Name.CreateLabelTitle.GetString());
-            dialog.SetFixedSize(FORM_HEIGHT);
-            dialog.CenterOnMainWindow(FORM_HEIGHT);
-
-            dialog.ShowModalUtility();
-
-            return dialog.mResult ?? new LabelCreationData();
+            dialog.mChangesetId = changesetId;
+            return dialog;
         }
 
-        internal void OkButtonAction()
+        internal void SetChangesetId(long changesetId)
+        {
+            mChangesetId = changesetId;
+            mChangesetIdLabel.text = changesetId.ToString();
+        }
+
+        internal void SelectChangesetAction()
         {
             ChangesetInfo changesetInfo =
                 ChangesetsSelection.GetSelectedChangeset(mChangesetExplorerView.Table);
@@ -47,82 +73,187 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             if (changesetInfo == null)
                 return;
 
-            mCreateLabelView.SetChangesetId(changesetInfo.ChangesetId);
+            SetChangesetId(changesetInfo.ChangesetId);
 
             ShowForm();
         }
 
-        void CreateGUI()
+        protected override Vector2 DefaultSize
         {
-            VisualElement root = rootVisualElement;
-            root.style.paddingTop = MARGIN;
-            root.style.paddingBottom = MARGIN;
-            root.style.paddingLeft = MARGIN;
-            root.style.paddingRight = MARGIN;
+            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+        }
 
-            mExplanationLabel = new Label(
-                PlasticLocalization.Name.CreateLabelExplanation.GetString());
-            mExplanationLabel.style.marginBottom = MARGIN;
-            mExplanationLabel.style.whiteSpace = WhiteSpace.Normal;
-            root.Add(mExplanationLabel);
+        protected override string GetTitle()
+        {
+            return PlasticLocalization.Name.CreateLabelTitle.GetString();
+        }
 
-            mCreateLabelView = new CreateLabelViewUIToolkit(mRepSpec, mInitialChangesetId);
-            mCreateLabelView.Confirmed += OnFormConfirmed;
-            mCreateLabelView.Cancelled += OnFormCancelled;
-            mCreateLabelView.ChooseChangesetRequested += ShowChangesetExplorer;
-            root.Add(mCreateLabelView);
+        protected override void BuildComponents()
+        {
+            SetExplanation(PlasticLocalization.Name.CreateLabelExplanation.GetString());
 
+            AddComponents(
+                CreateLabelNameArea(),
+                CreateCommentsArea(),
+                CreateChangesetArea(),
+                CreateCheckButtonsArea());
+
+            mCreateButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CreateButton.GetString(), CreateLabelButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mCreateButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mCreateButton, mCancelButton, mChooseButton });
+            DialogPanel.Add(mProgressControls);
+
+            AddControlConsumingEnterKey(mCommentField);
+
+            mNameField.schedule.Execute(() =>
+            {
+                mNameField.Focus();
+                mNameField.SelectAll();
+            });
+        }
+
+        VisualElement CreateLabelNameArea()
+        {
+            mNameField = new TextField();
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.LabelNameEntry.GetString()),
+                LABEL_WIDTH,
+                mNameField);
+        }
+
+        VisualElement CreateCommentsArea()
+        {
+            mCommentField = new TextField();
+            mCommentField.multiline = true;
+            mCommentField.style.height = COMMENT_HEIGHT;
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.CommentsEntry.GetString()),
+                LABEL_WIDTH,
+                mCommentField);
+        }
+
+        VisualElement CreateChangesetArea()
+        {
+            mChangesetIdLabel = new Label(mChangesetId.ToString());
+
+            mChooseButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.ChooseMessage.GetString(), ShowChangesetExplorer);
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.ChangesetToLabelEntry.GetString()),
+                LABEL_WIDTH,
+                mChangesetIdLabel,
+                mChooseButton);
+        }
+
+        VisualElement CreateCheckButtonsArea()
+        {
+            mLabelAllXlinksToggle = new Toggle(
+                PlasticLocalization.Name.LabelAllXlinksCheckButton.GetString());
+            mLabelAllXlinksToggle.style.marginLeft = 0;
+            mLabelAllXlinksToggle.focusable = false;
+
+            mSwitchToLabelToggle = new Toggle(
+                PlasticLocalization.Name.SwitchToLabelCheckButton.GetString());
+            mSwitchToLabelToggle.style.marginLeft = 0;
+            mSwitchToLabelToggle.focusable = false;
+
+            VisualElement panel = new VisualElement();
+            panel.Add(mLabelAllXlinksToggle);
+            panel.Add(mSwitchToLabelToggle);
+
+            return panel;
+        }
+
+        LabelCreationData GetResultData()
+        {
+            mResultData = new LabelCreationData(
+                mRepSpec,
+                mChangesetId,
+                mNameField.value,
+                mCommentField.value,
+                mSwitchToLabelToggle.value,
+                mLabelAllXlinksToggle.value,
+                (mResultData != null) ? mResultData.XlinksToLabel : null);
+
+            return mResultData;
+        }
+
+        void CreateLabelButtonAction()
+        {
+            LabelCreationValidation.AsyncValidation(
+                GetResultData(), this, mProgressControls);
+        }
+
+        void ShowChangesetExplorer()
+        {
+            if (mExplorerContainer == null)
+                BuildExplorer();
+
+            DialogPanel.style.display = DisplayStyle.None;
+            mExplorerContainer.style.display = DisplayStyle.Flex;
+
+            SetWindowFixedSize(new Vector2(DIALOG_WIDTH, EXPLORER_HEIGHT));
+
+            SetTitle(PlasticLocalization.Name.AvailableChangesets.GetString());
+        }
+
+        void ShowForm()
+        {
+            mExplorerContainer.style.display = DisplayStyle.None;
+            DialogPanel.style.display = DisplayStyle.Flex;
+
+            SetWindowFixedSize(DefaultSize);
+
+            SetTitle(PlasticLocalization.Name.CreateLabelTitle.GetString());
+        }
+
+        void BuildExplorer()
+        {
             mExplorerProgressControls = new ImguiProgressControls();
             mChangesetExplorerView = new ChangesetExplorerView(
                 this, mWkInfo, mExplorerProgressControls);
 
             mExplorerContainer = BuildExplorerContainer();
-            mExplorerContainer.style.display = DisplayStyle.None;
-            root.Add(mExplorerContainer);
+            rootVisualElement.Add(mExplorerContainer);
         }
 
         VisualElement BuildExplorerContainer()
         {
             VisualElement container = new VisualElement();
             container.style.flexGrow = 1;
+            container.style.paddingTop = ControlBuilder.Margin.DIALOG_PADDING;
+            container.style.paddingBottom = ControlBuilder.Margin.DIALOG_PADDING;
+            container.style.paddingLeft = ControlBuilder.Margin.DIALOG_PADDING;
+            container.style.paddingRight = ControlBuilder.Margin.DIALOG_PADDING;
 
             Label explanation = new Label(
                 PlasticLocalization.Name.SelectChangesetBelow.GetString());
-            explanation.style.marginBottom = MARGIN;
+            explanation.style.marginBottom = ControlBuilder.Margin.DIALOG_PADDING;
             explanation.style.whiteSpace = WhiteSpace.Normal;
 
             IMGUIContainer explorer = new IMGUIContainer(OnExplorerGUI);
             explorer.style.flexGrow = 1;
 
-            VisualElement buttons = new VisualElement();
-            buttons.style.flexDirection = FlexDirection.Row;
-            buttons.style.justifyContent = Justify.FlexEnd;
-            buttons.style.marginTop = ROW_SPACING;
-
             Button selectButton = ControlBuilder.Button.CreateButton(
-                PlasticLocalization.Name.OkButton.GetString(), OkButtonAction);
+                PlasticLocalization.Name.OkButton.GetString(), SelectChangesetAction);
             selectButton.name = CHANGESET_SELECT_BUTTON;
-            selectButton.style.minWidth = BUTTON_WIDTH;
 
             Button backButton = ControlBuilder.Button.CreateButton(
                 PlasticLocalization.Name.BackButton.GetString(), ShowForm);
             backButton.name = CHANGESET_BACK_BUTTON;
-            backButton.style.minWidth = BUTTON_WIDTH;
-
-            if (Application.platform == RuntimePlatform.WindowsEditor)
-            {
-                buttons.Add(selectButton);
-                buttons.Add(backButton);
-            }
-            else
-            {
-                buttons.Add(backButton);
-                buttons.Add(selectButton);
-            }
 
             container.Add(explanation);
             container.Add(explorer);
-            container.Add(buttons);
+            AddButtons(container, selectButton, backButton);
 
             container.RegisterCallback<KeyDownEvent>(
                 OnExplorerKeyDown, TrickleDown.TrickleDown);
@@ -135,7 +266,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             if (e.keyCode == KeyCode.Return ||
                 e.keyCode == KeyCode.KeypadEnter)
             {
-                OkButtonAction();
+                SelectChangesetAction();
                 e.StopPropagation();
                 return;
             }
@@ -153,74 +284,30 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             mExplorerProgressControls.UpdateProgress(this);
         }
 
-        void ShowChangesetExplorer()
-        {
-            mExplanationLabel.style.display = DisplayStyle.None;
-            mCreateLabelView.style.display = DisplayStyle.None;
-            mExplorerContainer.style.display = DisplayStyle.Flex;
+        TextField mNameField;
+        TextField mCommentField;
+        Label mChangesetIdLabel;
+        Button mChooseButton;
+        Toggle mLabelAllXlinksToggle;
+        Toggle mSwitchToLabelToggle;
+        Button mCreateButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
-            SetFixedSize(EXPLORER_HEIGHT);
-
-            titleContent.text = PlasticLocalization.Name.AvailableChangesets.GetString();
-        }
-
-        void SetFixedSize(float height)
-        {
-            Vector2 size = new Vector2(DIALOG_WIDTH, height);
-            minSize = size;
-            maxSize = size;
-        }
-
-        void CenterOnMainWindow(float height)
-        {
-            Rect mainWindow = EditorGUIUtility.GetMainWindowPosition();
-            position = new Rect(
-                mainWindow.x + (mainWindow.width - DIALOG_WIDTH) / 2f,
-                mainWindow.y + (mainWindow.height - height) / 2f,
-                DIALOG_WIDTH,
-                height);
-        }
-
-        void ShowForm()
-        {
-            mExplorerContainer.style.display = DisplayStyle.None;
-            mExplanationLabel.style.display = DisplayStyle.Flex;
-            mCreateLabelView.style.display = DisplayStyle.Flex;
-
-            SetFixedSize(FORM_HEIGHT);
-
-            titleContent.text = PlasticLocalization.Name.CreateLabelTitle.GetString();
-        }
-
-        void OnFormConfirmed()
-        {
-            mResult = mCreateLabelView.BuildCreationData();
-            mResult.Result = true;
-
-            Close();
-        }
-
-        void OnFormCancelled()
-        {
-            Close();
-        }
-
-        CreateLabelViewUIToolkit mCreateLabelView;
         ChangesetExplorerView mChangesetExplorerView;
         ImguiProgressControls mExplorerProgressControls;
         VisualElement mExplorerContainer;
-        Label mExplanationLabel;
 
-        LabelCreationData mResult;
+        LabelCreationData mResultData;
+        long mChangesetId;
+
         WorkspaceInfo mWkInfo;
         RepositorySpec mRepSpec;
-        long mInitialChangesetId;
 
         const float DIALOG_WIDTH = 710f;
-        const float FORM_HEIGHT = 340f;
+        const float DIALOG_HEIGHT = 340f;
         const float EXPLORER_HEIGHT = 480f;
-        const float MARGIN = 12f;
-        const float ROW_SPACING = 5f;
-        const float BUTTON_WIDTH = 80f;
+        const float LABEL_WIDTH = 150f;
+        const float COMMENT_HEIGHT = 100f;
     }
 }

@@ -10,8 +10,13 @@ using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
 {
-    internal class FiltersAndConditionalFormatPanel : VisualElement
+    internal class FiltersAndConditionalFormatPanel :
+        VisualElement, FormatRuleMenu.IFormatRuleMenuOperations
     {
+        internal Button AddInclusionButton => mAddInclusionButton;
+        internal Button AddExclusionButton => mAddExclusionButton;
+        internal Button AddFormatButton => mAddFormatButton;
+
         internal FiltersAndConditionalFormatPanel(
             WorkspaceInfo wkInfo,
             Func<BranchExplorerOptionsWindow.IBranchExplorerView> getBrExView)
@@ -49,6 +54,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
             SaveAndRefresh();
         }
 
+        void FormatRuleMenu.IFormatRuleMenuOperations.CreateNewRule(
+            Rule.Type type, Rule.FormattedObject formatTarget)
+        {
+            CreateNewRule(type, formatTarget);
+        }
+
         internal void Dispose()
         {
             List<RulePanel> rulePanels = GetRulePanels();
@@ -66,9 +77,14 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
             CreateNewRule(Rule.Type.ExclusionRule, Rule.FormattedObject.Branch);
         }
 
-        void OnAddFormatClicked()
+        void OnAddFormatClicked(ClickEvent evt)
         {
-            mFormatRuleMenu.Popup();
+            mAddFormatButton.panel?.contextualMenuManager?.DisplayMenu(evt, mAddFormatButton);
+        }
+
+        void OnPopulateFormatMenu(ContextualMenuPopulateEvent evt)
+        {
+            mFormatRuleMenu.Populate(evt.menu);
         }
 
         RulePanel CreateRulePanel(
@@ -156,22 +172,24 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
             centerButtons.style.flexDirection = FlexDirection.Row;
             centerButtons.style.justifyContent = Justify.Center;
 
-            Button addInclusionButton = ControlBuilder.Button.CreateButton(
+            mAddInclusionButton = ControlBuilder.Button.CreateButton(
                 PlasticLocalization.Name.AddInclusion.GetString(),
                 OnAddInclusionClicked);
-            addInclusionButton.style.marginRight = 4;
-            centerButtons.Add(addInclusionButton);
+            mAddInclusionButton.style.marginRight = 4;
+            centerButtons.Add(mAddInclusionButton);
 
-            Button addExclusionButton = ControlBuilder.Button.CreateButton(
+            mAddExclusionButton = ControlBuilder.Button.CreateButton(
                 PlasticLocalization.Name.AddExclusion.GetString(),
                 OnAddExclusionClicked);
-            addExclusionButton.style.marginRight = 4;
-            centerButtons.Add(addExclusionButton);
+            mAddExclusionButton.style.marginRight = 4;
+            centerButtons.Add(mAddExclusionButton);
 
-            Button addFormatButton = ControlBuilder.Button.CreateDropDownButton(
+            mAddFormatButton = ControlBuilder.Button.CreateDropDownButton(
                 PlasticLocalization.Name.AddFormat.GetString(),
-                OnAddFormatClicked);
-            centerButtons.Add(addFormatButton);
+                null);
+            mAddFormatButton.RegisterCallback<ClickEvent>(OnAddFormatClicked);
+            mAddFormatButton.RegisterCallback<ContextualMenuPopulateEvent>(OnPopulateFormatMenu);
+            centerButtons.Add(mAddFormatButton);
 
             buttonsArea.Add(centerButtons);
 
@@ -197,6 +215,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options.ConditionalFormat
         }
 
         VisualElement mRulesContainer;
+        Button mAddInclusionButton;
+        Button mAddExclusionButton;
+        Button mAddFormatButton;
         WorkspaceUIConfiguration mConfig;
 
         readonly FormatRuleMenu mFormatRuleMenu;
