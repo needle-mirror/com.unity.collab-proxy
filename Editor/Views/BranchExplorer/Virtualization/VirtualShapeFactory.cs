@@ -2,6 +2,7 @@ using System;
 using Codice.Client.BaseCommands.BranchExplorer;
 using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.Configuration;
+using PlasticGui.WorkspaceWindow.MergeRequest;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Colors;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Connections;
@@ -16,7 +17,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             ColorProvider colorProvider,
             AsyncTaskLoader taskLoader,
             AsyncUserNameResolver userNameResolver,
-            AsyncChangesetCommentResolver commentResolver)
+            AsyncChangesetCommentResolver commentResolver,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             switch (shape.ShapeType)
             {
@@ -29,7 +31,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
                 case ShapeType.Branch:
                     return CreateBranchShape(shape, colorProvider);
                 case ShapeType.BranchCaption:
-                    return CreateBranchCaptionShape(shape, taskLoader);
+                    return CreateBranchCaptionShape(shape, taskLoader, mergeRequestLoader);
                 case ShapeType.Label:
                     return CreateLabelShape(shape, colorProvider);
                 case ShapeType.ChangesetComment:
@@ -72,9 +74,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             return new BranchShape(shape, colorProvider);
         }
 
-        static BrExShape CreateBranchCaptionShape(VirtualShape shape, AsyncTaskLoader taskLoader)
+        static BrExShape CreateBranchCaptionShape(
+            VirtualShape shape,
+            AsyncTaskLoader taskLoader,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
-            return new BranchCaptionShape(shape, taskLoader);
+            return new BranchCaptionShape(shape, taskLoader, mergeRequestLoader);
         }
 
         static BrExShape CreateLabelShape(VirtualShape shape, ColorProvider colorProvider)

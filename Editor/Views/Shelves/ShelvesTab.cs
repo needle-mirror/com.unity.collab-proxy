@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using Codice.CM.Common.Mount;
@@ -11,49 +11,59 @@ using PlasticGui;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Shelves;
-using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
 using Unity.PlasticSCM.Editor.Inspector.Properties;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
-using Unity.PlasticSCM.Editor.Views.Diff;
-using Unity.PlasticSCM.Editor.Views.Properties;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
-using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using GluonShelveOperations = GluonGui.WorkspaceWindow.Views.Shelves.ShelveOperations;
-#if !UNITY_6000_3_OR_NEWER
-using SplitterGUILayout = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterGUILayout;
-using SplitterState = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterState;
-#endif
 
 namespace Unity.PlasticSCM.Editor.Views.Shelves
 {
-    internal partial class ShelvesTab :
+    internal class ShelvesTab :
         IRefreshableView,
         IShelveMenuOperations,
         ShelvesViewMenu.IMenuOperations,
         IGetQueryText,
         IGetFilter,
-        FillShelvesView.IShowContentView
+        FillShelvesView.IShowContentView,
+        FillShelvesView.IShelvesList
     {
-        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
-        internal ShelvesListView Table { get { return mShelvesListView; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
+        internal PlasticTable<object> Table { get { return mShelvesTable; } }
         internal IShelveMenuOperations Operations { get { return this; } }
+        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
         internal IProgressControls ProgressControls { get { return mProgressControls; } }
-        internal OwnerFilter OwnerFilterForTesting { set { mOwnerFilter = value; } }
-        internal bool IsVisible { get; set; } = true; // we need to initialize it to true for the OnDelayedSelectionChanged event to be executed on tests
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarMenu OwnerFilterMenu { get { return mOwnerFilterMenu.Menu; } }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+
+        internal IGetRepositorySpec RepositorySpecGetterForTesting
+        {
+            get { return mFillShelvesView; }
+        }
+
+        internal VisualElement Root { get { return mRoot; } }
+
+        internal bool IsVisible { get; set; }
+
+        internal enum OwnerFilter
+        {
+            MyShelves,
+            AllShelves
+        }
 
         internal ShelvesTab(
             WorkspaceInfo wkInfo,
-            RepositorySpec repSpec,
             ChangesetInfo shelveToSelect,
             WorkspaceWindow workspaceWindow,
-            IViewSwitcher viewSwitcher,
             IMergeViewLauncher mergeViewLauncher,
-            IHistoryViewLauncher historyViewLauncher,
             GluonShelveOperations.ICheckinView pendingChangesTab,
             IProgressOperationHandler progressOperationHandler,
             IUpdateProgress updateProgress,
@@ -62,14 +72,11 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             LaunchTool.IProcessExecutor processExecutor,
             WorkspaceOperationsMonitor workspaceOperationsMonitor,
-            IPendingChangesUpdater pendingChangesUpdater,
-            IncomingChangesUpdater developerIncomingChangesUpdater,
-            GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
             IGetUVCSWindow parentWindow,
             bool isGluonMode)
         {
             mWkInfo = wkInfo;
-            mRepSpec = repSpec;
+            mRepSpec = PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo);
             mRefreshView = workspaceWindow;
             mMergeViewLauncher = mergeViewLauncher;
             mPendingChangesTab = pendingChangesTab;
@@ -83,88 +90,54 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             mParentWindow = parentWindow;
             mIsGluonMode = isGluonMode;
 
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
-
             mProgressControls = new ProgressControlsForViews();
 
-            mFillShelvesView = new FillShelvesView(
-                wkInfo,
-                this,
-                this,
-                this);
+            mDelayedSelectionRunner = new DelayedActionBySecondsRunner(
+                OnDelayedSelectionChanged, UnityConstants.SELECTION_DELAYED_INPUT_ACTION_INTERVAL);
 
-            BuildComponents(
-                wkInfo,
-                workspaceWindow,
-                workspaceWindow,
-                viewSwitcher,
-                historyViewLauncher,
-                pendingChangesUpdater,
-                developerIncomingChangesUpdater,
-                gluonIncomingChangesUpdater,
-                parentWindow,
-                mFillShelvesView);
+            mFillShelvesView = new FillShelvesView(wkInfo, this, this, this);
+
+            mMenu = new ShelvesViewMenu(this, this);
+
+            BuildComponents(mFillShelvesView);
 
             RefreshAndSelect(shelveToSelect);
         }
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mShelvesTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mShelvesTable.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mShelvesListView.multiColumnHeader.state,
-                UnityConstants.SHELVES_TABLE_SETTINGS_NAME);
+            UnRegisterEvents();
         }
 
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
+
+            UpdateProgressOverlay();
         }
 
-        internal void OnGUI()
+        internal void RefreshAndSelect(RepObjectInfo repObj)
         {
-            EditorGUILayout.BeginVertical();
+            if (EditorWindow.focusedWindow == mParentWindow.Get())
+                Selection.activeObject = null;
 
-            DoActionsToolbar(
+            mbShouldNotifySelectionAfterRefresh = true;
+
+            mFillShelvesView.FillView(
+                this,
                 mProgressControls,
-                ref mOwnerFilter,
-                mSearchField,
-                mShelvesListView,
-                this);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            GUI.enabled = !mProgressControls.IsOperationRunning();
-
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            mShelvesListView.OnGUI(rect);
-
-            if (Event.current.type == EventType.Layout)
-                mShouldShowEmptyState = !mEmptyStatePanel.IsEmpty();
-
-            if (mShouldShowEmptyState)
-                mEmptyStatePanel.OnGUI(rect);
-
-            GUI.enabled = true;
-
-            EditorGUILayout.EndVertical();
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+                null,
+                null,
+                (ChangesetInfo)repObj);
         }
 
         void IRefreshableView.Refresh()
@@ -172,20 +145,21 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             RefreshAndSelect(null);
         }
 
-        //IQueryRefreshableView
-        public void RefreshAndSelect(RepObjectInfo repObj)
+        void FillShelvesView.IShelvesList.Fill(
+            List<object> shelves,
+            ChangesetInfo shelveToSelect,
+            Filter filter)
         {
-            mFillShelvesView.FillView(
-                mShelvesListView,
-                mProgressControls,
-                null,
-                null,
-                (ChangesetInfo)repObj);
+            List<object> shelvesToSelect = shelveToSelect == null ?
+                null : new List<object> { shelveToSelect };
+
+            ((IPlasticTable<object>)mShelvesTable).FillEntriesAndSelectRows(
+                shelves, shelvesToSelect, filter.FilterString);
         }
 
         int IShelveMenuOperations.GetSelectedShelvesCount()
         {
-            return ShelvesSelection.GetSelectedShelvesCount(mShelvesListView);
+            return mShelvesTable.GetSelectedRowsCount();
         }
 
         void IShelveMenuOperations.OpenSelectedShelveInNewWindow()
@@ -193,8 +167,9 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             LaunchDiffOperations.DiffChangeset(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
-                ShelvesSelection.GetSelectedRepository(mShelvesListView),
-                ShelvesSelection.GetSelectedShelve(mShelvesListView),
+                QueryViewTableSelection.GetSelectedRepository(
+                    mShelvesTable, mFillShelvesView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetInfo>(mShelvesTable),
                 mIsGluonMode);
         }
 
@@ -209,7 +184,8 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             if (isCancelled)
                 return;
 
-            ChangesetInfo shelveToApply = ShelvesSelection.GetSelectedShelve(mShelvesListView);
+            ChangesetInfo shelveToApply =
+                QueryViewTableSelection.GetSelectedInfo<ChangesetInfo>(mShelvesTable);
 
             if (mIsGluonMode)
             {
@@ -238,8 +214,9 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
         void IShelveMenuOperations.DeleteShelve()
         {
             ShelveOperations.DeleteShelve(
-                ShelvesSelection.GetSelectedRepositories(mShelvesListView),
-                ShelvesSelection.GetSelectedShelves(mShelvesListView),
+                QueryViewTableSelection.GetSelectedRepositories(
+                    mShelvesTable, mFillShelvesView),
+                QueryViewTableSelection.GetSelectedInfos<ChangesetInfo>(mShelvesTable),
                 this,
                 mProgressControls,
                 mShelvedChangesUpdater);
@@ -247,38 +224,43 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
 
         ChangesetInfo ShelvesViewMenu.IMenuOperations.GetSelectedShelve()
         {
-            return ShelvesSelection.GetSelectedShelve(mShelvesListView);
+            return QueryViewTableSelection.GetSelectedInfo<ChangesetInfo>(mShelvesTable);
         }
 
         string IGetQueryText.Get()
         {
-            return QueryConstants.BuildShelvesQuery(mOwnerFilter == OwnerFilter.MyShelves);
+            return QueryConstants.BuildShelvesQuery(
+                mOwnerFilterMenu.SelectedValue == OwnerFilter.MyShelves);
         }
 
         Filter IGetFilter.Get()
         {
-            return new Filter(mShelvesListView.searchString);
+            return new Filter(mFilterEntry.GetText());
         }
 
-        void IGetFilter.Clear()
-        {
-            // Not used by the Plugin, needed for the Reset filters button
-        }
+        void IGetFilter.Clear() { }
 
         void FillShelvesView.IShowContentView.ShowContentPanel()
         {
             mEmptyStatePanel.UpdateContent(string.Empty);
+
+            UpdateContentVisibility();
+
+            if (!mbShouldNotifySelectionAfterRefresh)
+                return;
+
+            mbShouldNotifySelectionAfterRefresh = false;
+            mDelayedSelectionRunner.Run();
         }
 
         void FillShelvesView.IShowContentView.ShowEmptyStatePanel(
             string explanationText, bool showResetFilterButton)
         {
-            mEmptyStatePanel.UpdateContent(explanationText);
-        }
+            mbShouldNotifySelectionAfterRefresh = false;
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
-        {
-            mShelvesListView.SetFocusAndEnsureSelectedItem();
+            mEmptyStatePanel.UpdateContent(explanationText);
+
+            UpdateContentVisibility();
         }
 
         void OnDelayedSelectionChanged()
@@ -289,131 +271,202 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
-            List<RepObjectInfo> selectedShelves = ShelvesSelection.
-                GetSelectedRepObjectInfos(mShelvesListView);
+            List<RepObjectInfo> selectedShelves =
+                QueryViewTableSelection.GetSelectedInfos<RepObjectInfo>(mShelvesTable);
 
             if (selectedShelves.Count != 1)
                 return;
 
-            RepositorySpec repSpec = ShelvesSelection.GetSelectedRepository(
-                mShelvesListView);
+            RepositorySpec repSpec = QueryViewTableSelection.GetSelectedRepository(
+                mShelvesTable, mFillShelvesView);
 
-            MountPointWithPath mountPoint = MountPointWithPath.BuildWorkspaceRootMountPoint(repSpec);
+            MountPointWithPath mountPoint =
+                MountPointWithPath.BuildWorkspaceRootMountPoint(repSpec);
 
             SelectedRepObjectInfoData.SetActiveObject(selectedShelves[0], repSpec, mountPoint);
         }
 
-        static void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            ref OwnerFilter ownerFilter,
-            SearchField searchField,
-            ShelvesListView shelvesListView,
-            IRefreshableView view)
+        void RegisterEvents()
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            mShelvesTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mShelvesTable.ListView.itemsChosen += OnTableItemsChosen;
+            mShelvesTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mShelvesTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mShelvesTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mShelvesTable.RegisterCallback<FocusInEvent>(OnTableFocusIn);
 
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
-
-            DrawOwnerFilter(progressControls, ref ownerFilter, view);
-
-            GUILayout.FlexibleSpace();
-
-            DrawSearchField.For(
-                searchField,
-                shelvesListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            EditorGUILayout.EndHorizontal();
+            mFilterEntry.RegisterEvents();
         }
 
-        static void DrawOwnerFilter(
-            ProgressControlsForViews progressControls,
-            ref OwnerFilter ownerFilter,
-            IRefreshableView view)
+        void UnRegisterEvents()
         {
-            GUI.enabled = !progressControls.IsOperationRunning();
+            mShelvesTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mShelvesTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mShelvesTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mShelvesTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mShelvesTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mShelvesTable.UnregisterCallback<FocusInEvent>(OnTableFocusIn);
 
-            EditorGUI.BeginChangeCheck();
-
-            ownerFilter = (OwnerFilter)
-                EditorGUILayout.EnumPopup(
-                    ownerFilter,
-                    EditorStyles.toolbarDropDown,
-                    GUILayout.Width(100));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                EnumPopupSetting<OwnerFilter>.Save(
-                    ownerFilter,
-                    UnityConstants.SHELVES_OWNER_FILTER_SETTING_NAME);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
+            mFilterEntry.UnRegisterEvents();
         }
 
-        void BuildComponents(
-            WorkspaceInfo wkInfo,
-            IWorkspaceWindow workspaceWindow,
-            IRefreshView refreshView,
-            IViewSwitcher viewSwitcher,
-            IHistoryViewLauncher historyViewLauncher,
-            IPendingChangesUpdater pendingChangesUpdater,
-            IncomingChangesUpdater developerIncomingChangesUpdater,
-            GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            IGetUVCSWindow parentWindow,
-            FillShelvesView fillShelvesView)
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
+            mDelayedSelectionRunner.Run();
+        }
 
-            mOwnerFilter = EnumPopupSetting<OwnerFilter>.Load(
-                UnityConstants.SHELVES_OWNER_FILTER_SETTING_NAME,
-                OwnerFilter.MyShelves);
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            if (mShelvesTable.GetSelectedRowsCount() != 1)
+                return;
 
-            ShelvesListHeaderState headerState =
-                ShelvesListHeaderState.GetDefault();
+            ((IShelveMenuOperations)this).OpenSelectedShelveInNewWindow();
+        }
 
-            TreeHeaderSettings.Load(
-                headerState,
-                UnityConstants.SHELVES_TABLE_SETTINGS_NAME,
-                (int)ShelvesListColumn.CreationDate,
-                false,
-                ShelvesListHeaderState.GetDefaultVisibleColumns());
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            if (mShelvesTable.GetSelectedRowsCount() == 0)
+                return;
 
-            mShelvesListView = new ShelvesListView(
-                headerState,
-                ShelvesListHeaderState.GetColumnNames(),
-                new ShelvesViewMenu(this, this),
-                fillShelvesView,
-                delayedSelectionChangedAction: OnDelayedSelectionChanged,
-                doubleClickAction: ((IShelveMenuOperations)this).OpenSelectedShelveInNewWindow,
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            if (mShelvesTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.ContextRequested(mShelvesTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void OnTableFocusIn(FocusInEvent evt)
+        {
+            VisualElement previousFocusedElement = evt.relatedTarget as VisualElement;
+
+            if (previousFocusedElement != null &&
+                mShelvesTable.Contains(previousFocusedElement))
+                return;
+
+            mShelvesTable.schedule.Execute(OnDelayedSelectionChanged);
+        }
+
+        void OwnerFilterMenu_OnOwnerSelected(OwnerFilter ownerFilter)
+        {
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void UpdateContentVisibility()
+        {
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
+        }
+
+        void UpdateProgressOverlay()
+        {
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
+
+            mShelvesTable.SetEnabled(!bIsOperationRunning);
+            mOwnerFilterMenu.Menu.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
+        }
+
+        void BuildComponents(FillShelvesView fillShelvesView)
+        {
+            mShelvesTable = new PlasticTable<object>(
+                QueryViewTableDefinition.BuildColumns(ViewType.ShelvesView),
+                QueryViewTableDefinition.BuildCellRenderFunction(
+                    ViewType.ShelvesView,
+                    fillShelvesView,
+                    () => mShelvesTable.RefreshRows(),
+                    getObjectInfoToHighlightFunc: null),
+                QueryViewTableDefinition.GetRowKey,
+                QueryViewTableDefinition.BuildColumnComparers(
+                    ViewType.ShelvesView, fillShelvesView),
+                QueryViewTableDefinition.BuildFilterFunction(
+                    ViewType.ShelvesView, fillShelvesView),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: QueryViewTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.SHELVES_TABLE_NAME,
+                legacySettingsName: UnityConstants.SHELVES_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    QueryViewTableDefinition.BuildLegacyColumnNamesByIndex(
+                        ViewType.ShelvesView),
+                defaultSelectionFunc: row => true,
                 afterItemsChangedAction: fillShelvesView.ShowContentOrEmptyState);
 
-            mShelvesListView.Reload();
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
+
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mShelvesTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<object>(mShelvesTable, mRoot);
+
+            mRoot.Add(BuildToolbar());
+            mRoot.Add(content);
+
+            RegisterEvents();
         }
 
-        internal enum OwnerFilter
+        VisualElement BuildToolbar()
         {
-            MyShelves,
-            AllShelves
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
+
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mOwnerFilterMenu = ControlBuilder.Toolbar.CreateEnumFilterMenu(
+                UnityConstants.SHELVES_OWNER_FILTER_SETTING_NAME,
+                OwnerFilter.MyShelves,
+                OwnerFilterMenu_OnOwnerSelected);
+            mOwnerFilterMenu.Menu.style.width = UnityConstants.TOOLBAR_OWNER_FILTER_COMBO_WIDTH;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mOwnerFilterMenu.Menu);
+            toolbar.Add(spacer);
+            toolbar.Add(mFilterEntry.SearchField);
+
+            return toolbar;
         }
-        bool mShouldShowEmptyState;
-        OwnerFilter mOwnerFilter;
-        SearchField mSearchField;
-        ShelvesListView mShelvesListView;
+
+        bool mbShouldNotifySelectionAfterRefresh;
+        PlasticTable<object> mShelvesTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        EnumFilterMenu<OwnerFilter> mOwnerFilterMenu;
+        FilterEntry<object> mFilterEntry;
+
+        readonly ShelvesViewMenu mMenu;
+        readonly DelayedActionBySecondsRunner mDelayedSelectionRunner;
         readonly FillShelvesView mFillShelvesView;
         readonly ProgressControlsForViews mProgressControls;
-
-        readonly EmptyStatePanel mEmptyStatePanel;
         readonly bool mIsGluonMode;
         readonly IGetUVCSWindow mParentWindow;
         readonly WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;

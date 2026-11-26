@@ -1,27 +1,34 @@
 using UnityEditor;
+using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Attributes;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.Markdown;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Attributes
 {
-    internal class AttributeDataDialog : PlasticDialog
+    internal class AttributeDataDialog :
+        PlasticDialog,
+        ApplyAttributeView.IDialogLayout
     {
+        internal ApplyAttributeView ApplyAttributeView { get { return mApplyAttributeView; } }
+        internal CreateAttributeView CreateAttributeView { get { return mCreateAttributeView; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
+
         internal static ApplyAttributeData BuildForApplyAttribute(
             RepositorySpec repSpec, IWorkspaceWindow workspaceWindow, EditorWindow parentWindow)
         {
             AttributeDataDialog dialog = Create(null, repSpec, workspaceWindow);
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
-
-            ApplyAttributeData result = new ApplyAttributeData(
-                dialog.mApplyAttributeView.SelectedAttributeName,
-                dialog.mApplyAttributeView.SelectedAttributeValue);
-
-            result.Result = dialogResult == ResponseType.Ok;
-            return result;
+            return RunDialog(dialog, parentWindow);
         }
 
         internal static ApplyAttributeData BuildForEditAttributeRealization(
@@ -32,125 +39,223 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         {
             AttributeDataDialog dialog = Create(attribute, repSpec, workspaceWindow);
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
-
-            ApplyAttributeData result = new ApplyAttributeData(
-                dialog.mApplyAttributeView.SelectedAttributeName,
-                dialog.mApplyAttributeView.SelectedAttributeValue);
-
-            result.Result = dialogResult == ResponseType.Ok;
-            return result;
+            return RunDialog(dialog, parentWindow);
         }
 
-        static AttributeDataDialog Create(
+        internal static AttributeDataDialog Create(
             AttributeRealizationInfo attribute,
             RepositorySpec repSpec,
             IWorkspaceWindow workspaceWindow)
         {
-            var instance = CreateInstance<AttributeDataDialog>();
+            AttributeDataDialog dialog = CreateInstance<AttributeDataDialog>();
+            dialog.mAttributeToEdit = attribute;
+            dialog.mbIsResizable =
+                attribute != null && MarkdownDetector.IsMarkdown(attribute.Value);
+            dialog.mRepSpec = repSpec;
+            dialog.mWorkspaceWindow = workspaceWindow;
+            return dialog;
+        }
 
-            instance.mRepSpec = repSpec;
-            instance.mIsEditingAttribute = attribute != null;
+        internal void ToggleCreateAttributeView(bool show)
+        {
+            bool bWasCreateAttributeViewShown = mbIsCreateAttributeViewShown;
+            mbIsCreateAttributeViewShown = show;
 
-            instance.mApplyAttributeView = new ApplyAttributeView(
-                repSpec, instance.mProgressControls, instance);
+            mApplyAttributeView.style.display = show ? DisplayStyle.None : DisplayStyle.Flex;
+            mCreateAttributeView.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
 
-            if (attribute != null)
+            mOkButton.text = show ?
+                PlasticLocalization.Name.CreateButton.GetString() :
+                PlasticLocalization.Name.ApplyButton.GetString();
+            mCancelButton.text = show ?
+                PlasticLocalization.Name.BackButton.GetString() :
+                PlasticLocalization.Name.CancelButton.GetString();
+
+            SetTitle(GetTitle());
+            SetExplanation(GetExplanation());
+
+            mProgressControls.ProgressData.StatusMessage = string.Empty;
+            mProgressControls.ProgressData.StatusType = MessageType.None;
+            ((IProgressControls)mProgressControls).HideProgress();
+
+            if (show)
             {
-                instance.mApplyAttributeView.SetAttributeToEdit(attribute);
-                return instance;
+                if (mbIsResizable)
+                    SetFitToContent();
+
+                mCreateAttributeView.FocusNameField();
+                return;
             }
 
-            instance.mCreateAttributeView = new CreateAttributeView(
-                repSpec,
-                workspaceWindow,
-                instance.mApplyAttributeView,
-                instance.mProgressControls,
-                instance);
+            if (bWasCreateAttributeViewShown && mbIsResizable)
+                SetResizable();
 
-            ApplyAttributeDialogOperations.LoadAttributes(
-                repSpec, instance.mProgressControls, instance.mApplyAttributeView);
+            mApplyAttributeView.FocusValueField();
+        }
 
-            instance.ToggleCreateAttributeView(false);
+        protected override bool IsResizable
+        {
+            get { return mbIsResizable; }
+        }
 
-            return instance;
+        protected override Vector2 InitialSize
+        {
+            get { return new Vector2(MARKDOWN_DIALOG_WIDTH, MARKDOWN_DIALOG_HEIGHT); }
+        }
+
+        protected override Vector2 MinimumSize
+        {
+            get { return new Vector2(MARKDOWN_DIALOG_MIN_WIDTH, MARKDOWN_DIALOG_MIN_HEIGHT); }
         }
 
         protected override string GetTitle()
         {
-            if (mShowCreateAttributeView)
+            if (mbIsCreateAttributeViewShown)
                 return PlasticLocalization.Name.CreateAttribute.GetString();
 
-            if (mIsEditingAttribute)
+            if (mAttributeToEdit != null)
                 return PlasticLocalization.Name.EditAttributeTitle.GetString();
 
             return PlasticLocalization.Name.ApplyAttribute.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            if (mShowCreateAttributeView)
-                return PlasticLocalization.Name.CreateAttributeExplanation.GetString(mRepSpec);
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.ApplyButton.GetString(), OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButton_Clicked);
+            mNewAttributeButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.New.GetString(), NewAttributeButton_Clicked);
 
-            return PlasticLocalization.Name.ApplyAttributeExplanation.GetString();
-        }
+            AddButtons(mOkButton, mCancelButton);
 
-        internal override void OkButtonAction()
-        {
-            if (mShowCreateAttributeView)
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton, mCancelButton, mNewAttributeButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            mApplyAttributeView = new ApplyAttributeView(
+                mRepSpec,
+                mAttributeToEdit,
+                mbIsResizable,
+                mNewAttributeButton,
+                mProgressControls,
+                this);
+            mCreateAttributeView = new CreateAttributeView(
+                mRepSpec, mWorkspaceWindow, mApplyAttributeView, mProgressControls, this);
+
+            AddComponents(mApplyAttributeView, mCreateAttributeView);
+
+            AddControlConsumingEnterKey(mApplyAttributeView.AttributeValueMarkdownField);
+            AddControlConsumingEnterKey(mCreateAttributeView.CommentField);
+
+            ToggleCreateAttributeView(false);
+
+            if (mAttributeToEdit != null)
             {
-                mCreateAttributeView.OkButtonAction();
+                mApplyAttributeView.LoadAttributeToEdit();
                 return;
             }
 
-            mApplyAttributeView.OkButtonAction();
+            ApplyAttributeDialogOperations.LoadAttributes(
+                mRepSpec, mProgressControls, mApplyAttributeView);
         }
 
-        internal override void CancelButtonAction()
+        void ApplyAttributeView.IDialogLayout.ApplyMarkdownLayout()
         {
-            if (mShowCreateAttributeView)
+            mbIsResizable = true;
+
+            SetResizable();
+        }
+
+        void ApplyAttributeView.IDialogLayout.ApplyPlainLayout()
+        {
+            mbIsResizable = false;
+
+            SetFitToContent();
+        }
+
+        void OnDisable()
+        {
+            if (mApplyAttributeView == null)
+                return;
+
+            mApplyAttributeView.OnDisable();
+        }
+
+        void OkButton_Clicked()
+        {
+            if (mbIsCreateAttributeViewShown)
+            {
+                mCreateAttributeView.CreateAttribute();
+                return;
+            }
+
+            ApplyAttributeValidation.Validation(
+                GetApplyAttributeData(), this, mProgressControls);
+        }
+
+        void CancelButton_Clicked()
+        {
+            if (mbIsCreateAttributeViewShown)
             {
                 ToggleCreateAttributeView(false);
                 return;
             }
 
-            base.CancelButtonAction();
+            CancelButtonAction();
         }
 
-        internal void ToggleCreateAttributeView(bool show)
+        void NewAttributeButton_Clicked()
         {
-            mShowCreateAttributeView = show;
-
-            mOkButtonText = mShowCreateAttributeView ?
-                PlasticLocalization.Name.CreateButton.GetString() :
-                PlasticLocalization.Name.ApplyButton.GetString();
-            mCancelButtonText = mShowCreateAttributeView ?
-                PlasticLocalization.Name.BackButton.GetString() :
-                PlasticLocalization.Name.CancelButton.GetString();
-
-            UnityInternals.UnityEditor.EditorGUI.activeEditor?.EndEditing();
+            ToggleCreateAttributeView(true);
         }
 
-        protected override void DoComponentsArea()
+        string GetExplanation()
         {
-            // HACK: GetTitle is not called once the dialog is shown
-            titleContent.text = GetTitle();
+            if (mbIsCreateAttributeViewShown)
+                return PlasticLocalization.Name.CreateAttributeExplanation.GetString(mRepSpec);
 
-            if (mShowCreateAttributeView)
-            {
-                mCreateAttributeView.OnGUI();
-                return;
-            }
+            return PlasticLocalization.Name.ApplyAttributeExplanation.GetString();
+        }
 
-            mApplyAttributeView.OnGUI();
+        ApplyAttributeData GetApplyAttributeData()
+        {
+            return new ApplyAttributeData(
+                mApplyAttributeView.SelectedAttributeName,
+                mApplyAttributeView.GetCurrentValue());
+        }
+
+        static ApplyAttributeData RunDialog(
+            AttributeDataDialog dialog, EditorWindow parentWindow)
+        {
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
+
+            ApplyAttributeData result = dialog.GetApplyAttributeData();
+            result.Result = dialogResult == ResponseType.Ok;
+            return result;
         }
 
         ApplyAttributeView mApplyAttributeView;
         CreateAttributeView mCreateAttributeView;
+        Button mOkButton;
+        Button mCancelButton;
+        Button mNewAttributeButton;
+        ProgressControlsForDialogs mProgressControls;
 
+        AttributeRealizationInfo mAttributeToEdit;
         RepositorySpec mRepSpec;
+        IWorkspaceWindow mWorkspaceWindow;
+        bool mbIsCreateAttributeViewShown;
+        bool mbIsResizable;
 
-        bool mIsEditingAttribute;
-        bool mShowCreateAttributeView;
+        const float MARKDOWN_DIALOG_WIDTH = 720f;
+        const float MARKDOWN_DIALOG_HEIGHT = 540f;
+        const float MARKDOWN_DIALOG_MIN_WIDTH = 640f;
+        const float MARKDOWN_DIALOG_MIN_HEIGHT = 480f;
     }
 }

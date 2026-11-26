@@ -4,7 +4,7 @@ using Codice.CM.Common;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews.Labels;
-using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
 {

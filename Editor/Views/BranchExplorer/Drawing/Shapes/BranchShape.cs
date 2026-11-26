@@ -42,6 +42,21 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
         internal override bool HasContextMenu() => true;
 
+        internal override void UpdateOpacity()
+        {
+            if (!BranchDrawInfo.IsHidden)
+                return;
+
+            style.opacity = IsSelected ? 1 : HIDDEN_BRANCH_OPACITY;
+
+            // the caption is dimmed after the branch selection, not its own
+            BranchCaptionShape captionShape = BranchCaptionShape.FindForBranch(
+                GetFirstAncestorOfType<VirtualCanvas>(), BranchDrawInfo);
+
+            if (captionShape != null)
+                captionShape.UpdateOpacity();
+        }
+
         public override bool ContainsPoint(Vector2 localPoint)
         {
             if (!DisplayOptions.DisplayBranches)
@@ -182,5 +197,6 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         readonly ColorProvider mColorProvider;
 
         const float HoverBrightenAmount = 0.08f;
+        const float HIDDEN_BRANCH_OPACITY = 0.4f;
     }
 }

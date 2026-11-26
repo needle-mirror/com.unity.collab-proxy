@@ -7,8 +7,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
 {
     // Sorts top-level items by their natural scene/prefab hierarchy order
     // (DFS over scene roots and their children). Without this pass, items
-    // come out in the unspecified order LoadSerializedFileAndForget returns
-    // objects in, not the order the user sees in the Unity Hierarchy panel.
+    // come out in the order the diff builders emit them in, which is not the
+    // order the user sees in the Unity Hierarchy panel.
     // Items whose object is not part of the hierarchy (settings, etc.) land
     // at the end, preserving their relative input order.
     internal static class HierarchyOrderSorting
@@ -77,7 +77,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
 
             foreach (UnityEngine.Object[] objects in objectArrays)
             {
-                foreach (GameObject root in CollectRootGameObjects(objects))
+                foreach (GameObject root in SceneRootsReader.ReadRootGameObjects(objects))
                     VisitGameObjectDfs(root, result, ref counter);
             }
 
@@ -107,28 +107,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
                 if (child != null)
                     VisitGameObjectDfs(child.gameObject, result, ref counter);
             }
-        }
-
-        static List<GameObject> CollectRootGameObjects(UnityEngine.Object[] objects)
-        {
-            UnityEngine.Object sceneRoots = SceneRootsReader.Find(objects);
-            if (sceneRoots != null)
-                return SceneRootsReader.ReadRootGameObjects(sceneRoots);
-
-            // Prefab (no SceneRoots) — fall back to Transforms with no parent.
-            List<GameObject> roots = new List<GameObject>();
-            foreach (UnityEngine.Object obj in objects)
-            {
-                if (!(obj is Transform t))
-                    continue;
-                if (t.parent != null)
-                    continue;
-                if (t.gameObject == null)
-                    continue;
-
-                roots.Add(t.gameObject);
-            }
-            return roots;
         }
     }
 }

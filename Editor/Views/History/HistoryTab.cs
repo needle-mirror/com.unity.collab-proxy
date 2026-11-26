@@ -4,8 +4,9 @@ using System.IO;
 using System.Linq;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using Codice.Client.Common;
@@ -23,7 +24,9 @@ using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
 
 using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using GluonRevertOperation = GluonGui.WorkspaceWindow.Views.Details.History.RevertOperation;
@@ -41,8 +44,16 @@ namespace Unity.PlasticSCM.Editor.Views.History
         IOpenMenuOperations,
         IHistoryViewMenuOperations
     {
-        internal HistoryListView Table { get { return mHistoryListView; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
+        internal PlasticTable<RepObjectInfo> Table { get { return mTable; } }
         internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+        internal Button CloseButton { get { return mCloseButton; } }
+        internal Label TitleLabel { get { return mTitleLabel; } }
+
+        internal VisualElement Root { get { return mRoot; } }
 
         internal HistoryTab(
             WorkspaceInfo wkInfo,
@@ -55,7 +66,8 @@ namespace Unity.PlasticSCM.Editor.Views.History
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
             IGetUVCSWindow parentWindow,
-            bool isGluonMode)
+            bool isGluonMode,
+            Action closeViewAction)
         {
             mWkInfo = wkInfo;
             mViewHost = viewHost;
@@ -69,13 +81,17 @@ namespace Unity.PlasticSCM.Editor.Views.History
             mParentWindow = parentWindow;
             mIsGluonMode = isGluonMode;
 
-            BuildComponents(wkInfo);
-
             mProgressControls = new ProgressControlsForViews();
+
+            mDelayedSelectionRunner = new DelayedActionBySecondsRunner(
+                OnDelayedSelectionChanged, UnityConstants.SELECTION_DELAYED_INPUT_ACTION_INTERVAL);
+
+            mMenu = new HistoryListViewMenu(this, this, this);
+
+            BuildComponents(closeViewAction);
 
             mHistoryViewLogic = new HistoryViewLogic(
                 wkInfo, this, mProgressControls);
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
         }
 
         internal void RefreshForItem(
@@ -89,29 +105,25 @@ namespace Unity.PlasticSCM.Editor.Views.History
             mPath = path;
             mIsDirectory = isDirectory;
 
-            // IMPORTANT: Clear selection before populating the list, 
-            // so UpdateData's HasSelection() check falls through to
-            // SelectFirstRow, which fires the selection-changed event 
-            //and updates the diff window with the new item's first revision.
-            mHistoryListView.SetSelection(new List<int>());
+            mTitleLabel.text = GetViewTitle(mPath);
+
+            mTable.ListView.ClearSelection();
 
             ((IRefreshableView)this).Refresh();
         }
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTable.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mHistoryListView.multiColumnHeader.state,
-                UnityConstants.HISTORY_TABLE_SETTINGS_NAME);
+            UnRegisterEvents();
 
             GetWindowIfOpened.Diff()?.ClearIfShownFrom(DiffSource.History);
         }
@@ -124,32 +136,8 @@ namespace Unity.PlasticSCM.Editor.Views.History
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
-        }
 
-        internal void OnGUI(Action closeViewAction)
-        {
-            DoActionsToolbar(
-                mProgressControls,
-                mSearchField,
-                mHistoryListView,
-                GetViewTitle(mPath),
-                this,
-                closeViewAction);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            DoHistoryArea(
-                mHistoryListView,
-                mEmptyStatePanel,
-                mProgressControls.IsOperationRunning());
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+            UpdateProgressOverlay();
         }
 
         internal void SetLaunchToolForTesting(
@@ -174,29 +162,26 @@ namespace Unity.PlasticSCM.Editor.Views.History
             long loadedRevisionId,
             WorkspaceUIConfiguration config)
         {
-            mHistoryListView.BuildModel(mRepSpec, list, loadedRevisionId);
+            mRevisions = list.GetRevisions();
+            mLoadedRevisionId = loadedRevisionId;
 
-            mHistoryListView.Refilter();
-
-            mHistoryListView.Sort();
-
-            mHistoryListView.Reload();
-
-            if (!mHistoryListView.HasSelection())
-                TableViewOperations.SelectFirstRow(mHistoryListView);
+            ((IPlasticTable<RepObjectInfo>)mTable).FillEntriesAndSelectRows(
+                mRevisions,
+                mTable.GetSelectedRows(),
+                mFilterEntry.GetText());
         }
 
         long HistoryListViewMenu.IMenuOperations.GetSelectedChangesetId()
         {
-            return HistorySelection.GetSelectedChangesetId(mHistoryListView);
+            return GetSelectedChangesetId();
         }
 
         SelectedHistoryGroupInfo IHistoryViewMenuOperations.GetSelectedHistoryGroupInfo()
         {
             return SelectedHistoryGroupInfo.BuildFromSelection(
-                HistorySelection.GetSelectedRepObjectInfos(mHistoryListView),
-                HistorySelection.GetSelectedHistoryRevisions(mHistoryListView),
-                mHistoryListView.GetLoadedRevisionId(),
+                mTable.GetSelectedRows(),
+                GetSelectedHistoryRevisions(),
+                mLoadedRevisionId,
                 mIsDirectory);
         }
 
@@ -205,20 +190,16 @@ namespace Unity.PlasticSCM.Editor.Views.History
             OpenRevisionOperation.Open(
                 mRepSpec,
                 Path.GetFileName(mPath),
-                HistorySelection.GetSelectedHistoryRevisions(
-                    mHistoryListView));
+                GetSelectedHistoryRevisions());
         }
 
         void IOpenMenuOperations.OpenWith()
         {
-            List<HistoryRevision> revisions = HistorySelection.
-                GetSelectedHistoryRevisions(mHistoryListView);
-
             OpenRevisionOperation.OpenWith(
                 mRepSpec,
                 FileSystemOperation.GetExePath(),
                 Path.GetFileName(mPath),
-                revisions);
+                GetSelectedHistoryRevisions());
         }
 
         void IOpenMenuOperations.OpenWithCustom(string exePath, string args)
@@ -235,8 +216,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
                 mRepSpec,
                 TrackFeatureUseEvent.Features.UnityPackage.SaveRevisionFromFileHistory);
 
-            HistoryRevision revision = HistorySelection.
-                GetSelectedHistoryRevision(mHistoryListView);
+            HistoryRevision revision = GetSelectedHistoryRevision();
 
             string defaultFileName = DefaultRevisionName.Get(
                 Path.GetFileName(mPath), revision.ChangeSet);
@@ -256,12 +236,11 @@ namespace Unity.PlasticSCM.Editor.Views.History
 
         void IHistoryViewMenuOperations.DiffWithPrevious()
         {
-            HistoryRevision revision = HistorySelection.
-                GetSelectedHistoryRevision(mHistoryListView);
+            HistoryRevision revision = GetSelectedHistoryRevision();
 
             IUnityDiffWindow diffWindow = ShowWindow.Diff();
             diffWindow.ShowDiffFromHistory(
-                mHistoryListView.GetRevisionFromId(revision.ParentRevisionId),
+                GetRevisionFromId(revision.ParentRevisionId),
                 revision,
                 mRepSpec,
                 mPath,
@@ -321,8 +300,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
             out HistoryRevision leftRevision,
             out HistoryRevision rightRevision)
         {
-            List<HistoryRevision> revisions = HistorySelection.
-                GetSelectedHistoryRevisions(mHistoryListView);
+            List<HistoryRevision> revisions = GetSelectedHistoryRevisions();
 
             bool areReversed = revisions[0].Id > revisions[1].Id;
 
@@ -332,20 +310,17 @@ namespace Unity.PlasticSCM.Editor.Views.History
 
         void IHistoryViewMenuOperations.DiffChangeset()
         {
-            long changeset = HistorySelection.GetSelectedChangesetId(mHistoryListView);
-
             LaunchDiffOperations.DiffChangeset(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
                 mRepSpec,
-                changeset,
+                GetSelectedChangesetId(),
                 mIsGluonMode);
         }
 
         void IHistoryViewMenuOperations.RevertToThisRevision()
         {
-            HistoryRevision revision = HistorySelection.
-                GetSelectedHistoryRevision(mHistoryListView);
+            HistoryRevision revision = GetSelectedHistoryRevision();
 
             string fullPath = GetFullPath(mWkInfo.ClientPath, mPath);
 
@@ -379,11 +354,6 @@ namespace Unity.PlasticSCM.Editor.Views.History
                 () => RefreshAsset.UnityAssetDatabase(mAssetStatusCache));
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
-        {
-            mHistoryListView.SetFocusAndEnsureSelectedItem();
-        }
-
         static string GetFullPath(string wkPath, string path)
         {
             if (PathHelper.IsContainedOn(path, wkPath))
@@ -393,70 +363,77 @@ namespace Unity.PlasticSCM.Editor.Views.History
                 wkPath, path, Path.DirectorySeparatorChar);
         }
 
-        static void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            SearchField searchField,
-            HistoryListView historyListView,
-            string viewTitle,
-            IRefreshableView view,
-            Action closeViewAction)
+        void RegisterEvents()
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            mTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mTable.ListView.itemsChosen += OnTableItemsChosen;
+            mTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mCloseButton.RegisterCallback<MouseEnterEvent>(OnCloseButtonMouseEnter);
+            mCloseButton.RegisterCallback<MouseLeaveEvent>(OnCloseButtonMouseLeave);
 
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
-
-            GUILayout.Label(
-                viewTitle,
-                UnityStyles.HistoryTab.HeaderLabel);
-
-           GUILayout.FlexibleSpace();
-
-            DrawSearchField.For(
-                searchField,
-                historyListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            if (GUILayout.Button(
-                Images.GetCloseIcon(),
-                UnityStyles.CloseViewIconButtonStyle))
-            {
-                closeViewAction();
-            }
-
-            EditorGUILayout.EndHorizontal();
+            mFilterEntry.RegisterEvents();
         }
 
-        void DoHistoryArea(
-            HistoryListView historyListView,
-            EmptyStatePanel emptyStatePanel,
-            bool isOperationRunning)
+        void UnRegisterEvents()
         {
-            GUI.enabled = !isOperationRunning;
+            mTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mCloseButton.UnregisterCallback<MouseEnterEvent>(OnCloseButtonMouseEnter);
+            mCloseButton.UnregisterCallback<MouseLeaveEvent>(OnCloseButtonMouseLeave);
 
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
+            mFilterEntry.UnRegisterEvents();
+        }
 
-            historyListView.OnGUI(rect);
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
+        {
+            mDelayedSelectionRunner.Run();
+        }
 
-            if (Event.current.type == EventType.Layout)
-                mShouldShowEmptyState = !emptyStatePanel.IsEmpty();
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            OnRowDoubleClickAction();
+        }
 
-            if (mShouldShowEmptyState)
-                emptyStatePanel.OnGUI(rect);
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            if (mTable.GetSelectedRowsCount() == 0)
+                return;
 
-            GUI.enabled = true;
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            if (mTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.ContextRequested(mTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void OnItemsChanged(IEnumerable<RepObjectInfo> items)
+        {
+            mEmptyStatePanel.UpdateContent(items.Any() ?
+                string.Empty :
+                PlasticLocalization.Name.NoRevisionsMatchingFilters.GetString());
+
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
         }
 
         void OnDelayedSelectionChanged()
         {
-            List<RepObjectInfo> selection =
-                HistorySelection.GetSelectedRepObjectInfos(mHistoryListView);
+            List<RepObjectInfo> selection = mTable.GetSelectedRows();
 
             if (selection.Count == 0)
                 return;
@@ -490,7 +467,7 @@ namespace Unity.PlasticSCM.Editor.Views.History
             if (lastSelectedObject is HistoryRevision historyRevision)
             {
                 diffWindow.ShowDiffFromHistory(
-                    mHistoryListView.GetRevisionFromId(historyRevision.ParentRevisionId),
+                    GetRevisionFromId(historyRevision.ParentRevisionId),
                     historyRevision,
                     mRepSpec,
                     mPath,
@@ -502,29 +479,23 @@ namespace Unity.PlasticSCM.Editor.Views.History
 
             if (lastSelectedObject is MoveRealizationInfo moveRealizationInfo)
             {
-                diffWindow?.ShowMoveRealizationInfo(moveRealizationInfo);
+                diffWindow.ShowMoveRealizationInfo(moveRealizationInfo);
                 return;
             }
 
             if (lastSelectedObject is RemovedRealizationInfo)
             {
-                diffWindow?.ShowRemovedRealizationInfo();
+                diffWindow.ShowRemovedRealizationInfo();
                 return;
             }
         }
 
         void OnRowDoubleClickAction()
         {
-            if (mHistoryListView.GetSelection().Count != 1)
+            if (mTable.GetSelectedRowsCount() != 1)
                 return;
 
-            List<RepObjectInfo> selection =
-                HistorySelection.GetSelectedRepObjectInfos(mHistoryListView);
-
-            if (selection.Count == 0)
-                return;
-
-            RepObjectInfo selectedObject = selection[0];
+            RepObjectInfo selectedObject = mTable.GetSelectedRow();
 
             if (selectedObject is HistoryRevision selectedRevision)
             {
@@ -551,16 +522,50 @@ namespace Unity.PlasticSCM.Editor.Views.History
             }
         }
 
-        void OnItemsChangedAction(IEnumerable<RepObjectInfo> items)
+        List<HistoryRevision> GetSelectedHistoryRevisions()
         {
-            if (items.Count() > 0)
+            return mTable.GetSelectedRows().OfType<HistoryRevision>().ToList();
+        }
+
+        HistoryRevision GetSelectedHistoryRevision()
+        {
+            List<HistoryRevision> revisions = GetSelectedHistoryRevisions();
+
+            if (revisions.Count == 0)
+                return null;
+
+            return revisions[0];
+        }
+
+        long GetSelectedChangesetId()
+        {
+            foreach (RepObjectInfo info in mTable.GetSelectedRows())
             {
-                mEmptyStatePanel.UpdateContent(string.Empty);
-                return;
+                if (info is HistoryRevision)
+                    return ((HistoryRevision)info).ChangeSet;
+
+                if (info is MoveRealizationInfo)
+                    return ((MoveRealizationInfo)info).DstDirRev.Changeset;
+
+                if (info is RemovedRealizationInfo)
+                    return ((RemovedRealizationInfo)info).DirRev.Changeset;
             }
 
-            mEmptyStatePanel.UpdateContent(
-                PlasticLocalization.Name.NoRevisionsMatchingFilters.GetString());
+            return -1;
+        }
+
+        HistoryRevision GetRevisionFromId(long revisionId)
+        {
+            return mRevisions.SingleOrDefault(r => r.Id == revisionId) as HistoryRevision;
+        }
+
+        void UpdateProgressOverlay()
+        {
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
+
+            mTable.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
         }
 
         static string GetViewTitle(string path)
@@ -573,43 +578,140 @@ namespace Unity.PlasticSCM.Editor.Views.History
                 Path.GetFileName(path));
         }
 
-        void BuildComponents(WorkspaceInfo wkInfo)
+        void BuildComponents(Action closeViewAction)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
+            string wkPath = mWkInfo.ClientPath;
 
-            HistoryListHeaderState headerState =
-                HistoryListHeaderState.GetDefault();
-            TreeHeaderSettings.Load(headerState,
-                UnityConstants.HISTORY_TABLE_SETTINGS_NAME,
-                (int)HistoryListColumn.CreationDate,
-                false);
+            mTable = new PlasticTable<RepObjectInfo>(
+                HistoryTableDefinition.BuildColumns(),
+                HistoryTableDefinition.BuildCellRenderFunction(
+                    wkPath,
+                    () => mRepSpec,
+                    () => mLoadedRevisionId,
+                    () => mTable.RefreshRows()),
+                HistoryTableDefinition.GetRowKey,
+                HistoryTableDefinition.BuildColumnComparers(wkPath, () => mRepSpec),
+                HistoryTableDefinition.BuildFilterFunction(wkPath, () => mRepSpec),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: HistoryTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.HISTORY_TABLE_NAME,
+                legacySettingsName: UnityConstants.HISTORY_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    HistoryTableDefinition.BuildLegacyColumnNamesByIndex(),
+                defaultSelectionFunc: row => true,
+                afterItemsChangedAction: OnItemsChanged,
+                bCanHideFirstColumn: true);
 
-            mHistoryListView = new HistoryListView(
-                wkInfo.ClientPath,
-                headerState,
-                new HistoryListViewMenu(this, this, this),
-                HistoryListHeaderState.GetColumnNames(),
-                OnDelayedSelectionChanged,
-                OnRowDoubleClickAction,
-                afterItemsChangedAction: OnItemsChangedAction);
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
 
-            mHistoryListView.Reload();
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<RepObjectInfo>(mTable, mRoot);
+
+            mRoot.Add(BuildToolbar(closeViewAction));
+            mRoot.Add(content);
+
+            RegisterEvents();
         }
 
-        bool mShouldShowEmptyState;
+        VisualElement BuildToolbar(Action closeViewAction)
+        {
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
+
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mTitleLabel = new Label();
+            mTitleLabel.style.color = UnityStyles.Colors.TreeLabel;
+            mTitleLabel.style.fontSize = TITLE_FONT_SIZE;
+            mTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            mTitleLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+            mTitleLabel.style.alignSelf = Align.Center;
+            mTitleLabel.style.marginLeft = TITLE_LEFT_MARGIN;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            mCloseButton = BuildCloseButton(closeViewAction);
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mTitleLabel);
+            toolbar.Add(spacer);
+            toolbar.Add(mFilterEntry.SearchField);
+            toolbar.Add(mCloseButton);
+
+            return toolbar;
+        }
+
+        static Button BuildCloseButton(Action closeViewAction)
+        {
+            Button result = ControlBuilder.Button.CreateImageButton(
+                Images.GetCloseIcon(),
+                string.Empty,
+                closeViewAction);
+            result.style.width = CLOSE_BUTTON_SIZE;
+            result.style.height = CLOSE_BUTTON_SIZE;
+            result.style.alignSelf = Align.Center;
+            result.style.backgroundColor = Color.clear;
+            result.style.borderTopWidth = 0;
+            result.style.borderBottomWidth = 0;
+            result.style.borderLeftWidth = 0;
+            result.style.borderRightWidth = 0;
+            result.style.paddingLeft = CLOSE_BUTTON_PADDING;
+            result.style.paddingRight = CLOSE_BUTTON_PADDING;
+            result.style.paddingTop = CLOSE_BUTTON_PADDING;
+            result.style.paddingBottom = CLOSE_BUTTON_PADDING;
+            return result;
+        }
+
+        static void OnCloseButtonMouseEnter(MouseEnterEvent evt)
+        {
+            ((VisualElement)evt.currentTarget).style.backgroundColor = StyleKeyword.Null;
+        }
+
+        static void OnCloseButtonMouseLeave(MouseLeaveEvent evt)
+        {
+            ((VisualElement)evt.currentTarget).style.backgroundColor = Color.clear;
+        }
+
         bool mIsDirectory;
         long mItemId;
+        long mLoadedRevisionId;
         string mPath;
         RepositorySpec mRepSpec;
+        List<RepObjectInfo> mRevisions = new List<RepObjectInfo>();
 
-        SearchField mSearchField;
-        HistoryListView mHistoryListView;
+        PlasticTable<RepObjectInfo> mTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        Label mTitleLabel;
+        Button mCloseButton;
+        FilterEntry<RepObjectInfo> mFilterEntry;
 
         LaunchTool.IProcessExecutor mProcessExecutor;
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
 
-        readonly EmptyStatePanel mEmptyStatePanel;
+        readonly DelayedActionBySecondsRunner mDelayedSelectionRunner;
+        readonly HistoryListViewMenu mMenu;
         readonly HistoryViewLogic mHistoryViewLogic;
         readonly ProgressControlsForViews mProgressControls;
         readonly bool mIsGluonMode;
@@ -621,5 +723,10 @@ namespace Unity.PlasticSCM.Editor.Views.History
         readonly IWorkspaceWindow mWorkspaceWindow;
         readonly ViewHost mViewHost;
         readonly WorkspaceInfo mWkInfo;
+
+        const int TITLE_FONT_SIZE = 12;
+        const int TITLE_LEFT_MARGIN = 6;
+        const int CLOSE_BUTTON_SIZE = 20;
+        const int CLOSE_BUTTON_PADDING = 2;
     }
 }

@@ -46,6 +46,9 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
             ViewHost viewHost,
             WorkspaceWindow workspaceWindow,
             CheckIncomingChanges.IUpdateIncomingChanges updateIncomingChanges,
+            IncomingChangesViewLogic.IApplyWorkspaceLocalChanges applyWorkspaceLocalChanges,
+            IncomingChangesViewLogic.IOutOfDateItemsOperations outOfDateItemsOperations,
+            IncomingChangesViewLogic.IGetWorkingBranch getWorkingBranch,
             IAssetStatusCache assetStatusCache,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             PendingChangesUpdater pendingChangesUpdater,
@@ -88,15 +91,27 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
                 mIncomingChangesUpdater,
                 updateIncomingChanges,
                 workspaceWindow.GluonProgressOperationHandler, workspaceWindow,
-                new IncomingChangesViewLogic.ApplyGluonWorkspaceLocalChanges(),
-                new IncomingChangesViewLogic.OutOfDateItemsOperations(),
-                new IncomingChangesViewLogic.GetWorkingBranch(),
+                applyWorkspaceLocalChanges,
+                outOfDateItemsOperations,
+                getWorkingBranch,
                 new IncomingChangesViewLogic.ResolveUserName(),
                 new ResolveChangeset(),
                 NewChangesInWk.Build(wkInfo, new BuildWorkspacekIsRelevantNewChange()),
                 null);
 
             mIncomingChangesViewLogic.Refresh();
+        }
+
+        internal void ProcessMergesForTesting()
+        {
+            ProcessMerges(
+                mShowDownloadPlasticExeWindow,
+                mIncomingChangesViewLogic,
+                mIncomingChangesTreeView,
+                mWkInfo,
+                RefreshAsset.BeforeLongAssetOperation,
+                AfterProcessMerges,
+                MergeSuccessfullyFinished);
         }
 
         bool IIncomingChangesTab.IsVisible
@@ -132,7 +147,7 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
             mProgressControls.UpdateProgress(mParentWindow.Get());
         }
 
-        void IIncomingChangesTab.OnGUI()
+        internal void OnGUI()
         {
             DoActionsToolbar(
                 mSearchField,
@@ -569,6 +584,28 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
 
             if (DrawActionButton.For(processMergesButtonText))
             {
+                ProcessMerges(
+                    showDownloadPlasticExeWindow,
+                    incomingChangesViewLogic,
+                    incomingChangesTreeView,
+                    wkInfo,
+                    beforeProcessMergesAction,
+                    afterProcessMergesAction,
+                    successProcessMergesAction);
+            }
+
+            GUI.enabled = true;
+        }
+
+        static void ProcessMerges(
+            LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
+            IncomingChangesViewLogic incomingChangesViewLogic,
+            IncomingChangesTreeView incomingChangesTreeView,
+            WorkspaceInfo wkInfo,
+            Action beforeProcessMergesAction,
+            EndOperationDelegateForUpdateProgress afterProcessMergesAction,
+            Action successProcessMergesAction)
+        {
                 List<IncomingChangeInfo> incomingChanges =
                     incomingChangesViewLogic.GetCheckedChanges();
 
@@ -579,14 +616,12 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
 
                 incomingChangesViewLogic.ProcessMergesForItems(
                     incomingChanges,
-                    PlasticExeLauncher.BuildForResolveConflicts(wkInfo, true, showDownloadPlasticExeWindow),
+                PlasticExeLauncher.BuildForResolveConflicts(
+                    wkInfo, true, showDownloadPlasticExeWindow),
                     beforeProcessMergesAction,
                     afterProcessMergesAction,
                     successProcessMergesAction);
             }
-
-            GUI.enabled = true;
-        }
 
         static bool DoCancelMergesButton(
             bool isEnabled,
@@ -705,11 +740,9 @@ namespace Unity.PlasticSCM.Editor.Views.IncomingChanges.Gluon
 
         void NotifySuccessInStatusBar()
         {
-            mWindowStatusBar.Notify(
-                new GUIContentNotification(
-                    PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString()),
-                MessageType.None,
-                Images.GetStepOkIcon());
+            mWindowStatusBar.NotifyMessage(
+                PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString(),
+                Images.GetStatusBarSuccessIcon());
             mIsUpdateSuccessful = false;
         }
 

@@ -11,6 +11,7 @@ using Unity.PlasticSCM.Editor.Diff.Asset.Common.Property;
 using Unity.PlasticSCM.Editor.Diff.Asset.Content.Property;
 using Unity.PlasticSCM.Editor.Diff.Asset.Content.UnityObject;
 using Unity.PlasticSCM.Editor.Diff.Asset.Content.Filtering;
+using Unity.PlasticSCM.Editor.Diff.Asset.Content.ScriptableSingletonFile;
 using Unity.PlasticSCM.Editor.Diff.Asset.Content.Search;
 using Unity.PlasticSCM.Editor.Diff.Purged;
 using Unity.PlasticSCM.Editor.Diff.Text;
@@ -22,11 +23,14 @@ using UnityEngine.UIElements;
 using XDiffGui;
 
 using Unity.PlasticSCM.Editor.Diff.Asset.Common;
+using Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject;
 
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
 {
     internal class AssetContentControl : VisualElement, IBigFilePanelListener
     {
+        internal IReadOnlyList<ObjectContent> ObjectContents => mObjectContents;
+
         internal AssetContentControl(
             IBigFileDownloader bigFileDownloader,
             IBigFileChecker bigFileChecker)
@@ -143,22 +147,21 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
                 ? SnapshotExpansionState()
                 : null;
 
-            bool isMetaContent = MetaPath.IsMetaPath(file);
+            SerializedFileKind fileKind = SerializedFileType.GetKind(
+                file, out string singletonClassName);
 
-            mObjectContents = isMetaContent
-                ? MetaFileContents.BuildContentData(file)
-                : UnityObjectContents.BuildContentData(file);
+            mObjectContents = BuildObjectContents(file, fileKind, singletonClassName);
 
             ApplyExpansionState(previousCache);
 
-            UpdateAvailableFilters(isMetaContent);
+            UpdateAvailableFilters(fileKind != SerializedFileKind.UnityObject);
 
             RebuildVisibleRows();
         }
 
-        void UpdateAvailableFilters(bool isMetaContent)
+        void UpdateAvailableFilters(bool isYamlContent)
         {
-            if (isMetaContent)
+            if (isYamlContent)
             {
                 mToolbarPanel.UpdateAvailableFilters(null, null, show: false);
                 return;
@@ -168,6 +171,21 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content
                 ObjectContentOptions.ExtractGameObjects(mObjectContents, GetGameObjectIcon),
                 ObjectContentOptions.ExtractTypes(mObjectContents, GetObjectIcon),
                 show: true);
+        }
+
+        static List<ObjectContent> BuildObjectContents(
+            string file, SerializedFileKind fileKind, string singletonClassName)
+        {
+            switch (fileKind)
+            {
+                case SerializedFileKind.Meta:
+                    return MetaFileContents.BuildContentData(file);
+                case SerializedFileKind.ScriptableSingleton:
+                    return ScriptableSingletonContents.BuildContentData(
+                        file, singletonClassName);
+                default:
+                    return UnityObjectContents.BuildContentData(file);
+            }
         }
 
         static UnityEngine.Texture GetGameObjectIcon(ObjectContent content)

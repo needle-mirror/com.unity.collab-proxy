@@ -34,6 +34,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
         void CreateGUI()
         {
+            if (mUVCSPlugin == null)
+                return;
+
             mMainView = new VisualElement();
             mMainView.style.flexGrow = 1;
 
@@ -50,6 +53,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
         void OnEnable()
         {
+            if (!UVCSPluginIsEnabledPreference.IsEnabled())
+            {
+                CloseWindowIfOpened.OnNextUpdate(this);
+                return;
+            }
+
             mUVCSPlugin = UVCSPlugin.Instance;
             titleContent.image = Images.GetBranchExplorerIcon();
 
@@ -99,7 +108,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             if (mGameInstallation != null)
                 mGameInstallation.Dispose();
 
-            CloseWindowIfOpened.BranchExplorerOptions();
+            if (!IsAnotherBranchExplorerWindowOpen())
+                CloseWindowIfNotMaximized.BranchExplorerOptions();
 
             if (mBranchExplorerView != null)
                 mBranchExplorerView.Dispose();
@@ -129,7 +139,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                     PlasticGui.Plastic.WebRestAPI,
                     mProcessExecutor,
                     mShowDownloadPlasticExeWindow,
-                    this);
+                    this,
+                    mUVCSPlugin.MergeRequestLoader);
 
             mMainView.Clear();
             mMainView.Add(mBranchExplorerView);
@@ -149,6 +160,18 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         void OnCreateWorkspaceButtonClicked()
         {
             ShowWindow.UVCS();
+        }
+
+        bool IsAnotherBranchExplorerWindowOpen()
+        {
+            foreach (BranchExplorerWindow openWindow in
+                Resources.FindObjectsOfTypeAll<BranchExplorerWindow>())
+            {
+                if (openWindow != this)
+                    return true;
+            }
+
+            return false;
         }
 
         Game.Launcher mGameInstallation;

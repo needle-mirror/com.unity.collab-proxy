@@ -1,0 +1,3 @@
+.unity-multi-column-view__header-container {
+    flex-shrink: 0;
+}

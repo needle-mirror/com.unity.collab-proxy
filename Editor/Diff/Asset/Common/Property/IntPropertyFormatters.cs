@@ -225,8 +225,10 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.Property
                 value => FormatEnum(typeof(Camera.FieldOfViewAxis), value));
             Add(registry, typeof(Camera), "m_GateFitMode",
                 value => FormatEnum(typeof(Camera.GateFitMode), value));
+#pragma warning disable CS0618 // Type or member is obsolete
             Add(registry, typeof(Camera), "m_RenderingPath",
                 value => FormatEnum(typeof(RenderingPath), value));
+#pragma warning restore CS0618
             Add(registry, typeof(Camera), "m_TargetEye",
                 value => FormatEnum(typeof(StereoTargetEyeMask), value));
             Add(registry, typeof(Camera), "m_ClearFlags",

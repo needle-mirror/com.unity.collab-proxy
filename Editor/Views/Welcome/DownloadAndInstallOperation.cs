@@ -1,6 +1,7 @@
-﻿using System.Diagnostics;
+﻿using System;
+using System.Diagnostics;
 using System.IO;
-using System.Net;
+using System.Net.Http;
 using System.Threading;
 
 using Codice.Client.Common.Threading;
@@ -11,7 +12,6 @@ using PlasticGui;
 using PlasticGui.WorkspaceWindow;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.WebApi;
 using ProgressControlsForDialogs = Unity.PlasticSCM.Editor.UI.UIElements.ProgressControlsForDialogs;
 
 namespace Unity.PlasticSCM.Editor.Views.Welcome
@@ -148,22 +148,22 @@ namespace Unity.PlasticSCM.Editor.Views.Welcome
             IProgressControls progressControls,
             CancellationToken downloadCancellationToken)
         {
-            WebResponse response = null;
-            string destinationPath;
-
-            try
+            using (HttpClient httpClient = new HttpClient())
+            using (HttpResponseMessage response = GetResponseHeaders(
+                httpClient, url, downloadCancellationToken))
             {
-                WebRequest request = WebRequest.Create(url);
-                response = request.GetResponse();
+                if (response == null)
+                    return null;
 
-                destinationPath = Path.Combine(
+                response.EnsureSuccessStatusCode();
+
+                string destinationPath = Path.Combine(
                     Path.GetTempPath(),
-                    Path.GetFileName(response.ResponseUri.AbsolutePath));
+                    Path.GetFileName(response.RequestMessage.RequestUri.AbsolutePath));
 
-                long totalBytes = response.ContentLength;
+                long totalBytes = response.Content.Headers.ContentLength ?? -1;
 
-                if (File.Exists(destinationPath) &&
-                    new FileInfo(destinationPath).Length == totalBytes)
+                if (File.Exists(destinationPath) && new FileInfo(destinationPath).Length == totalBytes)
                 {
                     UnityEngine.Debug.LogFormat(
                         PlasticLocalization.GetString(PlasticLocalization.Name.SkippingDownloadFileExists),
@@ -175,27 +175,56 @@ namespace Unity.PlasticSCM.Editor.Views.Welcome
                 if (downloadCancellationToken.IsCancellationRequested)
                     return null;
 
-                using (Stream remoteStream = response.GetResponseStream())
+                bool isDownloadCompleted;
+
+                using (Stream remoteStream = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                using (downloadCancellationToken.Register(remoteStream.Dispose))
                 using (Stream localStream = File.Create(destinationPath))
                 {
-                    if (!CopyStreamTo(
+                    try
+                    {
+                        isDownloadCompleted = CopyStreamTo(
                             remoteStream,
                             localStream,
                             totalBytes,
                             progressControls,
-                            downloadCancellationToken))
+                            downloadCancellationToken);
+                    }
+                    catch (Exception)
                     {
-                        File.Delete(destinationPath);
+                        if (!downloadCancellationToken.IsCancellationRequested)
+                            throw;
+
+                        isDownloadCompleted = false;
                     }
                 }
-            }
-            finally
-            {
-                if (response != null)
-                    response.Close();
-            }
 
-            return destinationPath;
+                if (!isDownloadCompleted)
+                    File.Delete(destinationPath);
+
+                return destinationPath;
+            }
+        }
+
+        static HttpResponseMessage GetResponseHeaders(
+            HttpClient httpClient,
+            string url,
+            CancellationToken downloadCancellationToken)
+        {
+            try
+            {
+                return httpClient.GetAsync(
+                    url,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    downloadCancellationToken).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                if (!downloadCancellationToken.IsCancellationRequested)
+                    throw;
+
+                return null;
+            }
         }
 
         static bool CopyStreamTo(

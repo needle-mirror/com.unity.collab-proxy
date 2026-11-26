@@ -4,6 +4,7 @@ using Codice.Client.BaseCommands.BranchExplorer;
 using UnityEngine.UIElements;
 using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.Configuration;
+using PlasticGui.WorkspaceWindow.MergeRequest;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Colors;
 
@@ -19,7 +20,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             ColorProvider colorProvider = null,
             AsyncTaskLoader taskLoader = null,
             AsyncUserNameResolver userNameResolver = null,
-            AsyncChangesetCommentResolver commentResolver = null)
+            AsyncChangesetCommentResolver commentResolver = null,
+            AsyncMergeRequestLoader mergeRequestLoader = null)
         {
             mDrawInfo = drawInfo;
             mShapeType = shapeType;
@@ -29,6 +31,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             mUserNameResolver = userNameResolver;
             mColorProvider = colorProvider;
             mCommentResolver = commentResolver;
+            mMergeRequestLoader = mergeRequestLoader;
         }
 
         internal Rect Bounds
@@ -146,7 +149,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
                 mColorProvider,
                 mTaskLoader,
                 mUserNameResolver,
-                mCommentResolver);
+                mCommentResolver,
+                mMergeRequestLoader);
 
             return mVisual;
         }
@@ -180,6 +184,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
         readonly ShapeType mShapeType;
         readonly WorkspaceUIConfiguration mConfig;
         readonly AsyncTaskLoader mTaskLoader;
+        readonly AsyncMergeRequestLoader mMergeRequestLoader;
         readonly AsyncUserNameResolver mUserNameResolver;
         readonly AsyncChangesetCommentResolver mCommentResolver;
         readonly ColorProvider mColorProvider;

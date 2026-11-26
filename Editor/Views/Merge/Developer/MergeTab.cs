@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
 using Codice.Client.BaseCommands.CheckIn;
@@ -28,9 +30,11 @@ using Unity.PlasticSCM.Editor.StatusBar;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.Views.Merge.Developer.Dialogs;
+using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
 using Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts;
-using UnityEditor.IMGUI.Controls;
 
 using ObjectInfo = Codice.CM.Common.ObjectInfo;
 
@@ -43,13 +47,35 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         IMergeViewMenuOperations,
         MergeViewFileConflictMenu.IMetaMenuOperations
     {
-
-        internal MergeTreeView Table { get { return mMergeTreeView; } }
-        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
-        internal ConflictResolutionState ConflictResolutionState { get { return mConflictResolutionState; } }
+        internal PlasticTree Table { get { return mTreeControl; } }
+        internal MergeViewMenu Menu { get { return mMenu; } }
+        internal EmptyStateMessagePanel EmptyStatePanel { get { return mEmptyStatePanel; } }
+        internal ToolbarSearchField SearchField { get { return mSearchField; } }
+        internal Label TitleLabel { get { return mTitleLabel; } }
+        internal VisualElement Root { get { return mRoot; } }
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
         internal int DirectoryConflictCount { get { return mDirectoryConflictCount; } }
         internal bool IsProcessingMerge { get { return mMergeViewLogic.IsProcessingMerge; } }
-        internal GUIContent ValidationLabel { get { return mValidationLabel; } }
+        internal VisualElement ActionToolbar { get { return mActionToolbar; } }
+        internal SummaryPanel SummaryPanel { get { return mSummaryPanel; } }
+        internal MergeAlreadyProcessedMessagePanel MergeAlreadyProcessedMessagePanel
+        {
+            get { return mMergeAlreadyProcessedMessagePanel; }
+        }
+        internal Label MessageLabel { get { return mMessageLabel; } }
+        internal Label ErrorMessageLabel { get { return mErrorMessageLabel; } }
+        internal Button ProcessMergesButton { get { return mProcessMergesButton; } }
+        internal Button DiscardChangesButton { get { return mDiscardChangesButton; } }
+        internal Button CancelMergesButton { get { return mCancelMergesButton; } }
+        internal NotificationPanel NotificationPanel { get { return mNotificationPanel; } }
+        internal Label DirectoryConflictsWarningLabel
+        {
+            get { return mDirectoryConflictsWarningLabel; }
+        }
+        internal DirectoryConflictResolutionPanel DirectoryConflictResolutionPanel
+        {
+            get { return mDirectoryConflictResolutionPanel; }
+        }
 
         internal static MergeTab Build(
             WorkspaceInfo wkInfo,
@@ -76,7 +102,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             IGetUVCSWindow parentWindow,
             bool isIncomingMerge,
             bool isMergeFinished,
-            bool showDiscardChangesButton)
+            bool showDiscardChangesButton,
+            Action closeMergeViewAction)
         {
             MergeTab mergeTab = new MergeTab(
                 wkInfo,
@@ -103,7 +130,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 parentWindow,
                 isIncomingMerge,
                 isMergeFinished,
-                showDiscardChangesButton);
+                showDiscardChangesButton,
+                closeMergeViewAction);
 
             if (!isMergeFinished)
                 ((IRefreshableView)mergeTab).Refresh();
@@ -137,7 +165,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             CalculatedMergeResult calculatedMergeResult,
             bool isIncomingMerge,
             bool isMergeFinished,
-            bool showDiscardChangesButton)
+            bool showDiscardChangesButton,
+            Action closeMergeViewAction)
         {
             MergeTab mergeTab = new MergeTab(
                 wkInfo,
@@ -164,7 +193,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 parentWindow,
                 isIncomingMerge,
                 isMergeFinished,
-                showDiscardChangesButton);
+                showDiscardChangesButton,
+                closeMergeViewAction);
 
             mergeTab.mMergeViewLogic.CalculateMergeFromMergeResult(calculatedMergeResult);
 
@@ -198,7 +228,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             IGetUVCSWindow parentWindow,
             bool isIncomingMerge,
             bool isMergeFinished,
-            bool showDiscardChangesButton)
+            bool showDiscardChangesButton,
+            Action closeMergeViewAction)
         {
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
@@ -221,22 +252,23 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             mIsIncomingMerge = isIncomingMerge;
             mIsMergeFinished = isMergeFinished;
             mShowDiscardChangesButton = showDiscardChangesButton;
+            mCloseMergeViewAction = closeMergeViewAction;
 
             mGuiMessage = new UnityPlasticGuiMessage();
 
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStateMessagePanel();
 
             mIsMergeTo = MergeTypeClassifier.IsMergeTo(mergeType);
 
             mEnableFiltering = mMergeController.IsShelvesetMerge();
-
-            mTitleText = MergeViewTitle.Get(objectInfo, ancestorChangesetInfo, mergeType);
 
             BuildComponents(
                 mWkInfo,
                 mIsIncomingMerge,
                 mIsMergeTo,
                 mMergeController.IsShelvesetMerge());
+
+            mTitleLabel.text = MergeViewTitle.Get(objectInfo, ancestorChangesetInfo, mergeType);
 
             mMergeDialogParameters = PlasticGui.WorkspaceWindow.Merge.MergeSourceBuilder.
                 BuildMergeDialogParameters(mergeType, mRepSpec);
@@ -272,20 +304,24 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTreeControl.OnEnable();
+
+            RegisterHeaderEvents();
+            RegisterTreeEvents();
+
+            if (mDirectoryConflictResolutionPanel != null)
+                mDirectoryConflictResolutionPanel.OnEnable();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTreeControl.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mMergeTreeView.multiColumnHeader.state,
-                mIsIncomingMerge
-                    ? UnityConstants.DEVELOPER_INCOMING_CHANGES_TABLE_SETTINGS_NAME
-                    : UnityConstants.DEVELOPER_MERGE_TABLE_SETTINGS_NAME);
+            UnRegisterHeaderEvents();
+            UnRegisterTreeEvents();
+
+            if (mDirectoryConflictResolutionPanel != null)
+                mDirectoryConflictResolutionPanel.OnDisable();
         }
 
         internal SerializableMergeTabState GetSerializableState()
@@ -300,126 +336,51 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 mIsMergeFinished);
         }
 
+        void RegisterTreeEvents()
+        {
+            mTreeControl.TreeView.selectionChanged += OnTreeSelectionChanged;
+            mTreeControl.RegisterCallback<KeyDownEvent>(OnTreeKeyDown);
+            mTreeControl.RegisterCallback<ContextClickEvent>(OnTreeContextClick);
+            mTreeControl.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTreePopulateContextMenu);
+        }
+
+        void RegisterHeaderEvents()
+        {
+            mSearchField.RegisterValueChangedCallback(SearchField_OnValueChanged);
+            mSearchField.RegisterCallback<KeyDownEvent>(
+                SearchField_OnKeyDown, TrickleDown.TrickleDown);
+            mRoot.RegisterCallback<KeyDownEvent>(Content_OnKeyDown);
+        }
+
+        void UnRegisterTreeEvents()
+        {
+            mTreeControl.TreeView.selectionChanged -= OnTreeSelectionChanged;
+            mTreeControl.UnregisterCallback<KeyDownEvent>(OnTreeKeyDown);
+            mTreeControl.UnregisterCallback<ContextClickEvent>(OnTreeContextClick);
+            mTreeControl.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTreePopulateContextMenu);
+        }
+
+        void UnRegisterHeaderEvents()
+        {
+            mSearchField.UnregisterValueChangedCallback(SearchField_OnValueChanged);
+            mSearchField.UnregisterCallback<KeyDownEvent>(
+                SearchField_OnKeyDown, TrickleDown.TrickleDown);
+            mRoot.UnregisterCallback<KeyDownEvent>(Content_OnKeyDown);
+        }
+
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
-        }
 
-        internal void OnGUI(Action closeMergeViewAction)
-        {
-            if (Event.current.type == EventType.Layout)
-            {
-                mHasPendingDirectoryConflicts = mMergeChangesTree != null &&
-                    MergeChangesTreeParser.GetUnsolvedDirectoryConflictsCount(mMergeChangesTree) > 0;
-                mIsOperationRunning = mProgressControls.IsOperationRunning();
-            }
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
 
-            DoTitle(
-                mTitleText,
-                mParentWindow.Get(),
-                mMergeDialogParameters,
-                mMergeViewLogic,
-                mSearchField,
-                mMergeTreeView,
-                this,
-                closeMergeViewAction);
+            UpdateProgressOverlay(bIsOperationRunning);
 
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
+            mNotificationPanel.Update(mProgressControls.ProgressData);
 
-            DoConflictsTree(
-                mMergeTreeView,
-                mEmptyStatePanel,
-                mDelayedClearUpdateSuccessAction,
-                mIsOperationRunning,
-                mIsUpdateSuccessful);
-
-            List<MergeChangeInfo> selectedMergeChanges =
-                mMergeTreeView.GetSelectedMergeChanges();
-
-            if (MergeSelection.GetSelectedGroupInfo(
-                    mMergeTreeView, mIsIncomingMerge).IsDirectoryConflictsSelection &&
-                !Mouse.IsRightMouseButtonPressed(Event.current))
-            {
-                DoDirectoryConflictResolutionPanel(
-                    selectedMergeChanges,
-                    new Action<MergeChangeInfo>(ResolveDirectoryConflict),
-                    mConflictResolutionStates,
-                    mValidationLabel,
-                    mMergeDialogParameters.CherryPicking,
-                    mIsDirectoryResolutionPanelEnabled,
-                    ref mConflictResolutionState);
-            }
-
-            DrawActionToolbar.Begin();
-
-            DoActionToolbarMessage(
-                mIsMessageLabelVisible,
-                mMessageLabelText,
-                mIsMergeFinished,
-                mIsErrorMessageLabelVisible,
-                mErrorMessageLabelText,
-                mDirectoryConflictCount,
-                mFileConflictCount,
-                mChangesSummary,
-                mSwitcher);
-
-            if (mIsProcessMergesButtonVisible && !mIsMergeFinished)
-            {
-                DoProcessMergesButton(
-                    mIsProcessMergesButtonEnabled && !mHasPendingDirectoryConflicts,
-                    mProcessMergesButtonText,
-                    mEnableFiltering,
-                    mMergeChangesTree,
-                    mSwitcher,
-                    mShowDownloadPlasticExeWindow,
-                    mWorkspaceWindow,
-                    mGuiMessage,
-                    mMergeViewLogic,
-                    mMergeDialogParameters.Options.Contributor,
-                    mWkInfo,
-                    AfterProcessMerges,
-                    MergeSuccessfullyFinished);
-
-                if (mShowDiscardChangesButton)
-                {
-                    DoDiscardChangesButton(
-                        mWkInfo,
-                        (ChangesetInfo)mObjectInfo,
-                        mUpdateShelvedChangesNotification,
-                        mShelvedChangesUpdater,
-                        mRefreshView,
-                        mSwitcher);
-                }
-            }
-
-            if (mIsCancelMergesButtonVisible)
-            {
-                mIsCancelMergesButtonEnabled = DoCancelMergesButton(
-                    mIsCancelMergesButtonEnabled,
-                    mMergeViewLogic);
-            }
-
-            if (mHasPendingDirectoryConflicts)
-            {
-                GUILayout.Space(5);
-                DoWarningMessage();
-            }
-
-            DrawActionToolbar.End();
-
-            if (mProgressControls.HasNotification())
-            {
-                DrawProgressForViews.ForNotificationArea(
-                    mProgressControls.ProgressData);
-            }
-
-            if (mIsOperationRunning)
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+            UpdateContentVisibility(bIsOperationRunning);
         }
 
         internal void AutoRefresh()
@@ -461,7 +422,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 conflictResolutions);
 
             MergeChangeInfo metaConflict =
-                mMergeTreeView.GetMetaChange(conflict);
+                mMergeTree.GetMetaChange(conflict);
 
             if (metaConflict != null)
             {
@@ -474,7 +435,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             if (state.IsApplyActionsForNextConflictsChecked)
             {
-                foreach (MergeChangeInfo otherConflict in mMergeTreeView.GetSelectedMergeChanges())
+                foreach (MergeChangeInfo otherConflict in
+                    MergeSelection.GetSelectedMergeChanges(mTreeControl))
                 {
                     AddConflictResolution(
                         otherConflict,
@@ -516,12 +478,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         void IMergeView.UpdateTitle(string title)
         {
-            mTitleText = title;
-        }
-
-        void IIncomingChangesTab.OnGUI()
-        {
-            OnGUI(null);
+            mTitleLabel.text = title;
         }
 
         void IMergeView.UpdateData(
@@ -541,14 +498,15 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                     mIsMergeTo));
 
             mMergeChangesTree = mergeChangesTree;
+            mSolvedFileConflicts = solvedFileConflicts;
 
             mConflictResolutionStates.Clear();
 
-            UpdateFileConflictsTree(
-                mergeChangesTree,
-                mMergeTreeView);
+            UpdateFileConflictsTree(mergeChangesTree);
 
             UpdateOverview(mergeChangesTree, solvedFileConflicts);
+
+            UpdateActionToolbar();
         }
 
         void IMergeView.UpdateSolvedDirectoryConflicts()
@@ -558,13 +516,26 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             mDirectoryConflictCount = MergeChangesTreeParser.GetUnsolvedDirectoryConflictsCount(
                 mMergeChangesTree);
+
+            mTreeControl.RefreshRows();
+
+            UpdateActionToolbar();
         }
 
         void IMergeView.UpdateSolvedFileConflicts(
             MergeSolvedFileConflicts solvedFileConflicts)
         {
-            mMergeTreeView.UpdateSolvedFileConflicts(
-                solvedFileConflicts);
+            mSolvedFileConflicts = solvedFileConflicts;
+
+            if (mMergeChangesTree != null)
+            {
+                mFileConflictCount = MergeChangesTreeParser.GetUnsolvedFileConflictsCount(
+                    mMergeChangesTree, solvedFileConflicts);
+            }
+
+            mTreeControl.RefreshRows();
+
+            UpdateActionToolbar();
         }
 
         void IMergeView.ShowMessage(
@@ -574,14 +545,17 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         {
             if (isErrorMessage)
             {
-                mErrorMessageLabelText = message;
+                mErrorMessageLabel.text = message;
                 mIsErrorMessageLabelVisible = true;
+                UpdateActionToolbar();
                 return;
             }
 
-            mMessageLabelText = message;
+            mMessageLabel.text = message;
             mIsMessageLabelVisible = true;
             mIsMergeFinished = MergeViewTexts.IsMergeAlreadyProcessedMessage(message);
+
+            UpdateActionToolbar();
         }
 
         string IMergeView.GetComments(out bool bCancel)
@@ -598,34 +572,37 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeView.DisableProcessMergesButton()
         {
             mIsProcessMergesButtonEnabled = false;
+
+            UpdateActionToolbar();
         }
 
         void IMergeView.EnableResolveDirectoryConflictsControls()
         {
-            mIsDirectoryResolutionPanelEnabled = true;
+            UpdateResolveDirectoryConflictsControlsEnablement(true);
         }
 
         void IMergeView.DisableResolveDirectoryConflictsControls()
         {
-            mIsDirectoryResolutionPanelEnabled = false;
+            UpdateResolveDirectoryConflictsControlsEnablement(false);
         }
 
         void IMergeView.ShowCancelButton()
         {
-            mIsCancelMergesButtonEnabled = true;
-            mIsCancelMergesButtonVisible = true;
+            mCancelMergesButton.SetVisible(true);
+            mCancelMergesButton.SetEnabled(true);
         }
 
         void IMergeView.HideCancelButton()
         {
-            mIsCancelMergesButtonEnabled = false;
-            mIsCancelMergesButtonVisible = false;
+            mCancelMergesButton.SetVisible(false);
+            mCancelMergesButton.SetEnabled(false);
         }
 
         void IMergeViewMenuOperations.MergeContributors()
         {
             ProcessMerges(
-                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(mMergeTreeView),
+                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(
+                    mTreeControl, mMergeTree),
                 GetCheckedPaths(mEnableFiltering, mMergeChangesTree),
                 PlasticExeLauncher.BuildForMergeSelectedFiles(mWkInfo, false, mShowDownloadPlasticExeWindow),
                 MergeContributorType.MergeContributors);
@@ -634,7 +611,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.MergeKeepingSourceChanges()
         {
             ProcessMerges(
-                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(mMergeTreeView),
+                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(
+                    mTreeControl, mMergeTree),
                 GetCheckedPaths(mEnableFiltering, mMergeChangesTree),
                 null,
                 MergeContributorType.KeepSource);
@@ -643,7 +621,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.MergeKeepingWorkspaceChanges()
         {
             ProcessMerges(
-                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(mMergeTreeView),
+                MergeSelection.GetPathsFromSelectedFileConflictsIncludingMeta(
+                    mTreeControl, mMergeTree),
                 GetCheckedPaths(mEnableFiltering, mMergeChangesTree),
                 null,
                 MergeContributorType.KeepDestination);
@@ -651,14 +630,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         SelectedMergeChangesGroupInfo IMergeViewMenuOperations.GetSelectedMergeChangesGroupInfo()
         {
-            return GetSelectedMergeChangesGroupInfo.For(
-                mMergeTreeView.GetSelectedMergeChanges(), mIsIncomingMerge);
+            return MergeSelection.GetSelectedGroupInfo(mTreeControl, mIsIncomingMerge);
         }
 
         void IMergeViewMenuOperations.DiffSourceWithDestination()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
@@ -683,7 +661,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.DiffDestinationWithAncestor()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
@@ -707,7 +685,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.DiffSourceWithAncestor()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
@@ -731,7 +709,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.OpenSrcRevision()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
@@ -742,7 +720,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.OpenDstRevision()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
@@ -753,15 +731,16 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void IMergeViewMenuOperations.CopyFilePath(bool relativePath)
         {
             EditorGUIUtility.systemCopyBuffer = GetFilePathList.FromMergeChangeInfos(
-                mMergeTreeView.GetSelectedMergeChanges(),
+                MergeSelection.GetSelectedMergeChanges(mTreeControl),
                 relativePath,
                 mWkInfo.ClientPath);
         }
 
         void MergeViewFileConflictMenu.IMetaMenuOperations.ShowHistory()
         {
-            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
-            MergeChangeInfo metaChangeInfo = mMergeTreeView.GetMetaChange(mergeChangeInfo);
+            MergeChangeInfo mergeChangeInfo =
+                MergeSelection.GetSingleSelectedMergeChange(mTreeControl);
+            MergeChangeInfo metaChangeInfo = mMergeTree.GetMetaChange(mergeChangeInfo);
             RevisionInfo revInfo = mergeChangeInfo.GetRevision();
 
             mHistoryViewLauncher.ShowHistoryView(
@@ -773,8 +752,9 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         void MergeViewFileConflictMenu.IMetaMenuOperations.ShowAnnotate()
         {
-            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
-            MergeChangeInfo metaChangeInfo = mMergeTreeView.GetMetaChange(mergeChangeInfo);
+            MergeChangeInfo mergeChangeInfo =
+                MergeSelection.GetSingleSelectedMergeChange(mTreeControl);
+            MergeChangeInfo metaChangeInfo = mMergeTree.GetMetaChange(mergeChangeInfo);
             RevisionInfo revInfo = metaChangeInfo.GetRevision();
             string cmPath = metaChangeInfo.GetPath();
 
@@ -802,20 +782,21 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void MergeViewFileConflictMenu.IMetaMenuOperations.DiffDestinationWithAncestor()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
 
             DiffDestinationWithAncestorForFileConflict(
                 mShowDownloadPlasticExeWindow,
-                mMergeTreeView.GetMetaChange(mergeChange),
+                mMergeTree.GetMetaChange(mergeChange),
                 mWkInfo);
         }
 
         void IMergeViewMenuOperations.ShowHistory()
         {
-            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
+            MergeChangeInfo mergeChangeInfo =
+                MergeSelection.GetSingleSelectedMergeChange(mTreeControl);
             RevisionInfo revInfo = mergeChangeInfo.GetRevision();
 
             mHistoryViewLauncher.ShowHistoryView(
@@ -828,40 +809,64 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         void MergeViewFileConflictMenu.IMetaMenuOperations.DiffSourceWithAncestor()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
 
             DiffSourceWithAncestorForFileConflict(
                 mShowDownloadPlasticExeWindow,
-                mMergeTreeView.GetMetaChange(mergeChange),
+                mMergeTree.GetMetaChange(mergeChange),
                 mWkInfo);
         }
 
         void MergeViewFileConflictMenu.IMetaMenuOperations.DiffSourceWithDestination()
         {
             MergeChangeInfo mergeChange = MergeSelection.
-                GetSingleSelectedMergeChange(mMergeTreeView);
+                GetSingleSelectedMergeChange(mTreeControl);
 
             if (mergeChange == null)
                 return;
 
             DiffSourceWithDestinationForFileConflict(
                 mShowDownloadPlasticExeWindow,
-                mMergeTreeView.GetMetaChange(mergeChange),
+                mMergeTree.GetMetaChange(mergeChange),
                 mWkInfo,
                 mIsIncomingMerge);
         }
 
         bool MergeViewFileConflictMenu.IMetaMenuOperations.SelectionHasMeta()
         {
-            return mMergeTreeView.SelectionHasMeta();
+            return MergeSelection.SelectionHasMeta(mTreeControl, mMergeTree);
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
+        void OnTreeSelectionChanged(IEnumerable<object> selectedItems)
         {
-            mMergeTreeView.SetFocusAndEnsureSelectedItem();
+            UpdateActionToolbar();
+        }
+
+        void OnTreeKeyDown(KeyDownEvent evt)
+        {
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTreeContextClick(ContextClickEvent evt)
+        {
+            if (!mTreeControl.HasSelectedRows())
+                return;
+
+            ProcessDataGridEvent.ContextRequested(mTreeControl, evt);
+        }
+
+        void OnTreePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void SearchField_OnValueChanged(ChangeEvent<string> evt)
+        {
+            mSearchText = evt.newValue;
+            mDelayedFilterAction.Run();
         }
 
         void UpdateOverview(
@@ -878,13 +883,50 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 mergeChangesTree);
         }
 
+        void SearchField_OnKeyDown(KeyDownEvent evt)
+        {
+            ToolbarSearchFieldKeys.OnSearchFieldKeyDown(
+                evt, mSearchField, SearchField_OnDownOrUpArrowKeyPressed);
+        }
+
+        void Content_OnKeyDown(KeyDownEvent evt)
+        {
+            ToolbarSearchFieldKeys.OnContentKeyDown(evt, mSearchField);
+        }
+
+        void SearchField_OnDownOrUpArrowKeyPressed()
+        {
+            mTreeControl.FocusTree();
+
+            if (mTreeControl.HasSelectedRows() || mMergeTree == null)
+                return;
+
+            List<IPlasticTreeNode> nodesToSelect =
+                MergeSelection.GetFirstNodeToSelect(mMergeTree, IsMergeChange);
+
+            if (nodesToSelect == null)
+                return;
+
+            mTreeControl.SelectNodes(nodesToSelect);
+        }
+
+        void DelayedSearchChanged()
+        {
+            UpdateEmptyStateMessage();
+
+            if (mMergeTree == null)
+                return;
+
+            FillTree();
+        }
+
         void HideMessage()
         {
-            mMessageLabelText = string.Empty;
+            mMessageLabel.text = string.Empty;
             mIsMessageLabelVisible = false;
             mIsMergeFinished = false;
 
-            mErrorMessageLabelText = string.Empty;
+            mErrorMessageLabel.text = string.Empty;
             mIsErrorMessageLabelVisible = false;
         }
 
@@ -897,7 +939,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         void IMergeViewMenuOperations.ShowAnnotate()
         {
-            MergeChangeInfo mergeChangeInfo = MergeSelection.GetSingleSelectedMergeChange(mMergeTreeView);
+            MergeChangeInfo mergeChangeInfo =
+                MergeSelection.GetSingleSelectedMergeChange(mTreeControl);
             RevisionInfo revInfo = mergeChangeInfo.GetRevision();
             string cmPath = mergeChangeInfo.GetPath();
 
@@ -927,11 +970,14 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             RefreshAsset.AfterLongAssetOperation(
                 mAssetStatusCache,
                 ProjectPackages.ShouldBeResolvedFromUpdateProgress(mWkInfo, progress));
+
+            if (mMergeController.IsAutomaticShelvesetMerge())
+                mWorkspaceWindow.RefreshView(ViewType.ShelvesView);
         }
 
         void ShowProcessMergesButton(string processMergesButtonText)
         {
-            mProcessMergesButtonText = processMergesButtonText;
+            mProcessMergesButton.text = processMergesButtonText;
             mIsProcessMergesButtonEnabled = true;
             mIsProcessMergesButtonVisible = true;
         }
@@ -970,47 +1016,11 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 mMergeDialogParameters.Options.Contributor);
         }
 
-        void DoConflictsTree(
-            MergeTreeView mergeTreeView,
-            EmptyStatePanel emptyStatePanel,
-            DelayedActionBySecondsRunner delayedClearUpdateSuccessAction,
-            bool isOperationRunning,
-            bool isUpdateSuccessful)
-        {
-            using (new EditorGUI.DisabledScope(isOperationRunning))
-            {
-                Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-                mergeTreeView.OnGUI(rect);
-
-                if (isOperationRunning)
-                    return;
-
-                if (Event.current.type == EventType.Layout)
-                    mShouldShowEmptyState = mergeTreeView.GetTotalItemCount() == 0;
-
-                if (mShouldShowEmptyState)
-                {
-                    DrawEmptyState(
-                        rect,
-                        emptyStatePanel,
-                        delayedClearUpdateSuccessAction,
-                        isUpdateSuccessful);
-                    return;
-                }
-
-                if (isUpdateSuccessful)
-                    NotifySuccessInStatusBar();
-            }
-        }
-
         void NotifySuccessInStatusBar()
         {
-            mWindowStatusBar.Notify(
-                new GUIContentNotification(
-                    PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString()),
-                UnityEditor.MessageType.None,
-                Images.GetStepOkIcon());
+            mWindowStatusBar.NotifyMessage(
+                PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString(),
+                Images.GetStatusBarSuccessIcon());
             mIsUpdateSuccessful = false;
         }
 
@@ -1033,6 +1043,143 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 isIncomingMerge,
                 PlasticExeLauncher.BuildForDiffContributors(wkInfo, false, showDownloadPlasticExeWindow),
                 imageDiffLauncher: null);
+        }
+
+        void UpdateContentVisibility(bool bIsOperationRunning)
+        {
+            bool bShouldShowEmptyState =
+                !bIsOperationRunning && GetTotalItemCount(mMergeTree) == 0;
+
+            mEmptyStatePanel.SetVisible(bShouldShowEmptyState);
+
+            if (!mIsUpdateSuccessful || bIsOperationRunning)
+                return;
+
+            if (bShouldShowEmptyState)
+            {
+                if (!mDelayedClearUpdateSuccessAction.IsRunning)
+                    mDelayedClearUpdateSuccessAction.Run();
+                return;
+            }
+
+            NotifySuccessInStatusBar();
+        }
+
+        void UpdateProgressOverlay(bool bIsOperationRunning)
+        {
+            mTreeControl.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
+        }
+
+        void UpdateActionToolbar()
+        {
+            bool hasPendingDirectoryConflicts = mMergeChangesTree != null &&
+                MergeChangesTreeParser.GetUnsolvedDirectoryConflictsCount(
+                    mMergeChangesTree) > 0;
+
+            bool isMergeButtonsVisible = mIsProcessMergesButtonVisible && !mIsMergeFinished;
+
+            mMergeAlreadyProcessedMessagePanel.SetVisible(mIsMergeFinished);
+            mMessageLabel.SetVisible(!mIsMergeFinished && mIsMessageLabelVisible);
+            mErrorMessageLabel.SetVisible(!mIsMergeFinished && mIsErrorMessageLabelVisible);
+            mSummaryPanel.SetVisible(
+                !mIsMergeFinished && !mIsMessageLabelVisible && !mIsErrorMessageLabelVisible);
+
+            mSummaryPanel.UpdateData(
+                mDirectoryConflictCount,
+                mFileConflictCount,
+                mChangesSummary);
+
+            mProcessMergesButton.SetVisible(isMergeButtonsVisible);
+            mProcessMergesButton.SetEnabled(
+                mIsProcessMergesButtonEnabled && !hasPendingDirectoryConflicts);
+
+            if (mDiscardChangesButton != null)
+                mDiscardChangesButton.SetVisible(isMergeButtonsVisible);
+
+            mDirectoryConflictsWarningRow.SetVisible(hasPendingDirectoryConflicts);
+
+            UpdateDirectoryConflictResolutionPanel();
+        }
+
+        void UpdateDirectoryConflictResolutionPanel()
+        {
+            if (mDirectoryConflictResolutionPanel != null)
+                mDirectoryConflictResolutionPanel.OnDisable();
+
+            mDirectoryConflictsContainer.Clear();
+            mDirectoryConflictResolutionPanel = null;
+
+            if (!IsDirectoryConflictResolutionPanelVisible())
+                return;
+
+            List<MergeChangeInfo> selectedConflicts =
+                MergeSelection.GetSelectedMergeChanges(mTreeControl);
+
+            mDirectoryConflictResolutionPanel = BuildDirectoryConflictResolutionPanel(
+                selectedConflicts[0],
+                GetPendingConflictsCount(selectedConflicts),
+                mMergeDialogParameters.CherryPicking,
+                mConflictResolutionStates,
+                ResolveDirectoryConflict);
+            mDirectoryConflictResolutionPanel.UpdateControlsEnablement(
+                mIsDirectoryResolutionPanelEnabled);
+
+            mDirectoryConflictsContainer.Add(mDirectoryConflictResolutionPanel);
+        }
+
+        void UpdateResolveDirectoryConflictsControlsEnablement(bool isEnabled)
+        {
+            mIsDirectoryResolutionPanelEnabled = isEnabled;
+
+            if (mDirectoryConflictResolutionPanel == null)
+                return;
+
+            mDirectoryConflictResolutionPanel.UpdateControlsEnablement(isEnabled);
+        }
+
+        bool IsDirectoryConflictResolutionPanelVisible()
+        {
+            if (!IsDirectoryConflictsSelection())
+                return false;
+
+            return !MergeSelection.GetSelectedMergeChanges(mTreeControl)[0]
+                .DirectoryConflict.IsResolved();
+        }
+
+        bool IsDirectoryConflictsSelection()
+        {
+            return MergeSelection.GetSelectedGroupInfo(
+                mTreeControl, mIsIncomingMerge).IsDirectoryConflictsSelection;
+        }
+
+        void ProcessMergesButton_OnClick()
+        {
+            ProcessMerges(
+                new List<string>(),
+                GetCheckedPaths(mEnableFiltering, mMergeChangesTree),
+                PlasticExeLauncher.BuildForResolveConflicts(
+                    mWkInfo, false, mShowDownloadPlasticExeWindow),
+                mMergeDialogParameters.Options.Contributor);
+        }
+
+        void DiscardChangesButton_OnClick()
+        {
+            ShelvedChangesNotificationPanelOperations.DiscardShelvedChanges(
+                mWkInfo,
+                (ChangesetInfo)mObjectInfo,
+                mUpdateShelvedChangesNotification,
+                mShelvedChangesUpdater,
+                mSwitcher,
+                mRefreshView);
+        }
+
+        void CancelMergesButton_OnClick()
+        {
+            mMergeViewLogic.Cancel();
+
+            mCancelMergesButton.SetEnabled(false);
         }
 
         static void DiffDestinationWithAncestorForDirectoryConflict(
@@ -1137,18 +1284,19 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 imageDiffLauncher: null);
         }
 
-        static void UpdateFileConflictsTree(
-            MergeChangesTree mergeChangesTree,
-            MergeTreeView mergeTreeView)
+        void UpdateFileConflictsTree(MergeChangesTree mergeChangesTree)
         {
-            UnityMergeTree unityMergeTree = UnityMergeTree.BuildMergeCategories(mergeChangesTree);
+            mMergeTree = UnityMergeTree.BuildMergeCategories(mergeChangesTree);
 
-            mergeTreeView.BuildModel(unityMergeTree);
-            mergeTreeView.Refilter();
-            mergeTreeView.Sort();
-            mergeTreeView.Reload();
+            FillTree();
 
-            mergeTreeView.SelectFirstUnsolvedDirectoryConflict();
+            List<IPlasticTreeNode> nodesToSelect =
+                MergeSelection.GetFirstNodeToSelect(mMergeTree, mDefaultSelectionFunc);
+
+            if (nodesToSelect == null)
+                return;
+
+            mTreeControl.SelectNodes(nodesToSelect);
         }
 
         static void DiffSourceWithAncestorForFileConflict(
@@ -1199,6 +1347,14 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 successOperationDelegate);
         }
 
+        void FillTree()
+        {
+            mTreeControl.FillItemsAndSelectRows(
+                mMergeTree.InnerTree,
+                null,
+                new Filter(mSearchText));
+        }
+
         static void AddConflictResolution(
             MergeChangeInfo conflict,
             DirectoryConflictResolveActions resolveAction,
@@ -1221,142 +1377,35 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             return mergeChangesTree.GetCheckedPaths();
         }
 
-        static void DoTitle(
-            string title,
-            EditorWindow parentWindow,
-            MergeDialogParameters mergeDialogParameters,
-            MergeViewLogic mergeViewLogic,
-            SearchField searchField,
-            MergeTreeView mergeTreeView,
-            IRefreshableView view,
-            Action closeMergeViewAction)
-        {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
-
-            GUILayout.Label(title, UnityStyles.MergeTab.TitleLabel);
-
-            GUILayout.FlexibleSpace();
-
-            if (GUILayout.Button(
-                    PlasticLocalization.Name.MergeOptionsButton.GetString(),
-                    EditorStyles.toolbarButton))
-            {
-                ShowMergeOptions(parentWindow, mergeDialogParameters, mergeViewLogic);
-                EditorGUIUtility.ExitGUI();
-            }
-
-            GUILayout.Space(2);
-
-            DrawSearchField.For(
-                searchField,
-                mergeTreeView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            if (closeMergeViewAction != null &&
-                GUILayout.Button(Images.GetCloseIcon(), UnityStyles.CloseViewIconButtonStyle))
-            {
-                closeMergeViewAction();
-            }
-
-            EditorGUILayout.EndHorizontal();
-        }
-
-        static void DrawEmptyState(
-            Rect rect,
-            EmptyStatePanel emptyStatePanel,
-            DelayedActionBySecondsRunner delayedClearUpdateSuccessAction,
-            bool isUpdateSuccessful)
-        {
-            if (isUpdateSuccessful && !delayedClearUpdateSuccessAction.IsRunning)
-                delayedClearUpdateSuccessAction.Run();
-
-            emptyStatePanel.OnGUI(rect);
-        }
-
-        static void DoDirectoryConflictResolutionPanel(
-            List<MergeChangeInfo> selectedChangeInfos,
-            Action<MergeChangeInfo> resolveDirectoryConflictAction,
-            Dictionary<DirectoryConflict, ConflictResolutionState> conflictResolutionStates,
-            GUIContent validationLabel,
+        static DirectoryConflictResolutionPanel BuildDirectoryConflictResolutionPanel(
+            MergeChangeInfo conflict,
+            int pendingSelectedConflictsCount,
             bool isCherrypickMerge,
-            bool isDirectoryResolutionPanelEnabled,
-            ref ConflictResolutionState conflictResolutionState)
+            Dictionary<DirectoryConflict, ConflictResolutionState> conflictResolutionStates,
+            Action<MergeChangeInfo> resolveDirectoryConflictAction)
         {
-            MergeChangeInfo selectedDirectoryConflict = selectedChangeInfos[0];
-
-            if (selectedDirectoryConflict.DirectoryConflict.IsResolved())
-                return;
-
             DirectoryConflictUserInfo conflictUserInfo;
             DirectoryConflictAction[] conflictActions;
 
             DirectoryConflictResolutionInfo.FromDirectoryConflict(
-                selectedDirectoryConflict.GetMount(),
-                selectedDirectoryConflict.DirectoryConflict,
+                conflict.GetMount(),
+                conflict.DirectoryConflict,
                 isCherrypickMerge,
                 out conflictUserInfo,
                 out conflictActions);
 
-            conflictResolutionState = GetConflictResolutionState(
-                selectedDirectoryConflict.DirectoryConflict,
+            ConflictResolutionState conflictResolutionState = GetConflictResolutionState(
+                conflict.DirectoryConflict,
                 conflictActions,
                 conflictResolutionStates);
 
-            int pendingSelectedConflictsCount = GetPendingConflictsCount(
-                selectedChangeInfos);
-
-            DrawDirectoryResolutionPanel.ForConflict(
-                selectedDirectoryConflict,
-                (pendingSelectedConflictsCount <= 1) ? 0 : pendingSelectedConflictsCount - 1,
+            return new DirectoryConflictResolutionPanel(
+                conflict,
                 conflictUserInfo,
                 conflictActions,
-                resolveDirectoryConflictAction,
-                validationLabel,
-                isDirectoryResolutionPanelEnabled,
-                ref conflictResolutionState);
-        }
-
-        static void DoActionToolbarMessage(
-            bool isMessageLabelVisible,
-            string messageLabelText,
-            bool isMergeFinished,
-            bool isErrorMessageLabelVisible,
-            string errorMessageLabelText,
-            int directoryConflictCount,
-            int fileConflictCount,
-            MergeViewTexts.ChangesToApplySummary changesSummary,
-            IViewSwitcher viewSwitcher)
-        {
-            if (isMergeFinished)
-            {
-                DoMergeAlreadyProcessedArea(viewSwitcher);
-                return;
-            }
-
-            if (isMessageLabelVisible)
-                DoInfoMessage(messageLabelText);
-
-            if (isErrorMessageLabelVisible)
-            {
-                DoErrorMessage(errorMessageLabelText);
-            }
-
-            if (!isMessageLabelVisible && !isErrorMessageLabelVisible)
-            {
-                DrawMergeOverview.For(
-                    directoryConflictCount,
-                    fileConflictCount,
-                    changesSummary);
-            }
+                (pendingSelectedConflictsCount <= 1) ? 0 : pendingSelectedConflictsCount - 1,
+                conflictResolutionState,
+                resolveDirectoryConflictAction);
         }
 
         static void ShowMergeOptions(
@@ -1381,149 +1430,6 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
                 return;
 
             mergeViewLogic.Refresh();
-        }
-
-        static void DoProcessMergesButton(
-            bool isEnabled,
-            string processMergesButtonText,
-            bool enableFiltering,
-            MergeChangesTree mergeChangesTree,
-            IViewSwitcher switcher,
-            LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
-            IWorkspaceWindow workspaceWindow,
-            GuiMessage.IGuiMessage guiMessage,
-            MergeViewLogic mergeViewLogic,
-            MergeContributorType contributorType,
-            WorkspaceInfo wkInfo,
-            EndOperationDelegateForUpdateProgress afterProcessMergesAction,
-            Action successOperationDelegate)
-        {
-            GUI.enabled = isEnabled;
-
-            if (DrawActionButton.For(processMergesButtonText))
-            {
-                ProcessMerges(
-                    mergeViewLogic,
-                    contributorType,
-                    workspaceWindow,
-                    switcher,
-                    PlasticExeLauncher.BuildForResolveConflicts(wkInfo, false, showDownloadPlasticExeWindow),
-                    guiMessage,
-                    new List<string>(),
-                    GetCheckedPaths(enableFiltering, mergeChangesTree),
-                    afterProcessMergesAction,
-                    successOperationDelegate);
-            }
-
-            GUI.enabled = true;
-        }
-
-        static void DoDiscardChangesButton(
-            WorkspaceInfo wkInfo,
-            ChangesetInfo automaticShelvesetToDiscard,
-            CheckShelvedChanges.IUpdateShelvedChangesNotification updateShelvedChangesNotification,
-            IShelvedChangesUpdater shelvedChangesUpdater,
-            IRefreshView refreshView,
-            IViewSwitcher viewSwitcher)
-        {
-            GUILayout.Space(3);
-
-            if (DrawActionButton.For(PlasticLocalization.Name.DiscardChangesButton.GetString()))
-            {
-                ShelvedChangesNotificationPanelOperations.DiscardShelvedChanges(
-                    wkInfo,
-                    automaticShelvesetToDiscard,
-                    updateShelvedChangesNotification,
-                    shelvedChangesUpdater,
-                    viewSwitcher,
-                    refreshView);
-            }
-        }
-
-        static bool DoCancelMergesButton(
-            bool isEnabled,
-            MergeViewLogic mergeViewLogic)
-        {
-            bool shouldCancelMergesButtonEnabled = true;
-
-            GUI.enabled = isEnabled;
-
-            GUILayout.Space(3);
-
-            if (DrawActionButton.For(PlasticLocalization.GetString(
-                    PlasticLocalization.Name.CancelButton)))
-            {
-                mergeViewLogic.Cancel();
-
-                shouldCancelMergesButtonEnabled = false;
-            }
-
-            GUI.enabled = true;
-
-            return shouldCancelMergesButtonEnabled;
-        }
-
-        static void DoWarningMessage()
-        {
-            string label = PlasticLocalization.GetString(PlasticLocalization.Name.SolveConflictsInLable);
-
-            GUILayout.Label(
-                new GUIContent(label, Images.GetWarnIcon()),
-                UnityStyles.HeaderWarningLabel);
-        }
-
-        static void DoInfoMessage(string message)
-        {
-            EditorGUILayout.BeginHorizontal();
-
-            GUILayout.Label(message, UnityStyles.MergeTab.InfoLabel);
-
-            EditorGUILayout.EndHorizontal();
-        }
-
-        static void DoMergeAlreadyProcessedArea(IViewSwitcher viewSwitcher)
-        {
-            EditorGUILayout.BeginHorizontal();
-
-            GUILayout.Label(
-                PlasticLocalization.Name.MergeAlreadyProcessedOpenPendingChangesText.GetString(),
-                UnityStyles.MergeTab.InfoLabel);
-
-            if (GUILayout.Button(
-                    PlasticLocalization.Name.MergeAlreadyProcessedOpenPendingChangesLinkText.GetString(),
-                    UnityStyles.MergeTab.LinkLabel))
-            {
-                viewSwitcher.ShowPendingChanges();
-                viewSwitcher.DisableMergeView();
-            }
-
-            EditorGUIUtility.AddCursorRect(
-                GUILayoutUtility.GetLastRect(), MouseCursor.Link);
-
-            GUILayout.Label(
-                PlasticLocalization.Name.MergeAlreadyProcessedOpenPreferencesText.GetString(),
-                UnityStyles.MergeTab.InfoLabel);
-
-            if (GUILayout.Button(
-                    PlasticLocalization.Name.MergeAlreadyProcessedOpenPreferencesLinkText.GetString(),
-                    UnityStyles.MergeTab.LinkLabel))
-            {
-                OpenUVCSProjectSettings.InDiffAndMergeFoldout();
-            }
-
-            EditorGUIUtility.AddCursorRect(
-                GUILayoutUtility.GetLastRect(), MouseCursor.Link);
-
-            EditorGUILayout.EndHorizontal();
-        }
-
-        static void DoErrorMessage(string message)
-        {
-            EditorGUILayout.BeginHorizontal();
-
-            GUILayout.Label(message, UnityStyles.MergeTab.RedPendingConflictsOfTotalLabel);
-
-            EditorGUILayout.EndHorizontal();
         }
 
         static string GetEmptyStateMessage(
@@ -1554,47 +1460,94 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             bool isMergeTo,
             bool isShelvesetMerge)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mMenu = new MergeViewMenu(this, this, isIncomingMerge, isMergeTo, isShelvesetMerge);
 
-            MergeTreeHeaderState mergeHeaderState =
-                MergeTreeHeaderState.GetDefault();
+            mDefaultSelectionFunc =
+                MergeTreeDefinition.BuildDefaultSelectionFunction(mEnableFiltering);
 
-            TreeHeaderSettings.Load(mergeHeaderState,
+            mTreeControl = new PlasticTree(
+                MergeTreeDefinition.BuildColumns(mEnableFiltering),
+                MergeTreeDefinition.BuildCellRenderFunction(
+                    wkInfo.ClientPath,
+                    () => mMergeTree,
+                    () => mSolvedFileConflicts,
+                    () => mTreeControl.RefreshRows()),
+                MergeTreeDefinition.BuildExpandFunction(),
+                SelectionType.Multiple,
                 isIncomingMerge ?
+                    UnityConstants.INCOMING_CHANGES_TREE_NAME :
+                    UnityConstants.MERGE_TREE_NAME,
+                legacySettingsName: isIncomingMerge ?
                     UnityConstants.DEVELOPER_INCOMING_CHANGES_TABLE_SETTINGS_NAME :
                     UnityConstants.DEVELOPER_MERGE_TABLE_SETTINGS_NAME,
-                (int)MergeTreeColumn.Path, true);
+                legacySettingsColumnNamesByIndex:
+                    MergeTreeDefinition.LEGACY_COLUMN_NAMES_BY_INDEX,
+                defaultSelectionFunc: mDefaultSelectionFunc,
+                defaultSortColumnName: MergeTreeDefinition.PATH_COLUMN_NAME,
+                checkedStatesChangedAction: UpdateProcessMergesButtonText);
 
-            mMenu = new MergeViewMenu(this, this, isIncomingMerge, isMergeTo, isShelvesetMerge);
-            mMergeTreeView = new MergeTreeView(
-                wkInfo,
-                mergeHeaderState,
-                MergeTreeHeaderState.GetColumnNames(),
-                mMenu,
-                mEnableFiltering,
-                UpdateProcessMergesButtonText,
-                UpdateEmptyStateMessage);
+            RegisterTreeEvents();
 
-            mMergeTreeView.Reload();
+            mDelayedFilterAction = new DelayedActionBySecondsRunner(
+                DelayedSearchChanged, UnityConstants.SEARCH_DELAYED_INPUT_ACTION_INTERVAL);
 
             UpdateEmptyStateMessage();
+
+            mRoot = BuildContent();
+
+            UpdateActionToolbar();
+
+            RegisterHeaderEvents();
         }
 
         void UpdateProcessMergesButtonText()
         {
-            mProcessMergesButtonText = MergeViewTexts.GetProcessMergesButtonText(
+            mProcessMergesButton.text = MergeViewTexts.GetProcessMergesButtonText(
                 MergeChangesTreeParser.HasFileConflicts(mMergeChangesTree),
                 mIsIncomingMerge,
                 mIsMergeTo);
+
+            UpdateActionToolbar();
         }
 
         void UpdateEmptyStateMessage()
         {
-            string searchString = mMergeTreeView.searchString;
-            string message = GetEmptyStateMessage(mIsUpdateSuccessful, mIsIncomingMerge, searchString);
+            string message = GetEmptyStateMessage(
+                mIsUpdateSuccessful, mIsIncomingMerge, mSearchText);
             mEmptyStatePanel.UpdateContent(message, bDrawOkIcon: mIsUpdateSuccessful);
+        }
+
+        VisualElement BuildContent()
+        {
+            mEmptyStatePanel.SetVisible(false);
+
+            VisualElement treeArea = new VisualElement();
+            treeArea.style.flexGrow = 1;
+            treeArea.Add(mTreeControl);
+            treeArea.Add(mEmptyStatePanel);
+
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement treeContent = EntriesPacker.CreateVPanel(
+                treeArea,
+                mProgressOverlay.Element);
+            treeContent.style.flexGrow = 1;
+            treeContent.style.flexBasis = 0;
+
+            mDirectoryConflictsContainer = new VisualElement();
+            mDirectoryConflictsContainer.style.flexShrink = 0;
+
+            mNotificationPanel = new NotificationPanel();
+
+            VisualElement result = EntriesPacker.CreateVPanel(
+                BuildHeader(),
+                treeContent,
+                mDirectoryConflictsContainer,
+                BuildActionToolbar(),
+                mNotificationPanel);
+            result.style.flexGrow = 1;
+
+            return result;
         }
 
         static ConflictResolutionState GetConflictResolutionState(
@@ -1613,6 +1566,178 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             return result;
         }
 
+        VisualElement BuildActionToolbar()
+        {
+            mSummaryPanel = new SummaryPanel();
+
+            mMergeAlreadyProcessedMessagePanel = new MergeAlreadyProcessedMessagePanel(
+                mSwitcher, OpenUVCSProjectSettings.InDiffAndMergeFoldout);
+
+            mMessageLabel = BuildMessageLabel(false);
+            mMessageLabel.SetVisible(false);
+            mErrorMessageLabel = BuildMessageLabel(true);
+            mErrorMessageLabel.SetVisible(false);
+
+            VisualElement messageSlot = EntriesPacker.CreateHPanel(
+                mSummaryPanel,
+                mMergeAlreadyProcessedMessagePanel,
+                mMessageLabel,
+                mErrorMessageLabel);
+            messageSlot.style.alignItems = Align.Center;
+            messageSlot.style.flexShrink = 1;
+            messageSlot.style.minWidth = MESSAGE_SLOT_MIN_WIDTH;
+            messageSlot.style.overflow = Overflow.Hidden;
+
+            mProcessMergesButton = BuildActionButton(
+                string.Empty, ProcessMergesButton_OnClick);
+            mProcessMergesButton.SetVisible(false);
+
+            mCancelMergesButton = BuildActionButton(
+                PlasticLocalization.Name.CancelButton.GetString(),
+                CancelMergesButton_OnClick);
+            mCancelMergesButton.SetVisible(false);
+            mCancelMergesButton.SetEnabled(false);
+
+            VisualElement row = EntriesPacker.CreateHPanel(
+                messageSlot,
+                mProcessMergesButton);
+            row.style.alignItems = Align.Center;
+
+            if (mShowDiscardChangesButton)
+            {
+                mDiscardChangesButton = BuildActionButton(
+                    PlasticLocalization.Name.DiscardChangesButton.GetString(),
+                    DiscardChangesButton_OnClick);
+                mDiscardChangesButton.SetVisible(false);
+
+                row.Add(mDiscardChangesButton);
+            }
+
+            row.Add(mCancelMergesButton);
+            row.Add(BuildDirectoryConflictsWarning());
+
+            mActionToolbar = EntriesPacker.CreateVPanel(row);
+            mActionToolbar.style.borderTopWidth = ACTION_TOOLBAR_BORDER_WIDTH;
+            mActionToolbar.style.borderTopColor = UnityStyles.Colors.BarBorder;
+            mActionToolbar.style.paddingLeft = ACTION_TOOLBAR_PADDING;
+            mActionToolbar.style.paddingRight = ACTION_TOOLBAR_PADDING;
+            mActionToolbar.style.paddingTop = ACTION_TOOLBAR_PADDING;
+            mActionToolbar.style.paddingBottom = ACTION_TOOLBAR_PADDING;
+            mActionToolbar.style.flexShrink = 0;
+
+            return mActionToolbar;
+        }
+
+        VisualElement BuildDirectoryConflictsWarning()
+        {
+            Image icon = new Image();
+            icon.image = Images.GetWarnIcon();
+            icon.scaleMode = ScaleMode.ScaleToFit;
+            icon.style.width = WARNING_ICON_SIZE;
+            icon.style.height = WARNING_ICON_SIZE;
+            icon.style.flexShrink = 0;
+
+            mDirectoryConflictsWarningLabel = BuildMessageLabel(false);
+            mDirectoryConflictsWarningLabel.text =
+                PlasticLocalization.Name.SolveConflictsInLable.GetString();
+            mDirectoryConflictsWarningLabel.style.marginLeft = WARNING_ICON_TEXT_GAP;
+            mDirectoryConflictsWarningLabel.style.paddingTop = WARNING_TEXT_TOP_PADDING;
+
+            mDirectoryConflictsWarningRow = EntriesPacker.CreateHPanel(
+                icon, mDirectoryConflictsWarningLabel);
+            mDirectoryConflictsWarningRow.style.alignItems = Align.FlexStart;
+            mDirectoryConflictsWarningRow.style.alignSelf = Align.FlexStart;
+            mDirectoryConflictsWarningRow.style.flexShrink = 0;
+            mDirectoryConflictsWarningRow.style.marginLeft = WARNING_LEFT_MARGIN;
+            mDirectoryConflictsWarningRow.SetVisible(false);
+
+            return mDirectoryConflictsWarningRow;
+        }
+
+        static Button BuildActionButton(string text, Action clickAction)
+        {
+            Button result = ControlBuilder.Button.CreateButton(text, clickAction);
+
+            Styles.Button.ApplyActionButtonStyle(result);
+
+            result.style.height = ACTION_BUTTON_HEIGHT;
+            result.style.minWidth = ACTION_BUTTON_MIN_WIDTH;
+            result.style.flexShrink = 0;
+            result.style.marginLeft = ACTION_BUTTON_LEFT_MARGIN;
+            result.style.marginRight = 0;
+            result.style.marginTop = 0;
+            result.style.marginBottom = 0;
+
+            return result;
+        }
+
+        static Label BuildMessageLabel(bool isErrorMessage)
+        {
+            Label result = new Label();
+            result.style.fontSize = MESSAGE_FONT_SIZE;
+            result.style.whiteSpace = WhiteSpace.NoWrap;
+            result.style.color = UnityStyles.Colors.SidebarLabel;
+            result.style.marginLeft = 0;
+            result.style.marginRight = 0;
+            result.style.marginTop = 0;
+            result.style.marginBottom = 0;
+            result.style.paddingLeft = 0;
+            result.style.paddingRight = 0;
+            result.style.paddingTop = MESSAGE_TOP_PADDING;
+            result.style.paddingBottom = 0;
+
+            if (!isErrorMessage)
+                return result;
+
+            result.style.unityFontStyleAndWeight = FontStyle.Bold;
+            result.style.color = UnityStyles.Colors.Red;
+
+            return result;
+        }
+
+        VisualElement BuildHeader()
+        {
+            ToolbarButton refreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mTitleLabel = new Label();
+            mTitleLabel.style.fontSize = TITLE_FONT_SIZE;
+            mTitleLabel.style.marginLeft = TITLE_MARGIN_LEFT;
+            mTitleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            mTitleLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
+            mTitleLabel.style.overflow = Overflow.Hidden;
+            mTitleLabel.style.textOverflow = TextOverflow.Ellipsis;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            ToolbarButton mergeOptionsButton = ControlBuilder.Toolbar.CreateButton(
+                PlasticLocalization.Name.MergeOptionsButton.GetString(),
+                () => ShowMergeOptions(
+                    mParentWindow.Get(), mMergeDialogParameters, mMergeViewLogic));
+
+            mSearchField = ControlBuilder.Toolbar.CreateSearchField();
+            mSearchField.style.width = UnityConstants.TOOLBAR_SEARCH_FIELD_WIDTH;
+            mSearchField.style.flexShrink = 0;
+
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
+            toolbar.Add(refreshButton);
+            toolbar.Add(mTitleLabel);
+            toolbar.Add(spacer);
+            toolbar.Add(mergeOptionsButton);
+            toolbar.Add(mSearchField);
+
+            if (mCloseMergeViewAction != null)
+            {
+                toolbar.Add(ControlBuilder.Toolbar.CreateImageButton(
+                    Images.GetCloseIcon(), null, mCloseMergeViewAction));
+            }
+
+            return toolbar;
+        }
+
         static int GetPendingConflictsCount(
             List<MergeChangeInfo> selectedChangeInfos)
         {
@@ -1628,46 +1753,76 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             return result;
         }
 
-        bool mShouldShowEmptyState;
+        static bool IsMergeChange(IPlasticTreeNode node)
+        {
+            return node is MergeChangeInfo;
+        }
+
+        static int GetTotalItemCount(UnityMergeTree mergeTree)
+        {
+            if (mergeTree == null)
+                return 0;
+
+            int result = 0;
+
+            foreach (MergeChangesCategory category in mergeTree.GetNodes())
+                result += category.GetChildrenCount();
+
+            return result;
+        }
+
         bool mIsProcessMergesButtonVisible;
-        bool mIsCancelMergesButtonVisible;
         bool mIsMessageLabelVisible;
         bool mIsErrorMessageLabelVisible;
         bool mIsMergeFinished;
         bool mIsProcessMergesButtonEnabled;
-        bool mIsCancelMergesButtonEnabled;
         bool mIsDirectoryResolutionPanelEnabled = true;
-        bool mHasPendingDirectoryConflicts;
-        bool mIsOperationRunning;
         bool mIsUpdateSuccessful;
-        string mTitleText;
-        string mMessageLabelText;
-        string mErrorMessageLabelText;
-        string mProcessMergesButtonText;
+        string mSearchText = string.Empty;
 
         int mDirectoryConflictCount;
         int mFileConflictCount;
         MergeViewTexts.ChangesToApplySummary mChangesSummary;
         Dictionary<DirectoryConflict, ConflictResolutionState> mConflictResolutionStates =
             new Dictionary<DirectoryConflict, ConflictResolutionState>();
-        ConflictResolutionState mConflictResolutionState;
 
-        SearchField mSearchField;
-        MergeTreeView mMergeTreeView;
+        PlasticTree mTreeControl;
+        UnityMergeTree mMergeTree;
         MergeChangesTree mMergeChangesTree;
+        MergeSolvedFileConflicts mSolvedFileConflicts;
+        Func<IPlasticTreeNode, bool> mDefaultSelectionFunc;
         MergeViewMenu mMenu;
         MergeDialogParameters mMergeDialogParameters;
+        DelayedActionBySecondsRunner mDelayedFilterAction;
 
-        readonly GUIContent mValidationLabel = new GUIContent(string.Empty, Images.GetWarnIcon());
+        VisualElement mRoot;
+        Label mTitleLabel;
+        ToolbarSearchField mSearchField;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mDirectoryConflictsContainer;
+        DirectoryConflictResolutionPanel mDirectoryConflictResolutionPanel;
+        VisualElement mActionToolbar;
+        SummaryPanel mSummaryPanel;
+        MergeAlreadyProcessedMessagePanel mMergeAlreadyProcessedMessagePanel;
+        Label mMessageLabel;
+        Label mErrorMessageLabel;
+        Button mProcessMergesButton;
+        Button mDiscardChangesButton;
+        Button mCancelMergesButton;
+        VisualElement mDirectoryConflictsWarningRow;
+        Label mDirectoryConflictsWarningLabel;
+        NotificationPanel mNotificationPanel;
+
         readonly MergeViewLogic mMergeViewLogic;
         readonly DelayedActionBySecondsRunner mDelayedClearUpdateSuccessAction;
         readonly ProgressControlsForViews mProgressControls;
-        readonly EmptyStatePanel mEmptyStatePanel;
+        readonly EmptyStateMessagePanel mEmptyStatePanel;
         readonly GuiMessage.IGuiMessage mGuiMessage;
         readonly bool mIsMergeTo;
         readonly bool mShowDiscardChangesButton;
         readonly bool mIsIncomingMerge;
         readonly bool mEnableFiltering;
+        readonly Action mCloseMergeViewAction;
         readonly IGetUVCSWindow mParentWindow;
         readonly WindowStatusBar mWindowStatusBar;
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
@@ -1686,5 +1841,20 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         readonly ObjectInfo mObjectInfo;
         readonly RepositorySpec mRepSpec;
         readonly WorkspaceInfo mWkInfo;
+
+        const int TITLE_FONT_SIZE = 12;
+        const int TITLE_MARGIN_LEFT = 4;
+        const int ACTION_TOOLBAR_BORDER_WIDTH = 1;
+        const int ACTION_TOOLBAR_PADDING = 5;
+        const int ACTION_BUTTON_HEIGHT = 20;
+        const int ACTION_BUTTON_MIN_WIDTH = 60;
+        const int ACTION_BUTTON_LEFT_MARGIN = 3;
+        const int MESSAGE_FONT_SIZE = 11;
+        const int MESSAGE_TOP_PADDING = 2;
+        const int MESSAGE_SLOT_MIN_WIDTH = 1;
+        const int WARNING_LEFT_MARGIN = 10;
+        const int WARNING_ICON_SIZE = 16;
+        const int WARNING_ICON_TEXT_GAP = 1;
+        const int WARNING_TEXT_TOP_PADDING = 1;
     }
 }

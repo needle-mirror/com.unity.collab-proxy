@@ -151,9 +151,9 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Content.UnityObject
         }
 
         // Drops objects whose property tree is empty after IgnoredProperties
-        // filtering — e.g. SceneRoots, whose only fields (m_ObjectHideFlags
-        // and m_Roots) are both ignored. GameObjects are kept regardless
-        // because they own their components.
+        // filtering, which would show as an expandable header with nothing
+        // inside. GameObjects are kept regardless because they own their
+        // components.
         static void RemoveEmptyNonGameObjects(List<ObjectContentPair> pairs)
         {
             for (int i = pairs.Count - 1; i >= 0; i--)

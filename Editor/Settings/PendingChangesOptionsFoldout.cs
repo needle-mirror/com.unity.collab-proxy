@@ -3,14 +3,11 @@ using System;
 using UnityEditor;
 using UnityEngine;
 
-using Codice.Client.Commands;
 using Codice.Client.Common.FsNodeReaders;
 using Codice.Client.Common.Threading;
 using Codice.CM.Common;
 using Codice.Utils;
 using PlasticGui;
-using PlasticGui.WorkspaceWindow.PendingChanges;
-using Unity.PlasticSCM.Editor.AssetUtils.Processor;
 using Unity.PlasticSCM.Editor.UI;
 
 namespace Unity.PlasticSCM.Editor.Settings
@@ -19,39 +16,10 @@ namespace Unity.PlasticSCM.Editor.Settings
     {
         internal void OnActivate(WorkspaceInfo wkInfo)
         {
-            mWkInfo = wkInfo;
+            CheckFsWatcher(wkInfo);
 
-            CheckFsWatcher(mWkInfo);
-
-            mIsAutomaticAddEnabled = UVCSAssetPostprocessor.IsAutomaticAddEnabled;
-
-            mPendingChangesSavedOptions = new PendingChangesOptions();
-            mPendingChangesSavedOptions.LoadPendingChangesOptions();
-
-            SetPendingChangesOptions(mPendingChangesSavedOptions);
-        }
-
-        internal void Save()
-        {
-            if (mPendingChangesSavedOptions == null)
-                return;
-
-            UVCSAssetPostprocessor.SetAutomaticAddPreference(mIsAutomaticAddEnabled);
-
-            PendingChangesOptions newPendingChangesOptions = GetPendingChangesOptions();
-
-            if (mPendingChangesSavedOptions.AreSameOptions(newPendingChangesOptions))
-                return;
-
-            newPendingChangesOptions.SavePreferences();
-            mPendingChangesSavedOptions = newPendingChangesOptions;
-
-            IAutoRefreshView autoRefreshView = GetPendingChangesView();
-
-            if (autoRefreshView == null)
-                return;
-
-            autoRefreshView.ForceRefresh();
+            mSavedSettings = PendingChangesSettings.Load();
+            mSettings = mSavedSettings;
         }
 
         internal void OnGUI()
@@ -62,137 +30,100 @@ namespace Unity.PlasticSCM.Editor.Settings
                 DoPendingChangesSettings);
         }
 
-        internal void SetAutoRefreshForTesting(bool isEnabled)
-        {
-            mAutoRefresh = isEnabled;
-        }
-
-        internal void SetShowPrivateFilesForTesting(bool isEnabled)
-        {
-            mShowPrivateFields = isEnabled;
-        }
-
-        internal void SelectSimilarityPercentForTesting(int similarityPercent)
-        {
-            mSimilarityPercent = similarityPercent;
-        }
-
         void DoPendingChangesSettings()
         {
             EditorGUI.BeginChangeCheck();
 
-            DoGeneralSettings();
+            bool automaticAdd = EditorGUILayout.Toggle(
+                Styles.AutomaticAdd, mSettings.AutomaticAdd);
+            bool autoRefresh = EditorGUILayout.Toggle(
+                Styles.AutoRefresh, mSettings.AutoRefresh);
 
-            DoWhatToFindSettings();
-
-            DoWhatToShowSettings();
-
-            DoMoveDetectionSettings();
-
-            if (EditorGUI.EndChangeCheck())
-                mHasPendingSave = true;
-
-            if (mHasPendingSave && GUIUtility.hotControl == 0)
-            {
-                mHasPendingSave = false;
-                Save();
-            }
-        }
-
-        void DoGeneralSettings()
-        {
-            mIsAutomaticAddEnabled = EditorGUILayout.Toggle(Styles.AutomaticAdd, mIsAutomaticAddEnabled);
-            mAutoRefresh = EditorGUILayout.Toggle(Styles.AutoRefresh, mAutoRefresh);
-        }
-
-        void DoWhatToFindSettings()
-        {
             EditorGUILayout.Space(10);
             GUILayout.Label(
                 PlasticLocalization.Name.PendingChangesWhatToFindTab.GetString(),
                 UnityStyles.ProjectSettings.SectionTitle);
 
-            mShowCheckouts = EditorGUILayout.Toggle(Styles.ShowCheckouts, mShowCheckouts);
-            mShowChangedFiles = EditorGUILayout.Toggle(Styles.ShowChangedFiles, mShowChangedFiles);
+            bool showCheckouts = EditorGUILayout.Toggle(
+                Styles.ShowCheckouts, mSettings.ShowCheckouts);
+            bool showChangedFiles = EditorGUILayout.Toggle(
+                Styles.ShowChangedFiles, mSettings.ShowChangedFiles);
 
-            DrawTabbedContent(
-                DoCheckFileContentCheckbox);
+            bool checkFileContent = mSettings.CheckFileContent;
+            DrawTabbedContent(() =>
+            {
+                checkFileContent = EditorGUILayout.Toggle(
+                    Styles.CheckFileContent, checkFileContent);
+            });
 
             DoFsWatcherMessage(mFSWatcherEnabled);
-        }
 
-        void DoCheckFileContentCheckbox()
-        {
-            mCheckFileContent = EditorGUILayout.Toggle(Styles.CheckFileContent, mCheckFileContent);
-        }
-
-        void DoFsWatcherMessage(bool isEnabled)
-        {
-            GUIContent message = new GUIContent(
-                isEnabled ?
-                    GetFsWatcherEnabledMessage() :
-                    GetFsWatcherDisabledMessage(),
-                isEnabled ?
-                    Images.GetInfoIcon() :
-                    Images.GetWarnIcon());
-
-            GUILayout.Label(message, UnityStyles.ProjectSettings.Title, GUILayout.Height(26));
-            GUILayout.Space(-4);
-
-            string formattedExplanation = isEnabled ?
-                GetFsWatcherEnabledExplanation() :
-                GetFsWatcherDisabledExplanation();
-
-            ExternalLink externalLink = new ExternalLink
-            {
-                Label = PlasticLocalization.Name.UnityVersionControlSupport.GetString(),
-                Url = SUPPORT_URL
-            };
-
-            // Since links are rendered as buttons we skip possible state changes produced by clicking the link
-            bool guiChanged = GUI.changed;
-
-            DrawTextBlockWithLink.ForExternalLink(
-                externalLink, formattedExplanation, UnityStyles.ProjectSettings.Paragraph);
-
-            GUI.changed = guiChanged;
-        }
-
-        void DoWhatToShowSettings()
-        {
             EditorGUILayout.Space(10);
             GUILayout.Label(
                 PlasticLocalization.GetString(
                         PlasticLocalization.Name.PendingChangesWhatToShowTab),
                 UnityStyles.ProjectSettings.SectionTitle);
 
-            mUseChangeLists = EditorGUILayout.Toggle(Styles.UseChangeLists, mUseChangeLists);
-            mShowPrivateFields = EditorGUILayout.Toggle(Styles.ShowPrivateFields, mShowPrivateFields);
-            mShowIgnoredFiles = EditorGUILayout.Toggle(Styles.ShowIgnoredFields, mShowIgnoredFiles);
-            mShowHiddenFiles = EditorGUILayout.Toggle(Styles.ShowHiddenFields, mShowHiddenFiles);
-            mShowDeletedFiles = EditorGUILayout.Toggle(Styles.ShowDeletedFilesDirs, mShowDeletedFiles);
-        }
+            bool useChangeLists = EditorGUILayout.Toggle(
+                Styles.UseChangeLists, mSettings.UseChangeLists);
+            bool showPrivateFiles = EditorGUILayout.Toggle(
+                Styles.ShowPrivateFields, mSettings.ShowPrivateFiles);
+            bool showIgnoredFiles = EditorGUILayout.Toggle(
+                Styles.ShowIgnoredFields, mSettings.ShowIgnoredFiles);
+            bool showHiddenFiles = EditorGUILayout.Toggle(
+                Styles.ShowHiddenFields, mSettings.ShowHiddenFiles);
+            bool showDeletedFiles = EditorGUILayout.Toggle(
+                Styles.ShowDeletedFilesDirs, mSettings.ShowDeletedFiles);
 
-        void DoMoveDetectionSettings()
-        {
             EditorGUILayout.Space(10);
             GUILayout.Label(
                 PlasticLocalization.GetString(
                         PlasticLocalization.Name.PendingChangesMoveDetectionTab),
                 UnityStyles.ProjectSettings.SectionTitle);
 
-            mShowMovedFiles = EditorGUILayout.Toggle(Styles.ShowMovedFiles, mShowMovedFiles);
+            bool showMovedFiles = EditorGUILayout.Toggle(
+                Styles.ShowMovedFiles, mSettings.ShowMovedFiles);
 
-            DrawTabbedContent(
-                DoMovedFilesCheckboxes);
-        }
+            bool matchBinarySameExtension = mSettings.MatchBinarySameExtension;
+            bool matchTextSameExtension = mSettings.MatchTextSameExtension;
+            int similarityPercent = mSettings.SimilarityPercent;
+            DrawTabbedContent(() =>
+            {
+                matchBinarySameExtension = EditorGUILayout.Toggle(
+                    Styles.MatchBinarySameExtension, matchBinarySameExtension);
+                matchTextSameExtension = EditorGUILayout.Toggle(
+                    Styles.MatchTextSameExtension, matchTextSameExtension);
+                similarityPercent = EditorGUILayout.IntSlider(
+                    Styles.SimilarityPercent, similarityPercent, 0, 100);
+            });
 
-        void DoMovedFilesCheckboxes()
-        {
-            mMatchBinarySameExtension =
-                EditorGUILayout.Toggle(Styles.MatchBinarySameExtension, mMatchBinarySameExtension);
-            mMatchTextSameExtension = EditorGUILayout.Toggle(Styles.MatchTextSameExtension, mMatchTextSameExtension);
-            mSimilarityPercent = EditorGUILayout.IntSlider(Styles.SimilarityPercent, mSimilarityPercent, 0, 100);
+            if (EditorGUI.EndChangeCheck())
+            {
+                mSettings = new PendingChangesSettingsData(
+                    automaticAdd,
+                    autoRefresh,
+                    showCheckouts,
+                    showChangedFiles,
+                    checkFileContent,
+                    useChangeLists,
+                    showPrivateFiles,
+                    showIgnoredFiles,
+                    showHiddenFiles,
+                    showDeletedFiles,
+                    showMovedFiles,
+                    matchBinarySameExtension,
+                    matchTextSameExtension,
+                    similarityPercent);
+                mHasPendingSave = true;
+            }
+
+            if (!mHasPendingSave || GUIUtility.hotControl != 0)
+                return;
+
+            mHasPendingSave = false;
+
+            PendingChangesSettings.Save(mSettings, mSavedSettings, GetPendingChangesView());
+            mSavedSettings = mSettings;
         }
 
         void CheckFsWatcher(WorkspaceInfo wkInfo)
@@ -217,78 +148,36 @@ namespace Unity.PlasticSCM.Editor.Settings
                     });
         }
 
-        void SetPendingChangesOptions(PendingChangesOptions options)
+        static void DoFsWatcherMessage(bool isEnabled)
         {
-            mShowCheckouts = IsEnabled(
-                WorkspaceStatusOptions.FindCheckouts, options.WorkspaceStatusOptions);
-            mAutoRefresh = options.AutoRefresh;
+            bool isWindowsOrMac = PlatformIdentifier.IsWindows() || PlatformIdentifier.IsMac();
 
-            mShowChangedFiles = IsEnabled(
-                WorkspaceStatusOptions.FindChanged, options.WorkspaceStatusOptions);
-            mCheckFileContent = options.CheckFileContentForChanged;
+            GUIContent message = new GUIContent(
+                PendingChangesSettings.GetFsWatcherMessage(isEnabled, isWindowsOrMac),
+                isEnabled ?
+                    Images.GetInfoIcon() :
+                    Images.GetWarnIcon());
 
-            mUseChangeLists = options.UseChangeLists;
+            GUILayout.Label(message, UnityStyles.ProjectSettings.Title, GUILayout.Height(26));
+            GUILayout.Space(-4);
 
-            mShowPrivateFields = IsEnabled(
-                WorkspaceStatusOptions.FindPrivates, options.WorkspaceStatusOptions);
-            mShowIgnoredFiles = IsEnabled(
-                WorkspaceStatusOptions.ShowIgnored, options.WorkspaceStatusOptions);
-            mShowHiddenFiles = IsEnabled(
-                WorkspaceStatusOptions.ShowHiddenChanges, options.WorkspaceStatusOptions);
-            mShowDeletedFiles = IsEnabled(
-                WorkspaceStatusOptions.FindLocallyDeleted, options.WorkspaceStatusOptions);
+            string formattedExplanation =
+                PendingChangesSettings.GetFsWatcherExplanation(isEnabled, isWindowsOrMac);
 
-            mShowMovedFiles = IsEnabled(
-                WorkspaceStatusOptions.CalculateLocalMoves, options.WorkspaceStatusOptions);
-            mMatchBinarySameExtension =
-                options.MovedMatchingOptions.bBinMatchingOnlySameExtension;
-            mMatchTextSameExtension =
-                options.MovedMatchingOptions.bTxtMatchingOnlySameExtension;
-            mSimilarityPercent = (int)((1 - options.MovedMatchingOptions.AllowedChangesPerUnit) * 100f);
-        }
-
-        PendingChangesOptions GetPendingChangesOptions()
-        {
-            WorkspaceStatusOptions resultWkStatusOptions =
-                WorkspaceStatusOptions.None;
-
-            if (mShowCheckouts)
+            ExternalLink externalLink = new ExternalLink
             {
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindCheckouts;
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindReplaced;
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindCopied;
-            }
+                Label = PlasticLocalization.Name.UnityVersionControlSupport.GetString(),
+                Url = SUPPORT_URL
+            };
 
-            if (mShowChangedFiles)
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindChanged;
-            if (mShowPrivateFields)
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindPrivates;
-            if (mShowIgnoredFiles)
-                resultWkStatusOptions |= WorkspaceStatusOptions.ShowIgnored;
-            if (mShowHiddenFiles)
-                resultWkStatusOptions |= WorkspaceStatusOptions.ShowHiddenChanges;
-            if (mShowDeletedFiles)
-                resultWkStatusOptions |= WorkspaceStatusOptions.FindLocallyDeleted;
-            if (mShowMovedFiles)
-                resultWkStatusOptions |= WorkspaceStatusOptions.CalculateLocalMoves;
+            // Since links are rendered as buttons we skip possible state changes
+            // produced by clicking the link
+            bool guiChanged = GUI.changed;
 
-            MovedMatchingOptions matchingOptions = new MovedMatchingOptions();
-            matchingOptions.AllowedChangesPerUnit =
-                (100 - mSimilarityPercent) / 100f;
-            matchingOptions.bBinMatchingOnlySameExtension =
-                mMatchBinarySameExtension;
-            matchingOptions.bTxtMatchingOnlySameExtension =
-                mMatchTextSameExtension;
+            DrawTextBlockWithLink.ForExternalLink(
+                externalLink, formattedExplanation, UnityStyles.ProjectSettings.Paragraph);
 
-            return new PendingChangesOptions(
-                resultWkStatusOptions,
-                matchingOptions,
-                mUseChangeLists,
-                true,
-                false,
-                mAutoRefresh,
-                false,
-                mCheckFileContent);
+            GUI.changed = guiChanged;
         }
 
         static void DrawSettingsSection(Action drawSettings)
@@ -346,7 +235,7 @@ namespace Unity.PlasticSCM.Editor.Settings
             }
         }
 
-        static IAutoRefreshView GetPendingChangesView()
+        static PendingChangesSettings.IAutoRefreshView GetPendingChangesView()
         {
             UVCSWindow window = GetWindowIfOpened.UVCS();
 
@@ -356,66 +245,11 @@ namespace Unity.PlasticSCM.Editor.Settings
             return window.GetPendingChangesView();
         }
 
-        static string GetFsWatcherEnabledMessage()
-        {
-            if (PlatformIdentifier.IsWindows() || PlatformIdentifier.IsMac())
-                return PlasticLocalization.GetString(
-                    PlasticLocalization.Name.PendingChangesFilesystemWatcherEnabled);
-
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.PendingChangesINotifyEnabled);
-        }
-
-        static string GetFsWatcherDisabledMessage()
-        {
-            if (PlatformIdentifier.IsWindows() || PlatformIdentifier.IsMac())
-                return PlasticLocalization.GetString(
-                    PlasticLocalization.Name.PendingChangesFilesystemWatcherDisabled);
-
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.PendingChangesINotifyDisabled);
-        }
-
-        static string GetFsWatcherEnabledExplanation()
-        {
-            if (PlatformIdentifier.IsWindows() || PlatformIdentifier.IsMac())
-                return PlasticLocalization.GetString(
-                    PlasticLocalization.Name.PendingChangesFilesystemWatcherEnabledExplanationUnityVCS);
-
-            return PlasticLocalization.GetString(
-            PlasticLocalization.Name.PendingChangesINotifyEnabledExplanation);
-        }
-
-        static string GetFsWatcherDisabledExplanation()
-        {
-            if (PlatformIdentifier.IsWindows() || PlatformIdentifier.IsMac())
-            {
-                return PlasticLocalization.GetString(
-                    PlasticLocalization.Name.PendingChangesFilesystemWatcherDisabledExplanationUnityVCS)
-                    .Replace("[[HELP_URL|{0}]]", "");
-            }
-
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.PendingChangesINotifyDisabledExplanation);
-        }
-
         static bool IsFileSystemWatcherEnabled(
             WorkspaceInfo wkInfo)
         {
             return WorkspaceWatcherFsNodeReadersCache.Get().
                 IsWatcherEnabled(wkInfo);
-        }
-
-        static bool IsEnabled(
-            WorkspaceStatusOptions option,
-            WorkspaceStatusOptions options)
-        {
-            return (options & option) == option;
-        }
-
-        internal interface IAutoRefreshView
-        {
-            void ForceRefresh();
         }
 
         class Styles
@@ -492,30 +326,13 @@ namespace Unity.PlasticSCM.Editor.Settings
                         PlasticLocalization.Name.PendingChangesSimilarityPercentageExplanation));
         }
 
-        WorkspaceInfo mWkInfo;
-        PendingChangesOptions mPendingChangesSavedOptions;
+        PendingChangesSettingsData mSettings;
+        PendingChangesSettingsData mSavedSettings;
 
-        bool mIsAutomaticAddEnabled;
-        bool mShowCheckouts;
-        bool mAutoRefresh;
         bool mFSWatcherEnabled;
 
         // We need this one to be a member field so it survives while the sliders are being dragged
         bool mHasPendingSave;
-
-        bool mShowChangedFiles;
-        bool mCheckFileContent;
-
-        bool mUseChangeLists;
-        bool mShowPrivateFields;
-        bool mShowIgnoredFiles;
-        bool mShowHiddenFiles;
-        bool mShowDeletedFiles;
-
-        bool mShowMovedFiles;
-        bool mMatchBinarySameExtension;
-        bool mMatchTextSameExtension;
-        int mSimilarityPercent;
 
         const string SUPPORT_URL = "https://support.unity.com/hc/en-us/requests/new?ticket_form_id=360001051792";
     }

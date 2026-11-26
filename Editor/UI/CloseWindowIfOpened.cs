@@ -16,13 +16,7 @@ namespace Unity.PlasticSCM.Editor.UI
 
             UVCSWindow window = EditorWindow.GetWindow<UVCSWindow>(null, false);
 
-            if (EditorWindowHost.IsDetached(window))
-            {
-                UnityEngine.Object.DestroyImmediate(window);
-                return;
-            }
-
-            window.Close();
+            EditorWindowHost.CloseOrDestroyIfDetached(window);
         }
 
         internal static void BranchExplorer()
@@ -64,6 +58,17 @@ namespace Unity.PlasticSCM.Editor.UI
             CloudDriveWindow window = EditorWindow.GetWindow<CloudDriveWindow>(null, false);
 
             window.Close();
+        }
+
+        internal static void OnNextUpdate(EditorWindow window)
+        {
+            EditorDispatcher.Dispatch(() =>
+            {
+                if (window == null)
+                    return;
+
+                EditorWindowHost.CloseOrDestroyIfDetached(window);
+            });
         }
     }
 }

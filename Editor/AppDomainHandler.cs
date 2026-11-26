@@ -52,6 +52,17 @@ namespace Unity.PlasticSCM.Editor
 #pragma warning restore UAC0006
         }
 
+#if LIFECYCLE_APIS_AVAILABLE
+        // log4net's LoggerManager static constructor subscribes to AppDomain.ProcessExit and
+        // AppDomain.DomainUnload, and only LogManager.Shutdown unsubscribes. Neither event is raised
+        // when the AssemblyLoadContext unloads, so the handlers would keep the ALC alive.
+        [OnCodeUnloading]
+        static void ShutdownLog4Net()
+        {
+            log4net.LogManager.Shutdown();
+        }
+#endif
+
         static void HandleUnhandledException(object sender, UnhandledExceptionEventArgs args)
         {
             Exception ex = (Exception)args.ExceptionObject;

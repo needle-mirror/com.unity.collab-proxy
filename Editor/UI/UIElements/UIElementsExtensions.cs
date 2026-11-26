@@ -19,6 +19,37 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        internal static void SetBorder(
+            this VisualElement element,
+            Color color,
+            float width,
+            float radius)
+        {
+            element.style.borderLeftColor = color;
+            element.style.borderRightColor = color;
+            element.style.borderTopColor = color;
+            element.style.borderBottomColor = color;
+            element.style.borderLeftWidth = width;
+            element.style.borderRightWidth = width;
+            element.style.borderTopWidth = width;
+            element.style.borderBottomWidth = width;
+            element.style.borderTopLeftRadius = radius;
+            element.style.borderTopRightRadius = radius;
+            element.style.borderBottomLeftRadius = radius;
+            element.style.borderBottomRightRadius = radius;
+        }
+
+        internal static void ReplaceView(
+            this VisualElement viewContainer,
+            VisualElement view)
+        {
+            if (viewContainer.childCount == 1 && view.parent == viewContainer)
+                return;
+
+            viewContainer.Clear();
+            viewContainer.Add(view);
+        }
+
         internal static void LoadLayout(
             this VisualElement element,
             string className)
@@ -128,6 +159,21 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             };
 
             return e;
+        }
+
+        internal static HelpBoxMessageType ToHelpBoxMessageType(this MessageType messageType)
+        {
+            switch (messageType)
+            {
+                case MessageType.Error:
+                    return HelpBoxMessageType.Error;
+                case MessageType.Warning:
+                    return HelpBoxMessageType.Warning;
+                case MessageType.Info:
+                    return HelpBoxMessageType.Info;
+                default:
+                    return HelpBoxMessageType.None;
+            }
         }
     }
 }

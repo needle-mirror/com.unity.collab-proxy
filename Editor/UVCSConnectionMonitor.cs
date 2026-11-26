@@ -14,7 +14,16 @@ namespace Unity.PlasticSCM.Editor
     internal class UVCSConnectionMonitor :
         HandleCredsAliasAndServerCert.IHostUnreachableExceptionListener
     {
-        internal bool IsTryingReconnection { get { return mIsTryingReconnection; } }
+        internal bool IsTryingReconnection
+        {
+            get
+            {
+                if (PlasticApp.IsUnitTesting)
+                    return mIsTryingReconnectionForTesting;
+
+                return mIsTryingReconnection;
+            }
+        }
 
         internal bool IsConnected
         {
@@ -45,6 +54,11 @@ namespace Unity.PlasticSCM.Editor
         internal void SetIsConnectedForTesting(bool bIsConnected)
         {
             mIsConnectedForTesting = bIsConnected;
+        }
+
+        internal void SetIsTryingReconnectionForTesting(bool bIsTryingReconnection)
+        {
+            mIsTryingReconnectionForTesting = bIsTryingReconnection;
         }
 
         internal void Stop()
@@ -238,6 +252,7 @@ namespace Unity.PlasticSCM.Editor
         volatile bool mIsTryingReconnection;
         volatile bool mIsConnected = true;
         volatile bool mIsConnectedForTesting = true;
+        volatile bool mIsTryingReconnectionForTesting;
 
         RepositorySpec mRepSpecForEventTracking;
 

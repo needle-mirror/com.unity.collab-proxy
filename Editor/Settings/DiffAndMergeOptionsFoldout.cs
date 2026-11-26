@@ -19,37 +19,7 @@ namespace Unity.PlasticSCM.Editor.Settings
     {
         internal void OnActivate()
         {
-            PlasticGuiConfigData data = PlasticGuiConfig.Get().Configuration;
-
-            mComparisonMethodSelectedIndex = ComparisonMethod.GetTypeIndexFromString(data.ComparisonMethod);
-            mDefaultEncodingSelectedIndex = GetEncodingIndex(data.Encoding);
-            mResultEncodingSelectedIndex = GetEncodingIndex(data.ResultEncoding);
-
-            mManualConflictResolution = data.MergeResolutionType == MergeResolutionType.OnlyOne.ToString();
-            mAutomaticConflictResolution = !mManualConflictResolution;
-
-            mCloseMergeView = data.CloseMergeAndOpenPendingChanges;
-            mMergeWithChanges = ClientConfig.Get().MergeWithPendingChanges();
-        }
-
-        internal void Save()
-        {
-            PlasticGuiConfigData guiConfigData = PlasticGuiConfig.Get().Configuration;
-
-            guiConfigData.ComparisonMethod = ComparisonMethod.GetStringFromTypeIndex(mComparisonMethodSelectedIndex);
-            guiConfigData.Encoding = GetEncodingValue(mDefaultEncodingSelectedIndex);
-            guiConfigData.ResultEncoding = GetEncodingValue(mResultEncodingSelectedIndex);
-
-            guiConfigData.MergeResolutionType = mAutomaticConflictResolution ?
-                MergeResolutionType.Forced.ToString() : MergeResolutionType.OnlyOne.ToString();
-
-            guiConfigData.CloseMergeAndOpenPendingChanges = mCloseMergeView;
-
-            ClientConfigData configData = ClientConfig.Get().GetClientConfigData();
-            configData.SetMergeWithPendingChanges(mMergeWithChanges);
-
-            ClientConfig.Get().Save(configData);
-            PlasticGuiConfig.Get().Save();
+            mSettings = DiffAndMergeSettings.Load(mEncodingValues);
         }
 
         internal void OnGUI()
@@ -59,134 +29,77 @@ namespace Unity.PlasticSCM.Editor.Settings
             DrawSettingsSection(DoDiffAndMergePreferences);
         }
 
-        internal void SelectComparisonMethodForTesting(ComparisonMethodTypes comparisonMethod)
-        {
-            mComparisonMethodSelectedIndex = (int)comparisonMethod;
-        }
-
-        internal void SelectDefaultEncodingForTesting(string defaultEncoding)
-        {
-            mDefaultEncodingSelectedIndex = Array.IndexOf(mEncodingValues, defaultEncoding);
-        }
-
-        internal void SelectResultEncodingForTesting(string resultEncoding)
-        {
-            mResultEncodingSelectedIndex = Array.IndexOf(mEncodingValues, resultEncoding);
-        }
-
-        internal void AutomaticConflictResolutionRadioButtonRaiseCheckedForTesting()
-        {
-            mAutomaticConflictResolution = true;
-            mManualConflictResolution = false;
-        }
-
-        internal void ManualConflictResolutionRadioButtonRaiseCheckedForTesting()
-        {
-            mManualConflictResolution = true;
-            mAutomaticConflictResolution = false;
-        }
-
-        internal void CloseMergeViewCheckboxRaiseCheckedForTesting()
-        {
-            mCloseMergeView = true;
-        }
-
-        internal void CloseMergeViewCheckboxRaiseUncheckedForTesting()
-        {
-            mCloseMergeView = false;
-        }
-
-        internal void MergeWithChangesCheckBoxRaiseCheckedForTesting()
-        {
-            mMergeWithChanges = true;
-        }
-
-        internal void MergeWithChangesCheckBoxRaiseUncheckedForTesting()
-        {
-            mMergeWithChanges = false;
-        }
-
-        static int GetEncodingIndex(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-                return 0;
-
-            int index = Array.IndexOf(mEncodingValues, value);
-
-            return index == -1 ? 0 : index;
-        }
-
         void DoDiffAndMergePreferences()
         {
             EditorGUI.BeginChangeCheck();
 
-            DoComparisonMethodAndEncodingSettings();
-
-            DoMergeConflictResolutionSettings();
-
-            DoMergeViewBehaviorSettings();
-
-            if (EditorGUI.EndChangeCheck())
-                Save();
-        }
-
-        void DoComparisonMethodAndEncodingSettings()
-        {
             GUILayout.Label(
                 PlasticLocalization.Name.ComparisonMethodAndEncodingTitle.GetString(),
                 UnityStyles.ProjectSettings.SectionTitle);
 
-            mComparisonMethodSelectedIndex = EditorGUILayout.Popup(
+            ComparisonMethodTypes comparisonMethod = (ComparisonMethodTypes)EditorGUILayout.Popup(
                 PlasticLocalization.Name.ComparisonMethod.GetString(),
-                mComparisonMethodSelectedIndex,
+                (int)mSettings.ComparisonMethod,
                 mComparisonMethods);
 
-            mDefaultEncodingSelectedIndex = EditorGUILayout.Popup(
+            string defaultEncoding = DoEncodingPopup(
                 MergetoolLocalization.Name.DefaultEncoding.GetString(),
-                mDefaultEncodingSelectedIndex,
-                mEncodingValuesToDisplay);
+                mSettings.DefaultEncoding);
 
-            mResultEncodingSelectedIndex = EditorGUILayout.Popup(
+            string resultEncoding = DoEncodingPopup(
                 MergetoolLocalization.Name.ResultEncoding.GetString(),
-                mResultEncodingSelectedIndex,
-                mEncodingValuesToDisplay);
+                mSettings.ResultEncoding);
+
+            MergeResolutionType conflictResolution = DoMergeConflictResolutionSettings(
+                mSettings.ConflictResolution);
+
+            EditorGUILayout.Space(10);
+            GUILayout.Label(
+                PlasticLocalization.Name.MergeViewBehaviorTitle.GetString(),
+                UnityStyles.ProjectSettings.SectionTitle);
+
+            bool closeMergeView = EditorGUILayout.Toggle(
+                Styles.CloseMergeView, mSettings.CloseMergeView);
+            bool mergeWithPendingChanges = EditorGUILayout.Toggle(
+                Styles.MergeWithChanges, mSettings.MergeWithPendingChanges);
+
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            mSettings = new DiffAndMergeSettingsData(
+                comparisonMethod,
+                defaultEncoding,
+                resultEncoding,
+                conflictResolution,
+                closeMergeView,
+                mergeWithPendingChanges);
+            DiffAndMergeSettings.Save(mSettings);
         }
 
-        void DoMergeConflictResolutionSettings()
+        static string DoEncodingPopup(string label, string encoding)
+        {
+            int selectedIndex = EditorGUILayout.Popup(
+                label,
+                Array.IndexOf(mEncodingValues, encoding),
+                mEncodingValuesToDisplay);
+
+            return mEncodingValues[selectedIndex];
+        }
+
+        static MergeResolutionType DoMergeConflictResolutionSettings(
+            MergeResolutionType conflictResolution)
         {
             EditorGUILayout.Space(10);
             GUILayout.Label(
                 PlasticLocalization.Name.ConflictResolutionTitle.GetString(),
                 UnityStyles.ProjectSettings.SectionTitle);
 
-            if (EditorGUILayout.Toggle(
-                Styles.ManualConflictResolution,
-                mManualConflictResolution,
-                new GUIStyle(EditorStyles.radioButton)))
-            {
-                mManualConflictResolution = true;
-                mAutomaticConflictResolution = false;
-            }
+            conflictResolution = DrawSettingsRadioButton.For(
+                Styles.ManualConflictResolution, MergeResolutionType.OnlyOne, conflictResolution);
+            conflictResolution = DrawSettingsRadioButton.For(
+                Styles.AutomaticConflictResolution, MergeResolutionType.Forced, conflictResolution);
 
-            if (EditorGUILayout.Toggle(
-                Styles.AutomaticConflictResolution,
-                mAutomaticConflictResolution,
-                new GUIStyle(EditorStyles.radioButton)))
-            {
-                mAutomaticConflictResolution = true;
-                mManualConflictResolution = false;
-            }
-        }
-
-        void DoMergeViewBehaviorSettings()
-        {
-            EditorGUILayout.Space(10);
-            GUILayout.Label(
-                PlasticLocalization.Name.MergeViewBehaviorTitle.GetString(),
-                UnityStyles.ProjectSettings.SectionTitle);
-
-            mCloseMergeView = EditorGUILayout.Toggle(Styles.CloseMergeView, mCloseMergeView);
-            mMergeWithChanges = EditorGUILayout.Toggle(Styles.MergeWithChanges, mMergeWithChanges);
+            return conflictResolution;
         }
 
         static void DrawSettingsSection(Action drawSettings)
@@ -241,14 +154,6 @@ namespace Unity.PlasticSCM.Editor.Settings
                     PlasticLocalization.Name.MergeWithPendingChangesExplanation.GetString());
         }
 
-        string GetEncodingValue(int selectedIndex)
-        {
-            if (selectedIndex < 0 || selectedIndex > mEncodingValues.Length)
-                return string.Empty;
-
-            return mEncodingValues[selectedIndex];
-        }
-
         static string[] GetEncodingValuesToDisplay()
         {
             List<string> encodingValues = new List<string>();
@@ -279,14 +184,6 @@ namespace Unity.PlasticSCM.Editor.Settings
         static string[] mEncodingValues = EncodingManager.GetEncodingValues();
         static string[] mEncodingValuesToDisplay = GetEncodingValuesToDisplay();
 
-        int mComparisonMethodSelectedIndex;
-        int mDefaultEncodingSelectedIndex;
-        int mResultEncodingSelectedIndex;
-
-        bool mManualConflictResolution;
-        bool mAutomaticConflictResolution;
-
-        bool mCloseMergeView;
-        bool mMergeWithChanges;
+        DiffAndMergeSettingsData mSettings;
     }
 }

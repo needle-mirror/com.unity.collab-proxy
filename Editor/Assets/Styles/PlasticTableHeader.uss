@@ -1,0 +1,12 @@
+.unity-multi-column-header__column__content-container {
+    margin-top: 9px;
+    margin-bottom: -2px;
+}
+
+.unity-multi-column-header__column--sortable > .unity-multi-column-header__column__content-container {
+    margin-top: -3px;
+}
+
+.unity-multi-column-header__column__title {
+    top: -2px;
+}

@@ -1,9 +1,12 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
+using Codice.Utils;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Merge;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 {
@@ -35,13 +38,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             BuildComponents(isIncomingMerge, isMergeTo);
         }
 
-        internal void Popup()
+        internal void Populate(DropdownMenu menu)
         {
             mMenu = new GenericMenu();
 
             UpdateMenuItems(mMenu);
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)
@@ -426,11 +429,15 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
         static MergeMenuOperations GetMenuOperations(Event e)
         {
-            if (Keyboard.IsControlOrCommandKeyPressed(e) &&
+            bool isShortcutModifierPressed = PlatformIdentifier.IsMac() ?
+                Keyboard.IsControlOrCommandAndShiftKeyPressed(e) :
+                Keyboard.IsControlOrCommandKeyPressed(e);
+
+            if (isShortcutModifierPressed &&
                 Keyboard.IsKeyPressed(e, KeyCode.H))
                 return MergeMenuOperations.ShowHistory;
 
-            if (Keyboard.IsControlOrCommandKeyPressed(e) &&
+            if (isShortcutModifierPressed &&
                 Keyboard.IsKeyPressed(e, KeyCode.T))
                 return MergeMenuOperations.ShowAnnotate;
 

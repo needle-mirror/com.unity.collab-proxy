@@ -30,24 +30,55 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             }
         }
 
-        internal Data ProgressData { get { return mData; } }
-
-        internal void UpdatePercent()
+        internal enum StatusDisplay
         {
-            if (mData.ProgressPercent >= 0)
-                mPercentageLabel.text = string.Format("({0}%)", (int)(mData.ProgressPercent * 100));
-            else
-                mPercentageLabel.text = "";
+            Text,
+            HelpBox
         }
+
+        internal Data ProgressData { get { return mData; } }
+        internal Label StatusLabel { get { return mStatusLabel; } }
+        internal HelpBox StatusHelpBox { get { return mStatusHelpBox; } }
+        internal Label PercentageLabel { get { return mPercentageLabel; } }
+        internal Label ProgressLabel { get { return mProgressLabel; } }
 
         internal ProgressControlsForDialogs(
             VisualElement[] actionControls)
+            : this(actionControls, StatusDisplay.Text)
+        {
+        }
+
+        internal ProgressControlsForDialogs(
+            VisualElement[] actionControls,
+            StatusDisplay statusDisplay)
         {
             mActionControls = actionControls;
+            mStatusDisplay = statusDisplay;
 
             InitializeLayoutAndStyles();
 
             BuildComponents();
+        }
+
+        internal static void ConfigureCompactHelpBox(HelpBox helpBox)
+        {
+            helpBox.style.minHeight = HELP_BOX_MIN_HEIGHT;
+            helpBox.style.paddingTop = HELP_BOX_VERTICAL_PADDING;
+            helpBox.style.paddingBottom = HELP_BOX_VERTICAL_PADDING;
+        }
+
+        internal static void UpdateCompactHelpBox(
+            HelpBox helpBox,
+            string message,
+            MessageType type)
+        {
+            helpBox.text = message;
+            helpBox.messageType = type.ToHelpBoxMessageType();
+
+            VisualElement icon = helpBox.Q(className: HelpBox.iconUssClassName);
+
+            if (icon != null)
+                SetIconSize(icon);
         }
 
         internal void EnableActionControls(bool enable)
@@ -56,6 +87,12 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 foreach (var control in mActionControls)
                     if (control != null)
                         control.SetEnabled(enable);
+        }
+
+        internal void ClearStatus()
+        {
+            CleanStatusMessage(mData);
+            ForcedUpdateProgress();
         }
 
         void IProgressControls.HideProgress()
@@ -68,6 +105,14 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             InternalHideProgress();
         }
 
+        void UpdatePercent()
+        {
+            if (mData.ProgressPercent >= 0)
+                mPercentageLabel.text = string.Format("({0}%)", (int)(mData.ProgressPercent * 100));
+            else
+                mPercentageLabel.text = "";
+        }
+
         void ForcedUpdateProgress()
         {
             if (mData.IsWaitingAsyncResult)
@@ -75,18 +120,27 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 mUndefinedProgress.Show();
                 mPercentageLabel.Show();
                 mLoadingSpinner.Start();
-                EditorApplication.update += UpdatePercent;
+                mUpdatePercentItem.Resume();
             }
             else
             {
                 mUndefinedProgress.Collapse();
                 mPercentageLabel.Collapse();
                 mLoadingSpinner.Stop();
-                EditorApplication.update -= UpdatePercent;
+                mUpdatePercentItem.Pause();
             }
 
-            mStatusLabel.text = mData.StatusMessage;
+            if (mStatusDisplay == StatusDisplay.HelpBox)
+                UpdateStatusHelpBox(mStatusHelpBox, mData);
+            else
+                mStatusLabel.text = mData.StatusMessage;
+
             mProgressLabel.text = mData.ProgressMessage;
+
+            if (string.IsNullOrEmpty(mData.ProgressMessage))
+                mProgressLabel.Collapse();
+            else
+                mProgressLabel.Show();
         }
 
         void InternalHideProgress()
@@ -153,10 +207,19 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             mUndefinedProgress = this.Q<VisualElement>("UndefinedProgress");
             mProgressLabel = this.Q<Label>("Progress");
             mStatusLabel = this.Q<Label>("Status");
+            mStatusHelpBox = this.Q<HelpBox>("StatusHelpBox");
             mPercentageLabel = this.Q<Label>("Percentage");
 
             mLoadingSpinner = new LoadingSpinner();
             mUndefinedProgress.Add(mLoadingSpinner);
+
+            mUpdatePercentItem = schedule.Execute(UpdatePercent).Every(UPDATE_PERCENT_INTERVAL_MS);
+            mUpdatePercentItem.Pause();
+
+            if (mStatusDisplay == StatusDisplay.HelpBox)
+                mStatusLabel.Collapse();
+
+            ConfigureCompactHelpBox(mStatusHelpBox);
         }
 
         void InitializeLayoutAndStyles()
@@ -166,19 +229,46 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             this.LoadStyle(typeof(ProgressControlsForDialogs).Name);
         }
 
+        static void SetIconSize(VisualElement icon)
+        {
+            icon.style.width = HELP_BOX_ICON_SIZE;
+            icon.style.height = HELP_BOX_ICON_SIZE;
+            icon.style.minWidth = HELP_BOX_ICON_SIZE;
+            icon.style.minHeight = HELP_BOX_ICON_SIZE;
+        }
+
         static void CleanStatusMessage(Data data)
         {
             data.StatusMessage = string.Empty;
             data.StatusType = MessageType.None;
         }
 
+        static void UpdateStatusHelpBox(HelpBox helpBox, Data data)
+        {
+            UpdateCompactHelpBox(helpBox, data.StatusMessage, data.StatusType);
+
+            if (string.IsNullOrEmpty(data.StatusMessage))
+                helpBox.Collapse();
+            else
+                helpBox.Show();
+        }
+
         Data mData = new Data();
         VisualElement mUndefinedProgress;
         Label mProgressLabel;
         Label mStatusLabel;
+        HelpBox mStatusHelpBox;
         Label mPercentageLabel;
         VisualElement[] mActionControls;
+        StatusDisplay mStatusDisplay;
 
         LoadingSpinner mLoadingSpinner;
+        IVisualElementScheduledItem mUpdatePercentItem;
+
+        internal const float HELP_BOX_MIN_HEIGHT = 30f;
+
+        const float HELP_BOX_ICON_SIZE = 20f;
+        const float HELP_BOX_VERTICAL_PADDING = 2f;
+        const long UPDATE_PERCENT_INTERVAL_MS = 100;
     }
 }

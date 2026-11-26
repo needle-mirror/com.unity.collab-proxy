@@ -36,6 +36,8 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
         void AddAssetsProcessorPathsToMove(List<UVCSAssetPostprocessor.PathToMove> paths);
 
         void AddPathsToCheckout(List<string> paths);
+
+        void RequestReleaseOfUnchangedAutoCheckouts();
     }
 
     internal class WorkspaceOperationsMonitor : IWorkspaceOperationsMonitor
@@ -87,6 +89,8 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
 
             mCancelToken = new CancelToken();
             mIsEnabled = true;
+
+            mAutoCheckedOutPaths = AutoCheckedOutPathsSessionState.Load(mWkInfo);
 
             Thread thread = new Thread(TaskLoopThread);
             thread.IsBackground = true;
@@ -171,6 +175,14 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                 mLock, mResetEvent, mIsEnabled);
         }
 
+        void IWorkspaceOperationsMonitor.RequestReleaseOfUnchangedAutoCheckouts()
+        {
+            if (!mIsEnabled)
+                return;
+
+            mResetEvent.Set();
+        }
+
         void TaskLoopThread()
         {
             while (true)
@@ -209,6 +221,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                             mAssetsProcessorPathsToCheckout,
                             mAssetsProcessorPathsToMove,
                             mPathsToCheckout,
+                            mAutoCheckedOutPaths,
                             mCancelToken,
                             mLock,
                             mDisableAssetsProcessor,
@@ -298,6 +311,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
             List<string> assetsProcessorPathsToCheckout,
             List<UVCSAssetPostprocessor.PathToMove> assetsProcessorPathsToMove,
             List<string> pathsToCheckout,
+            Dictionary<string, long> autoCheckedOutPaths,
             CancelToken cancelToken,
             object lockObj,
             IDisableAssetsProcessor disableAssetsProcessor,
@@ -322,10 +336,19 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                     assetsProcessorPathsToDelete,
                     assetsProcessorPathsToCheckout,
                     assetsProcessorPathsToMove,
+                    autoCheckedOutPaths,
                     operationErrors,
                     cancelToken,
                     lockObj,
                     disableAssetsProcessor);
+
+            hasAssetProcessorOpsProcessed |= ProcessReleaseUnchangedAutoCheckouts(
+                wkInfo,
+                plasticApi,
+                autoCheckedOutPaths,
+                cancelToken);
+
+            AutoCheckedOutPathsSessionState.Save(wkInfo, autoCheckedOutPaths);
 
             if (cancelToken.IsCancelled())
                 return;
@@ -406,6 +429,27 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                 workspaceWindow, pendingChangesUpdater, developerIncomingChangesUpdater);
         }
 
+        static bool ProcessReleaseUnchangedAutoCheckouts(
+            WorkspaceInfo wkInfo,
+            IPlasticAPI plasticApi,
+            Dictionary<string, long> autoCheckedOutPaths,
+            CancelToken cancelToken)
+        {
+            try
+            {
+                return AssetsProcessorOperations.ReleaseUnchangedAutoCheckouts(
+                    wkInfo,
+                    plasticApi,
+                    autoCheckedOutPaths,
+                    cancelToken);
+            }
+            catch (Exception ex)
+            {
+                LogException(ex);
+                return false;
+            }
+        }
+
         static bool ProcessAssetProcessorOperations(
             WorkspaceInfo wkInfo,
             IPlasticAPI plasticApi,
@@ -415,6 +459,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
             List<string> assetsProcessorPathsToDelete,
             List<string> assetsProcessorPathsToCheckout,
             List<UVCSAssetPostprocessor.PathToMove> assetsProcessorPathsToMove,
+            Dictionary<string, long> autoCheckedOutPaths,
             List<ItemError> operationErrors,
             CancelToken cancelToken,
             object lockObj,
@@ -461,6 +506,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                         plasticApi,
                         hiddenChangesFilter,
                         ExtractPathsToProcess(assetsProcessorPathsToCheckout, lockObj),
+                        autoCheckedOutPaths,
                         operationErrors,
                         cancelToken);
             }
@@ -815,10 +861,12 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                 IPlasticAPI plasticApi,
                 IHiddenChangesFilter hiddenChangesFilter,
                 List<string> paths,
+                Dictionary<string, long> autoCheckedOutPaths,
                 List<ItemError> operationErrors,
                 CancelToken cancelToken)
             {
                 List<string> result = new List<string>();
+                Dictionary<string, long> baseRevisionIds = new Dictionary<string, long>();
 
                 foreach (string path in paths)
                 {
@@ -836,6 +884,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                         ChangedFileChecker.IsChanged(node.LocalInfo, path, wkInfo.IsDynamic, true))
                     {
                         result.Add(path);
+                        baseRevisionIds[path] = node.RevInfo.Id;
                     }
 
                     if (nodeMeta != null &&
@@ -844,6 +893,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                         ChangedFileChecker.IsChanged(nodeMeta.LocalInfo, metaPath, wkInfo.IsDynamic, true))
                     {
                         result.Add(metaPath);
+                        baseRevisionIds[metaPath] = nodeMeta.RevInfo.Id;
                     }
                 }
 
@@ -860,11 +910,61 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
                         CheckoutModifiers.ProcessSymlinks | CheckoutModifiers.IgnoreFailed);
 
                     operationErrors.AddRange(checkoutResult.SkippedErrors);
+
+                    foreach (KeyValuePair<string, long> baseRevisionId in baseRevisionIds)
+                        autoCheckedOutPaths[baseRevisionId.Key] = baseRevisionId.Value;
                 }
 
                 LogProcessedPaths("CheckoutIfControlledAndChanged", result);
 
                 return hasPathsToProcess;
+            }
+
+            internal static bool ReleaseUnchangedAutoCheckouts(
+                WorkspaceInfo wkInfo,
+                IPlasticAPI plasticApi,
+                Dictionary<string, long> autoCheckedOutPaths,
+                CancelToken cancelToken)
+            {
+                if (autoCheckedOutPaths.Count == 0)
+                    return false;
+
+                List<string> unchangedPaths = new List<string>();
+
+                foreach (string path in new List<string>(autoCheckedOutPaths.Keys))
+                {
+                    if (cancelToken.IsCancelled())
+                        return false;
+
+                    WorkspaceTreeNode node = plasticApi.GetWorkspaceTreeNode(wkInfo, path);
+
+                    if (node == null ||
+                        !CheckWorkspaceTreeNodeStatus.IsCheckedOut(node) ||
+                        node.RevInfo.ParentId != autoCheckedOutPaths[path] ||
+                        !File.Exists(path))
+                    {
+                        autoCheckedOutPaths.Remove(path);
+                        continue;
+                    }
+
+                    if (ChangedFileChecker.IsChanged(
+                            node.LocalInfo, path, wkInfo.IsDynamic, true))
+                        continue;
+
+                    unchangedPaths.Add(path);
+                }
+
+                if (unchangedPaths.Count == 0 || cancelToken.IsCancelled())
+                    return false;
+
+                List<string> releasedPaths = plasticApi.UndoUnchanged(wkInfo, unchangedPaths);
+
+                foreach (string releasedPath in releasedPaths)
+                    autoCheckedOutPaths.Remove(releasedPath);
+
+                LogProcessedPaths("ReleaseUnchangedAutoCheckouts", releasedPaths);
+
+                return releasedPaths.Count > 0;
             }
 
             static AddOptions GetDefaultAddOptions()
@@ -884,6 +984,7 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
         List<string> mAssetsProcessorPathsToCheckout = new List<string>();
         List<UVCSAssetPostprocessor.PathToMove> mAssetsProcessorPathsToMove = new List<UVCSAssetPostprocessor.PathToMove>();
         List<string> mPathsToCheckout = new List<string>();
+        Dictionary<string, long> mAutoCheckedOutPaths = new Dictionary<string, long>();
 
         IWorkspaceWindow mWorkspaceWindow;
         ViewHost mViewHost;

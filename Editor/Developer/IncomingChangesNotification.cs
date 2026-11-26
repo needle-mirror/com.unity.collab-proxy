@@ -1,22 +1,25 @@
-using UnityEngine;
+using System;
 
-using Codice.CM.Common;
-using PlasticGui;
-using PlasticGui.WorkspaceWindow.PendingChanges;
+using UnityEngine.UIElements;
+
 using Unity.PlasticSCM.Editor.Topbar;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Developer
 {
     internal class IncomingChangesNotification :
         NotificationsArea.IIncomingChangesNotification
     {
-        internal IncomingChangesNotification(
-            WorkspaceInfo wkInfo,
-            IMergeViewLauncher mergeViewLauncher)
+        internal Image Icon { get { return mIcon; } }
+        internal Label InfoLabel { get { return mInfoLabel; } }
+        internal Button ActionButton { get { return mActionButton; } }
+
+        internal IncomingChangesNotification(Action showIncomingChanges)
         {
-            mWkInfo = wkInfo;
-            mMergeViewLauncher = mergeViewLauncher;
+            mShowIncomingChanges = showIncomingChanges;
+
+            BuildComponents();
         }
 
         internal void SetWorkspaceWindow(WorkspaceWindow workspaceWindow)
@@ -24,36 +27,14 @@ namespace Unity.PlasticSCM.Editor.Developer
             mWorkspaceWindow = workspaceWindow;
         }
 
-        bool NotificationsArea.IIncomingChangesNotification.HasNotification
+        VisualElement NotificationsArea.IIncomingChangesNotification.Root
         {
-            get { return mHasNotification; }
+            get { return mRoot; }
         }
 
-        void NotificationsArea.IIncomingChangesNotification.OnGUI()
+        bool NotificationsArea.IIncomingChangesNotification.HasNotification
         {
-            Texture2D icon = mData.Status == UVCSNotificationStatus.IncomingChangesStatus.Conflicts ?
-                Images.GetConflictedIcon() :
-                Images.GetOutOfSyncIcon();
-
-            NotificationsArea.DrawIcon(
-                icon,
-                UnityConstants.INCOMING_CHANGES_NOTIFICATION_ICON_SIZE);
-
-            NotificationsArea.DrawNotification(new GUIContentNotification(
-                new GUIContent(mData.InfoText)));
-
-            GUILayout.Space(3);
-
-            if (NotificationsArea.DrawButton(new GUIContent(mData.ActionText, mData.TooltipText)))
-            {
-                if (mData.HasUpdateAction)
-                {
-                    mWorkspaceWindow.UpdateWorkspace();
-                    return;
-                }
-
-                ShowIncomingChanges.FromNotificationBar(mWkInfo, mMergeViewLauncher);
-            }
+            get { return mbHasNotification; }
         }
 
         void NotificationsArea.IIncomingChangesNotification.Show(
@@ -63,28 +44,52 @@ namespace Unity.PlasticSCM.Editor.Developer
             bool hasUpdateAction,
             UVCSNotificationStatus.IncomingChangesStatus status)
         {
-            mData.UpdateData(
-                infoText,
-                actionText,
-                tooltipText,
-                hasUpdateAction,
-                status);
+            mIcon.image = status == UVCSNotificationStatus.IncomingChangesStatus.Conflicts ?
+                Images.GetConflictedIcon() :
+                Images.GetOutOfSyncIcon();
 
-            mHasNotification = true;
+            mInfoLabel.text = infoText;
+            mActionButton.text = actionText;
+            mActionButton.tooltip = tooltipText;
+
+            mbHasUpdateAction = hasUpdateAction;
+            mbHasNotification = true;
+
+            mRoot.SetVisible(true);
         }
 
         void NotificationsArea.IIncomingChangesNotification.Hide()
         {
-            mData.Clear();
+            mbHasNotification = false;
 
-            mHasNotification = false;
+            mRoot.SetVisible(false);
         }
 
-        bool mHasNotification;
-        NotificationsArea.IncomingChangesNotificationData mData = new NotificationsArea.IncomingChangesNotificationData();
+        void BuildComponents()
+        {
+            mRoot = NotificationsArea.CreateIncomingPanel(
+                ActionButton_OnClick, out mIcon, out mInfoLabel, out mActionButton);
+        }
+
+        void ActionButton_OnClick()
+        {
+            if (mbHasUpdateAction)
+            {
+                mWorkspaceWindow.UpdateWorkspace();
+                return;
+            }
+
+            mShowIncomingChanges();
+        }
+
+        bool mbHasNotification;
+        bool mbHasUpdateAction;
+        VisualElement mRoot;
+        Image mIcon;
+        Label mInfoLabel;
+        Button mActionButton;
         WorkspaceWindow mWorkspaceWindow;
 
-        readonly IMergeViewLauncher mMergeViewLauncher;
-        readonly WorkspaceInfo mWkInfo;
+        readonly Action mShowIncomingChanges;
     }
 }

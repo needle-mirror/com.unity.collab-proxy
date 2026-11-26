@@ -224,6 +224,15 @@ namespace Unity.Cloud.Collaborate
                 {
                     return ((GenericMenu.MenuItem)menuItem.InternalObject).separator;
                 };
+
+            UnityInternals.UnityEditor.UIElements.EditorMenuExtensions.DoDisplayEditorMenuInternal =
+                (UnityEngine.UIElements.DropdownMenu menu,
+                 Rect rect,
+                 UnityEngine.UIElements.VisualElement target) =>
+                {
+                    UnityEditor.UIElements.EditorMenuExtensions.DoDisplayEditorMenu(
+                        menu, rect, target);
+                };
         }
     }
 }

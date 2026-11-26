@@ -1,15 +1,14 @@
 using System;
+using System.Collections.Generic;
 
-using UnityEditor;
-using UnityEngine;
-
+using Codice.Client.Common;
 using Codice.Client.Common.Threading;
 using Codice.CM.Common;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.StatusBar;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.WebApi;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
@@ -17,7 +16,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
     internal interface IDrawOperationSuccess
     {
         void InStatusBar(WindowStatusBar windowStatusBar);
-        void InEmptyState(Rect rect);
+        void InEmptyState(EmptyStateMessagePanel emptyStatePanel);
     }
 
     internal class NotifySuccessForCreatedChangeset : IDrawOperationSuccess
@@ -26,30 +25,24 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             CreatedChangesetData createdChangesetData,
             Action openLink,
             Action copyLink,
-            Action repaint)
+            Action redrawInEmptyState)
         {
             mCreatedChangesetData = createdChangesetData;
             mOpenLink = openLink;
             mCopyLink = copyLink;
-            mRepaint = repaint;
-            mEmptyStatePanel = new CreatedChangesetEmptyStatePanel(repaint);
+            mRedrawInEmptyState = redrawInEmptyState;
         }
 
-        void IDrawOperationSuccess.InStatusBar(WindowStatusBar WindowStatusBar)
+        void IDrawOperationSuccess.InStatusBar(WindowStatusBar windowStatusBar)
         {
-            INotificationContent notificationContent =
+            windowStatusBar.NotifyContent(
                 new PendingChangesStatusSuccessNotificationContent(
-                    mCreatedChangesetData,
-                    mOpenLink,
-                    mCopyLink);
-
-            WindowStatusBar.Notify(
-                notificationContent,
-                MessageType.None,
-                Images.GetStepOkIcon());
+                    BuildSuccessMessage(mCreatedChangesetData, mOpenLink),
+                    mCopyLink),
+                Images.GetStatusBarSuccessIcon());
         }
 
-        void IDrawOperationSuccess.InEmptyState(Rect rect)
+        void IDrawOperationSuccess.InEmptyState(EmptyStateMessagePanel emptyStatePanel)
         {
             if (!mCanInviteMembersFromPendingChangesAlreadyCalculated &&
                 mCreatedChangesetData.OperationType == CreatedChangesetData.Type.Checkin)
@@ -58,12 +51,28 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 mCanInviteMembersFromPendingChangesAlreadyCalculated = true;
             }
 
-            mEmptyStatePanel.UpdateContent(
-                mCreatedChangesetData,
-                mOpenLink,
-                mCopyLink,
-                mCanInviteMembersFromPendingChanges);
-            mEmptyStatePanel.OnGUI(rect);
+            emptyStatePanel.UpdateContentWithLinks(
+                BuildSuccessMessage(mCreatedChangesetData, mOpenLink),
+                bDrawOkIcon: true);
+
+            emptyStatePanel.SetImageAction(
+                Images.GetClipboardIcon(),
+                PlasticLocalization.Name.DiffLinkButtonTooltip.GetString(),
+                mCopyLink);
+
+            if (!mCanInviteMembersFromPendingChanges)
+                return;
+
+            emptyStatePanel.SetExplanationLink(
+                PlasticLocalization.Name.InviteOtherTeamMembers.GetString(),
+                InviteOtherTeamMembers);
+        }
+
+        void InviteOtherTeamMembers()
+        {
+            OpenInviteUsersPage.Run(
+                mCreatedChangesetData.RepositorySpec,
+                UnityUrl.UnityDashboard.UnityCloudRequestSource.Editor);
         }
 
         void EnableInviteMembersIfFirstCheckinAndAdmin(string server)
@@ -103,46 +112,70 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
                     mCanInviteMembersFromPendingChanges = true;
 
-                    mRepaint();
+                    mRedrawInEmptyState();
                 });
+        }
+
+        static MultiLinkLabelData BuildSuccessMessage(
+            CreatedChangesetData createdChangesetData,
+            Action openLink)
+        {
+            return new MultiLinkLabelData(
+                GetSuccessMessage(createdChangesetData.OperationType),
+                new List<string> { GetLinkText(createdChangesetData) },
+                new List<Action> { openLink });
+        }
+
+        static string GetSuccessMessage(CreatedChangesetData.Type operationType)
+        {
+            if (operationType == CreatedChangesetData.Type.Checkin)
+            {
+                return string.Concat(
+                    PlasticLocalization.Name.CheckinCompleted.GetString(),
+                    " ",
+                    "{0} " + PlasticLocalization.Name.CheckinChangesetWasCreatedPart.GetString());
+            }
+
+            return PlasticLocalization.Name.ShelveCreatedMessage.GetString() + ".";
+        }
+
+        static string GetLinkText(CreatedChangesetData data)
+        {
+            if (data.OperationType == CreatedChangesetData.Type.Checkin)
+            {
+                return string.Format("{0} {1}",
+                    PlasticLocalization.Name.Changeset.GetString(),
+                    data.CreatedChangesetId.ToString());
+            }
+
+            return string.Format("{0} {1}",
+                PlasticLocalization.Name.Shelve.GetString().ToLower(),
+                Math.Abs(data.CreatedChangesetId).ToString());
         }
 
         bool mCanInviteMembersFromPendingChangesAlreadyCalculated;
         bool mCanInviteMembersFromPendingChanges;
 
-        readonly Action mRepaint;
+        readonly Action mRedrawInEmptyState;
         readonly Action mCopyLink;
         readonly Action mOpenLink;
         readonly CreatedChangesetData mCreatedChangesetData;
-        readonly CreatedChangesetEmptyStatePanel mEmptyStatePanel;
     }
 
     internal class NotifySuccessForUndo : IDrawOperationSuccess
     {
-        internal NotifySuccessForUndo(Action repaint)
-        {
-            mEmptyStatePanel = new EmptyStatePanel(repaint);
-        }
-
         void IDrawOperationSuccess.InStatusBar(WindowStatusBar windowStatusBar)
         {
-            INotificationContent notificationContent = new GUIContentNotification(
-                PlasticLocalization.Name.UndoCompleted.GetString());
-
-            windowStatusBar.Notify(
-                notificationContent,
-                MessageType.None,
-                Images.GetStepOkIcon());
+            windowStatusBar.NotifyMessage(
+                PlasticLocalization.Name.UndoCompleted.GetString(),
+                Images.GetStatusBarSuccessIcon());
         }
 
-        void IDrawOperationSuccess.InEmptyState(Rect rect)
+        void IDrawOperationSuccess.InEmptyState(EmptyStateMessagePanel emptyStatePanel)
         {
-            mEmptyStatePanel.UpdateContent(
+            emptyStatePanel.UpdateContent(
                 PlasticLocalization.Name.UndoCompleted.GetString(),
                 bDrawOkIcon: true);
-            mEmptyStatePanel.OnGUI(rect);
         }
-
-        readonly EmptyStatePanel mEmptyStatePanel;
     }
 }

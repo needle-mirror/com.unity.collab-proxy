@@ -265,6 +265,7 @@ namespace Unity.PlasticSCM.Editor.Tool
             IProcessExecutor processExecutor,
             RepositorySpec repSpec,
             long reviewId,
+            bool bShowReviewChangesTab,
             bool isGluonMode)
         {
             if (showDownloadPlasticExeWindow.Show(
@@ -282,11 +283,12 @@ namespace Unity.PlasticSCM.Editor.Tool
 
             string plasticExePath = PlasticInstallPath.GetPlasticExePath();
 
-            bool bShowReviewChangesTab = IsExeVersion.GreaterOrEqual(
-                plasticExePath, CODE_REVIEW_REVIEW_CHANGES_TAB_MIN_VERSION);
+            bool bOpenReviewChangesTab = bShowReviewChangesTab &&
+                IsExeVersion.GreaterOrEqual(
+                    plasticExePath, CODE_REVIEW_REVIEW_CHANGES_TAB_MIN_VERSION);
 
             string plasticLink = GetCodeReviewPlasticLink.From(
-                repSpec, reviewId, bShowReviewChangesTab);
+                repSpec, reviewId, bOpenReviewChangesTab);
 
             processExecutor.ExecuteProcess(plasticExePath, plasticLink);
         }

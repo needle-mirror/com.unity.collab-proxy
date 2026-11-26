@@ -1,126 +1,128 @@
-﻿using UnityEditor;
+using System;
+
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.Threading;
 using Codice.CM.Common;
 using Codice.LogWrapper;
 using PlasticGui;
-using PlasticGui.UnityGateway;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
+using Unity.PlasticSCM.Editor.Configuration.CloudEdition.Welcome;
 using Unity.PlasticSCM.Editor.Settings;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.Views.InviteMembers;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.WebApi;
 
 namespace Unity.PlasticSCM.Editor.Topbar
 {
-    internal static class TopbarButtons
+    internal class TopbarButtons : VisualElement
     {
-        internal static void DoTopbarButtons(
+        internal ToolbarButton ConfigureButton { get { return mConfigureButton; } }
+        internal ToolbarButton BranchExplorerButton { get { return mBranchExplorerButton; } }
+        internal ToolbarButton InviteMembersButton { get { return mInviteMembersButton; } }
+        internal ToolbarButton UpgradePlanButton { get { return mUpgradePlanButton; } }
+        internal ToolbarButton SettingsButton { get { return mSettingsButton; } }
+        internal Image SettingsIcon { get { return mSettingsIcon; } }
+
+        internal TopbarButtons(
             WorkspaceInfo wkInfo,
             RepositorySpec repSpec,
+            bool isGluonMode,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
             LaunchTool.IProcessExecutor processExecutor,
-            bool isGluonMode,
+            IInviteMembersOperations inviteMembersOperations,
+            IExternalUrlOpener externalUrlOpener)
+        {
+            mWkInfo = wkInfo;
+            mRepSpec = repSpec;
+            mIsGluonMode = isGluonMode;
+            mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
+            mProcessExecutor = processExecutor;
+            mInviteMembersOperations = inviteMembersOperations;
+            mExternalUrlOpener = externalUrlOpener;
+
+            CreateGUI();
+
+            RegisterSettingsButtonEvents();
+
+            UpdateOrganization(false, false, false);
+            UpdatePackageVersion(PackageInfo.VersionData.Default);
+        }
+
+        internal void OnEnable()
+        {
+            RegisterSettingsButtonEvents();
+        }
+
+        internal void OnDisable()
+        {
+            UnRegisterSettingsButtonEvents();
+        }
+
+        internal void UpdateOrganization(
             bool isCloudOrganization,
             bool isUnityOrganization,
-            bool isUGOSubscription,
-            string packageName,
-            PackageInfo.VersionData versionData)
+            bool isUGOSubscription)
         {
-            if (isGluonMode)
-            {
-                if (GUILayout.Button(
-                        PlasticLocalization.Name.Configure.GetString(),
-                        EditorStyles.toolbarButton))
-                {
-                    LaunchTool.OpenWorkspaceConfiguration(
-                        showDownloadPlasticExeWindow, processExecutor, wkInfo, isGluonMode);
-                }
-            }
-            else
-            {
-                DrawStaticElement.Empty();
-            }
+            mIsCloudOrganization = isCloudOrganization;
+            mIsUnityOrganization = isUnityOrganization;
 
-            if (!isGluonMode)
-            {
-                if (DrawToolbarButton(
-                        Images.GetBranchExplorerIcon(),
-                        PlasticLocalization.Name.BranchExplorerMenu.GetString()))
-                {
-                    ShowWindow.BranchExplorer();
-                }
-            }
-            else
-            {
-                DrawStaticElement.Empty();
-            }
+            mInviteMembersButton.tooltip = isUnityOrganization ?
+                PlasticLocalization.Name.InviteMembersToProject.GetString() :
+                PlasticLocalization.Name.InviteMembersToOrganization.GetString();
+            mInviteMembersButton.SetVisible(isCloudOrganization);
 
-            if (isCloudOrganization)
-            {
-                if (DrawToolbarButton(
-                    Images.GetInviteUsersIcon(),
-                    isUnityOrganization
-                        ? PlasticLocalization.Name.InviteMembersToProject.GetString()
-                        : PlasticLocalization.Name.InviteMembersToOrganization.GetString()))
-                {
-                    InviteMembers(repSpec, isUnityOrganization);
-                }
-            }
-            else
-            {
-                DrawStaticElement.Empty();
-            }
-
-            if (isCloudOrganization && isUGOSubscription)
-            {
-                if (DrawToolbarTextButton(PlasticLocalization.Name.UpgradePlan.GetString()))
-                {
-                    OpenDevOpsUpgradePlanUrl();
-                }
-            }
-            else
-            {
-                DrawStaticElement.Empty();
-            }
-
-            if (DrawToolbarButton(
-                    GetSettingsMenuIcon(PackageInfo.Data),
-                    GetSettingsMenuTooltip(PackageInfo.Data)))
-            {
-                ShowSettingsContextMenu(
-                    showDownloadPlasticExeWindow,
-                    processExecutor,
-                    wkInfo,
-                    repSpec,
-                    isGluonMode,
-                    isCloudOrganization,
-                    packageName,
-                    versionData);
-            }
+            mUpgradePlanButton.SetVisible(isCloudOrganization && isUGOSubscription);
         }
 
-        static bool DrawToolbarButton(Texture icon, string tooltip)
+        internal void UpdatePackageVersion(PackageInfo.VersionData versionData)
         {
-            return GUILayout.Button(
-                new GUIContent(icon, tooltip),
-                EditorStyles.toolbarButton,
-                GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH));
+            mVersionData = versionData;
+
+            string tooltip = GetSettingsTooltip(versionData);
+
+            if (mSettingsButton.tooltip == tooltip)
+                return;
+
+            mSettingsIcon.image = versionData.IsLatestVersion() ?
+                Images.GetSettingsIcon() :
+                Images.GetPackageUpdateAvailableIcon();
+            mSettingsButton.tooltip = tooltip;
         }
 
-        static bool DrawToolbarTextButton(string text)
+        void RegisterSettingsButtonEvents()
         {
-            return GUILayout.Button(
-                new GUIContent(text, string.Empty),
-                EditorStyles.toolbarButton);
+            mSettingsButton.RegisterCallback<ClickEvent>(SettingsButton_Click);
+            mSettingsButton.RegisterCallback<ContextualMenuPopulateEvent>(
+                SettingsButton_ContextualMenuPopulate);
         }
 
-        static void InviteMembers(RepositorySpec repSpec, bool isUnityOrganization)
+        void UnRegisterSettingsButtonEvents()
         {
-            string organizationName = ServerOrganizationParser.GetOrganizationFromServer(repSpec.Server);
+            mSettingsButton.UnregisterCallback<ClickEvent>(SettingsButton_Click);
+            mSettingsButton.UnregisterCallback<ContextualMenuPopulateEvent>(
+                SettingsButton_ContextualMenuPopulate);
+        }
+
+        void ConfigureButton_Clicked()
+        {
+            LaunchTool.OpenWorkspaceConfiguration(
+                mShowDownloadPlasticExeWindow, mProcessExecutor, mWkInfo, mIsGluonMode);
+        }
+
+        void BranchExplorerButton_Clicked()
+        {
+            ShowWindow.BranchExplorer();
+        }
+
+        void InviteMembersButton_Clicked()
+        {
+            string organizationName = ServerOrganizationParser.GetOrganizationFromServer(
+                mRepSpec.Server);
 
             CurrentUserAdminCheckResponse response = null;
 
@@ -129,14 +131,8 @@ namespace Unity.PlasticSCM.Editor.Topbar
                 /*threadOperationDelegate*/
                 delegate
                 {
-                    string authToken = AuthToken.GetForServer(repSpec.Server);
-
-                    if (string.IsNullOrEmpty(authToken))
-                    {
-                        return;
-                    }
-
-                    response = WebRestApiClient.PlasticScm.IsUserAdmin(organizationName, authToken);
+                    response = mInviteMembersOperations.IsUserAdmin(
+                        mRepSpec.Server, organizationName);
                 },
                 /*afterOperationDelegate*/
                 delegate
@@ -145,7 +141,7 @@ namespace Unity.PlasticSCM.Editor.Topbar
                     {
                         ExceptionsHandler.LogException("IsUserAdmin", waiter.Exception);
 
-                        OpenUnityDashboardInviteUsersUrl(repSpec);
+                        mInviteMembersOperations.OpenUnityDashboardInviteUsersUrl(mRepSpec);
                         return;
                     }
 
@@ -155,161 +151,190 @@ namespace Unity.PlasticSCM.Editor.Topbar
                             "Error checking if the user is the organization admin for {0}",
                             organizationName);
 
-                        OpenUnityDashboardInviteUsersUrl(repSpec);
+                        mInviteMembersOperations.OpenUnityDashboardInviteUsersUrl(mRepSpec);
                         return;
                     }
 
                     if (response.Error != null)
                     {
                         mLog.DebugFormat(
-                          "Error checking if the user is the organization admin: {0}",
-                          string.Format("Unable to get IsUserAdminResponse: {0} [code {1}]",
-                              response.Error.Message,
-                              response.Error.ErrorCode));
+                            "Error checking if the user is the organization admin: {0}",
+                            string.Format("Unable to get IsUserAdminResponse: {0} [code {1}]",
+                                response.Error.Message,
+                                response.Error.ErrorCode));
 
-                        OpenUnityDashboardInviteUsersUrl(repSpec);
+                        mInviteMembersOperations.OpenUnityDashboardInviteUsersUrl(mRepSpec);
                         return;
                     }
 
                     if (!response.IsCurrentUserAdmin)
                     {
                         GuiMessage.ShowInformation(
-                            PlasticLocalization.GetString(PlasticLocalization.Name.InviteMembersTitle),
-                            PlasticLocalization.GetString(PlasticLocalization.Name.InviteMembersToOrganizationNotAdminError));
-
+                            PlasticLocalization.Name.InviteMembersTitle.GetString(),
+                            PlasticLocalization.Name.InviteMembersToOrganizationNotAdminError
+                                .GetString());
                         return;
                     }
 
-                    // We show the custom in-editor invite dialog only for unity orgs with a valid cloud project.
-                    // Otherwise, it continues the fallback to Unity Cloud.
-                    if (isUnityOrganization && UnityGatewayServicesProvider.IsInitialized())
-                    {
-                        string projectId = CloudProjectSettings.projectId;
-                        string projectName = CloudProjectSettings.projectName;
+                    if (mIsUnityOrganization &&
+                        mInviteMembersOperations.TryShowInviteMembersDialog(mRepSpec))
+                        return;
 
-                        if (!string.IsNullOrEmpty(projectId) && !string.IsNullOrEmpty(projectName))
-                        {
-                            InviteMembersDialog.Show(projectId, projectName, repSpec);
-                            return;
-                        }
-                    }
-
-                    OpenUnityDashboardInviteUsersUrl(repSpec);
+                    mInviteMembersOperations.OpenUnityDashboardInviteUsersUrl(mRepSpec);
                 });
         }
 
-        static void OpenDevOpsUpgradePlanUrl()
+        void UpgradePlanButton_Clicked()
         {
-            Application.OpenURL(UnityUrl.DevOps.GetSignUp());
+            mExternalUrlOpener.Open(UnityUrl.DevOps.GetSignUp());
         }
 
-        static Texture GetSettingsMenuIcon(PackageInfo.VersionData versionData)
+        void SettingsButton_Click(ClickEvent evt)
         {
-            if (!versionData.IsLatestVersion())
-            {
-                return Images.GetPackageUpdateAvailableIcon();
-            }
-
-            return Images.GetSettingsIcon();
+            mSettingsButton.panel?.contextualMenuManager?.DisplayMenu(evt, mSettingsButton);
         }
 
-        static string GetSettingsMenuTooltip(PackageInfo.VersionData versionData)
+        void SettingsButton_ContextualMenuPopulate(ContextualMenuPopulateEvent evt)
         {
-            if (!versionData.IsLatestVersion())
-            {
-                return PlasticLocalization.Name.UnityUpdateVersionControlPackageTooltip
-                    .GetString(versionData.Version, versionData.LatestVersion);
-            }
-
-            return PlasticLocalization.Name.UnityVersionControlPackageIsUpToDateTooltip
-                .GetString(versionData.Version);
+            PopulateSettingsMenu(evt.menu);
         }
 
-        static void ShowSettingsContextMenu(
-            LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
-            LaunchTool.IProcessExecutor processExecutor,
-            WorkspaceInfo wkInfo,
-            RepositorySpec repSpec,
-            bool isGluonMode,
-            bool isCloudOrganization,
-            string packageName,
-            PackageInfo.VersionData versionData)
+        void PopulateSettingsMenu(DropdownMenu menu)
         {
-            GenericMenu menu = new GenericMenu();
+            menu.AppendAction(
+                mIsGluonMode ?
+                    PlasticLocalization.Name.OpenInGluon.GetString() :
+                    PlasticLocalization.Name.OpenInDesktopApp.GetString(),
+                action => LaunchTool.OpenGUIForMode(
+                    mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
+                    mWkInfo,
+                    mIsGluonMode));
 
-            string openToolText = isGluonMode ?
-                PlasticLocalization.Name.OpenInGluon.GetString() :
-                PlasticLocalization.Name.OpenInDesktopApp.GetString();
-
-            menu.AddItem(
-                new GUIContent(openToolText),
-                false,
-                () => LaunchTool.OpenGUIForMode(
-                    showDownloadPlasticExeWindow,
-                    processExecutor,
-                    wkInfo,
-                    isGluonMode));
-
-            if (isCloudOrganization)
+            if (mIsCloudOrganization)
             {
-                menu.AddItem(
-                    new GUIContent(PlasticLocalization.Name.OpenInUnityCloud.GetString()),
-                    false,
-                    () => OpenUnityCloudRepository.Run(wkInfo));
+                menu.AppendAction(
+                    PlasticLocalization.Name.OpenInUnityCloud.GetString(),
+                    action => OpenUnityCloudRepository.Run(mWkInfo));
             }
 
-            menu.AddSeparator(string.Empty);
+            menu.AppendSeparator();
 
-            menu.AddItem(
-                new GUIContent(PlasticLocalization.Name.Settings.GetString()),
-                false,
-                OpenUVCSProjectSettings.ByDefault);
+            menu.AppendAction(
+                PlasticLocalization.Name.Settings.GetString(),
+                action => OpenUVCSProjectSettings.ByDefault());
 
-            menu.AddItem(
-                new GUIContent(UVCSAssetModificationProcessor.IsManualCheckoutEnabled ?
+            menu.AppendAction(
+                UVCSAssetModificationProcessor.IsManualCheckoutEnabled ?
                     PlasticLocalization.Name.DisableManualCheckout.GetString() :
-                    PlasticLocalization.Name.EnableManualCheckout.GetString()),
-                false,
-                () => UVCSAssetModificationProcessor.ToggleManualCheckoutPreference(repSpec));
+                    PlasticLocalization.Name.EnableManualCheckout.GetString(),
+                action => UVCSAssetModificationProcessor.ToggleManualCheckoutPreference(mRepSpec));
 
-            AddUnityVersionControlPackageMenuItems(packageName, versionData, menu);
+            menu.AppendSeparator();
 
-            menu.ShowAsContext();
-        }
+            PackageInfo.VersionData versionData = mVersionData;
 
-        static void AddUnityVersionControlPackageMenuItems(
-            string packageName,
-            PackageInfo.VersionData versionData,
-            GenericMenu menu)
-        {
-            menu.AddSeparator(string.Empty);
-
-            if (!versionData.IsLatestVersion())
+            if (versionData.IsLatestVersion())
             {
-                menu.AddItem(
-                    new GUIContent(
-                        PlasticLocalization.Name.UnityUpdateVersionControlPackage.GetString()),
-                    false,
-                    () => LaunchPackageManager.AddByName(packageName, versionData.LatestVersion));
+                menu.AppendAction(
+                    PlasticLocalization.Name.UnityVersionControlPackageIsUpToDate.GetString(),
+                    action => { },
+                    DropdownMenuAction.AlwaysDisabled);
             }
             else
             {
-                menu.AddDisabledItem(
-                    new GUIContent(
-                        PlasticLocalization.Name.UnityVersionControlPackageIsUpToDate.GetString()));
+                menu.AppendAction(
+                    PlasticLocalization.Name.UnityUpdateVersionControlPackage.GetString(),
+                    action => LaunchPackageManager.AddByName(
+                        PackageInfo.NAME, versionData.LatestVersion));
             }
 
-            menu.AddItem(
-                new GUIContent(
-                    PlasticLocalization.Name.MainSidebarAboutItem.GetString()),
-                false,
-                () => LaunchPackageManager.Open(packageName));
+            menu.AppendAction(
+                PlasticLocalization.Name.MainSidebarAboutItem.GetString(),
+                action => LaunchPackageManager.Open(PackageInfo.NAME));
         }
 
-        static void OpenUnityDashboardInviteUsersUrl(RepositorySpec repSpec)
+        void CreateGUI()
         {
-            OpenInviteUsersPage.Run(repSpec, UnityUrl.UnityDashboard.UnityCloudRequestSource.Editor);
+            style.flexDirection = FlexDirection.Row;
+            style.flexShrink = 0;
+
+            if (mIsGluonMode)
+            {
+                mConfigureButton = ControlBuilder.Toolbar.CreateButton(
+                    PlasticLocalization.Name.Configure.GetString(),
+                    ConfigureButton_Clicked);
+                Add(mConfigureButton);
+            }
+            else
+            {
+                mBranchExplorerButton = CreateIconButton(
+                    Images.GetBranchExplorerIcon(),
+                    PlasticLocalization.Name.BranchExplorerMenu.GetString(),
+                    BranchExplorerButton_Clicked);
+                Add(mBranchExplorerButton);
+            }
+
+            mInviteMembersButton = CreateIconButton(
+                Images.GetInviteUsersIcon(),
+                string.Empty,
+                InviteMembersButton_Clicked);
+            Add(mInviteMembersButton);
+
+            mUpgradePlanButton = ControlBuilder.Toolbar.CreateButton(
+                PlasticLocalization.Name.UpgradePlan.GetString(),
+                UpgradePlanButton_Clicked);
+            Add(mUpgradePlanButton);
+
+            mSettingsButton = CreateIconButton(null, string.Empty, null);
+            mSettingsIcon = mSettingsButton.Q<Image>();
+            Add(mSettingsButton);
         }
+
+        static ToolbarButton CreateIconButton(
+            Texture icon,
+            string tooltip,
+            Action onClick)
+        {
+            ToolbarButton result = ControlBuilder.Toolbar.CreateImageButton(
+                icon, tooltip, onClick);
+            result.style.width = UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH +
+                TOOLBAR_BUTTON_BORDER_OVERLAP;
+            return result;
+        }
+
+        static string GetSettingsTooltip(PackageInfo.VersionData versionData)
+        {
+            if (versionData.IsLatestVersion())
+            {
+                return PlasticLocalization.Name.UnityVersionControlPackageIsUpToDateTooltip
+                    .GetString(versionData.Version);
+            }
+
+            return PlasticLocalization.Name.UnityUpdateVersionControlPackageTooltip
+                .GetString(versionData.Version, versionData.LatestVersion);
+        }
+
+        bool mIsCloudOrganization;
+        bool mIsUnityOrganization;
+        PackageInfo.VersionData mVersionData;
+
+        ToolbarButton mConfigureButton;
+        ToolbarButton mBranchExplorerButton;
+        ToolbarButton mInviteMembersButton;
+        ToolbarButton mUpgradePlanButton;
+        ToolbarButton mSettingsButton;
+        Image mSettingsIcon;
+
+        readonly IExternalUrlOpener mExternalUrlOpener;
+        readonly IInviteMembersOperations mInviteMembersOperations;
+        readonly LaunchTool.IProcessExecutor mProcessExecutor;
+        readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+        readonly bool mIsGluonMode;
+        readonly RepositorySpec mRepSpec;
+        readonly WorkspaceInfo mWkInfo;
+
+        const int TOOLBAR_BUTTON_BORDER_OVERLAP = 1;
 
         static readonly ILog mLog = PlasticApp.GetLogger("Topbar");
     }

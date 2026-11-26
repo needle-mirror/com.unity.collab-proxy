@@ -244,6 +244,12 @@ namespace Unity.PlasticSCM.Editor.Diff
 
         void OnEnable()
         {
+            if (!UVCSPluginIsEnabledPreference.IsEnabled())
+            {
+                CloseWindowIfOpened.OnNextUpdate(this);
+                return;
+            }
+
             mUVCSPlugin = UVCSPlugin.Instance;
 
             titleContent.image = Images.GetDiffIcon();
@@ -428,6 +434,8 @@ namespace Unity.PlasticSCM.Editor.Diff
         {
             if (mDiffControl == null)
                 mDiffControl = BuildDiffControl();
+
+            DiffMergeColorThemeSetter.SetColorTheme(EditorGUIUtility.isProSkin);
 
             mDiffControl.ShowData(data);
 

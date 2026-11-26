@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common.EventTracking;
 using Codice.Client.Common;
@@ -22,16 +22,15 @@ using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.Inspector.Properties;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
 using Unity.PlasticSCM.Editor.Views.Changesets.Dialogs;
 using Unity.PlasticSCM.Editor.Views.Merge;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using IGluonUpdateReport = PlasticGui.Gluon.IUpdateReport;
-#if !UNITY_6000_3_OR_NEWER
-using SplitterGUILayout = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterGUILayout;
-using SplitterState = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterState;
-#endif
 
 namespace Unity.PlasticSCM.Editor.Views.Changesets
 {
@@ -46,12 +45,27 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         FillChangesetsView.IShowContentView,
         FillChangesetsView.IShowHiddenChangesetsButton
     {
-        internal DateFilter DateFilterForTesting { set { mDateFilter = value; } }
-        internal bool ShowHiddenChangesetsForTesting { set { mShowHiddenChangesets = value; } }
-        internal ChangesetsListView Table { get { return mChangesetsListView; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
+        internal PlasticTable<object> Table { get { return mChangesetsTable; } }
         internal IChangesetMenuOperations Operations { get { return this; } }
         internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
-        internal bool IsVisible { get; set; } = true; // we need to initialize it to true for the OnDelayedSelectionChanged event to be executed on tests
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarMenu DateFilterMenu { get { return mDateFilterMenu.Menu; } }
+        internal ToolbarToggle ShowHiddenChangesetsToggle
+        {
+            get { return mShowHiddenChangesetsToggle; }
+        }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+
+        internal IGetRepositorySpec RepositorySpecGetterForTesting
+        {
+            get { return mFillChangesetsView; }
+        }
+
+        internal VisualElement Root { get { return mRoot; } }
+
+        internal bool IsVisible { get; set; }
 
         internal interface IRevertToChangesetListener
         {
@@ -104,9 +118,11 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             mShelvePendingChangesQuestionerBuilder =
                 new ShelvePendingChangesQuestionerBuilder(mParentWindow);
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
-                PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
+                mRepSpec,
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
+
+            mDelayedSelectionRunner = new DelayedActionBySecondsRunner(
+                OnDelayedSelectionChanged, UnityConstants.SELECTION_DELAYED_INPUT_ACTION_INTERVAL);
 
             mFillChangesetsView = new FillChangesetsView(
                 wkInfo,
@@ -117,8 +133,17 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 this,
                 this);
 
-            BuildComponents(
-                mFillChangesetsView);
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
+            mMenu = new ChangesetsViewMenu(
+                this,
+                this,
+                mFillChangesetsView,
+                showInBranchExplorerMenuOperations,
+                mIsGluonMode);
+
+            BuildComponents(mFillChangesetsView);
 
             mChangesetOperations = new ChangesetOperations(
                 wkInfo,
@@ -143,23 +168,23 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mChangesetsTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mChangesetsTable.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mChangesetsListView.multiColumnHeader.state,
-                UnityConstants.CHANGESETS_TABLE_SETTINGS_NAME);
+            UnRegisterEvents();
         }
 
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
+
+            UpdateProgressOverlay();
         }
 
         internal SerializableChangesetsTabState GetSerializableState()
@@ -167,48 +192,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             return new SerializableChangesetsTabState(mShowHiddenChangesets);
         }
 
-        internal void OnGUI()
-        {
-            EditorGUILayout.BeginVertical();
-
-            DoActionsToolbar(
-                mProgressControls,
-                mDateFilter,
-                ref mShowHiddenChangesets,
-                mSearchField,
-                mChangesetsListView,
-                this);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            GUI.enabled = !mProgressControls.IsOperationRunning();
-
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            mChangesetsListView.OnGUI(rect);
-
-            if (Event.current.type == EventType.Layout)
-                mShouldShowEmptyState = !mEmptyStatePanel.IsEmpty();
-
-            if (mShouldShowEmptyState)
-                mEmptyStatePanel.OnGUI(rect);
-
-            GUI.enabled = true;
-
-            EditorGUILayout.EndVertical();
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
-        }
-
         internal void SetWorkingObjectInfo(ChangesetInfo changesetInfo)
         {
             mFillChangesetsView.UpdateWorkingObject(changesetInfo);
+            mChangesetsTable.RefreshRows();
         }
 
         internal void SetRevertToChangesetOperationInterfacesForTesting(
@@ -237,8 +224,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             if (EditorWindow.focusedWindow == mParentWindow.Get())
                 Selection.activeObject = null;
 
+            mbShouldNotifySelectionAfterRefresh = true;
+
             mFillChangesetsView.FillView(
-                mChangesetsListView,
+                mChangesetsTable,
                 mProgressControls,
                 null,
                 null,
@@ -255,12 +244,12 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         bool FillChangesetsView.IShowHiddenChangesetsButton.IsChecked
         {
             get { return mShowHiddenChangesets; }
-            set { mShowHiddenChangesets = value; }
+            set { SetShowHiddenChangesets(value); }
         }
 
         int IChangesetMenuOperations.GetSelectedChangesetsCount()
         {
-            return ChangesetsSelection.GetSelectedChangesetsCount(mChangesetsListView);
+            return mChangesetsTable.GetSelectedRowsCount();
         }
 
         void IChangesetMenuOperations.DiffChangeset()
@@ -268,15 +257,16 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             LaunchDiffOperations.DiffChangeset(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView),
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable),
                 mIsGluonMode);
         }
 
         void IChangesetMenuOperations.DiffSelectedChangesets()
         {
-            List<RepObjectInfo> selectedChangesets = ChangesetsSelection.
-                GetSelectedRepObjectInfos(mChangesetsListView);
+            List<ChangesetExtendedInfo> selectedChangesets =
+                QueryViewTableSelection.GetSelectedInfos<ChangesetExtendedInfo>(mChangesetsTable);
 
             if (selectedChangesets.Count < 2)
                 return;
@@ -284,9 +274,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             LaunchDiffOperations.DiffSelectedChangesets(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                (ChangesetExtendedInfo)selectedChangesets[0],
-                (ChangesetExtendedInfo)selectedChangesets[1],
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                selectedChangesets[0],
+                selectedChangesets[1],
                 mIsGluonMode);
         }
 
@@ -306,8 +297,9 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         {
             ChangesetLabelData changesetLabelData = LabelChangesetDialog.Label(
                 mParentWindow.Get(),
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView));
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable));
 
             mChangesetOperations.LabelChangeset(changesetLabelData);
         }
@@ -315,8 +307,9 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         void IChangesetMenuOperations.MergeChangeset()
         {
             mChangesetOperations.MergeChangeset(
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView));
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable));
         }
 
         void IChangesetMenuOperations.CherryPickChangeset() { }
@@ -337,8 +330,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         void IChangesetMenuOperations.CreateCodeReview()
         {
-            RepositorySpec repSpec = ChangesetsSelection.GetSelectedRepository(mChangesetsListView);
-            ChangesetInfo changesetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+            RepositorySpec repSpec = QueryViewTableSelection.GetSelectedRepository(
+                mChangesetsTable, mFillChangesetsView);
+            ChangesetInfo changesetInfo =
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable);
 
             NewCodeReviewBehavior choice = SelectNewCodeReviewBehavior.For(repSpec.Server);
 
@@ -368,6 +363,7 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 mProcessExecutor,
                 repSpec,
                 reviewInfo.Id,
+                bShowReviewChangesTab,
                 mIsGluonMode);
         }
 
@@ -376,7 +372,8 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             if (((IChangesetMenuOperations)this).GetSelectedChangesetsCount() != 1)
                 return;
 
-            ChangesetInfo targetChangesetInfo = ((ChangesetsViewMenu.IMenuOperations)this).GetSelectedChangeset();
+            ChangesetInfo targetChangesetInfo =
+                ((ChangesetsViewMenu.IMenuOperations)this).GetSelectedChangeset();
 
             RevertToChangesetOperation.RevertTo(
                 mWkInfo,
@@ -399,29 +396,31 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             LaunchDiffOperations.DiffBranch(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView),
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable),
                 mIsGluonMode);
         }
 
         ChangesetInfo ChangesetsViewMenu.IMenuOperations.GetSelectedChangeset()
         {
-            return ChangesetsSelection.GetSelectedChangeset(
-                mChangesetsListView);
+            return QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(
+                mChangesetsTable);
         }
 
         bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
         {
             return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
-                ChangesetsSelection.GetSelectedChangesetsCount(mChangesetsListView),
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
+                mChangesetsTable.GetSelectedRowsCount(),
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
                 mRepSpec);
         }
 
         void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
         {
             ChangesetInfo changesetToShow =
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable);
 
             if (changesetToShow == null)
                 return;
@@ -432,12 +431,13 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         string IGetQueryText.Get()
         {
             return QueryConstants.BuildChangesetsQuery(
-                mDateFilter.GetLayoutFilter(), mShowHiddenChangesets);
+                new DateFilter(mDateFilterMenu.SelectedValue).GetLayoutFilter(),
+                mShowHiddenChangesets);
         }
 
         string IGetFilterText.Get()
         {
-            return mChangesetsListView.searchString;
+            return mFilterEntry.GetText();
         }
 
         void IGetFilterText.Clear()
@@ -445,20 +445,27 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             // Not used by the Plugin, needed for the Reset filters button
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
-        {
-            mChangesetsListView.SetFocusAndEnsureSelectedItem();
-        }
-
         void FillChangesetsView.IShowContentView.ShowContentPanel()
         {
             mEmptyStatePanel.UpdateContent(string.Empty);
+
+            UpdateContentVisibility();
+
+            if (!mbShouldNotifySelectionAfterRefresh)
+                return;
+
+            mbShouldNotifySelectionAfterRefresh = false;
+            mDelayedSelectionRunner.Run();
         }
 
         void FillChangesetsView.IShowContentView.ShowEmptyStatePanel(
             string explanationText, bool showResetFilterButton)
         {
+            mbShouldNotifySelectionAfterRefresh = false;
+
             mEmptyStatePanel.UpdateContent(explanationText);
+
+            UpdateContentVisibility();
         }
 
         void OnDelayedSelectionChanged()
@@ -469,14 +476,14 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             if (EditorWindow.focusedWindow != mParentWindow.Get())
                 return;
 
-            List<RepObjectInfo> selectedChangesets = ChangesetsSelection.
-                GetSelectedRepObjectInfos(mChangesetsListView);
+            List<RepObjectInfo> selectedChangesets =
+                QueryViewTableSelection.GetSelectedInfos<RepObjectInfo>(mChangesetsTable);
 
             if (selectedChangesets.Count != 1)
                 return;
 
-            RepositorySpec repSpec = ChangesetsSelection.GetSelectedRepository(
-                mChangesetsListView);
+            RepositorySpec repSpec = QueryViewTableSelection.GetSelectedRepository(
+                mChangesetsTable, mFillChangesetsView);
 
             MountPointWithPath mountPoint =
                 MountPointWithPath.BuildWorkspaceRootMountPoint(repSpec);
@@ -484,164 +491,235 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             SelectedRepObjectInfoData.SetActiveObject(selectedChangesets[0], repSpec, mountPoint);
         }
 
-        static void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            ref bool showHiddenChangesets,
-            SearchField searchField,
-            ChangesetsListView changesetsListView,
-            IRefreshableView view)
+        void RegisterEvents()
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            mChangesetsTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mChangesetsTable.ListView.itemsChosen += OnTableItemsChosen;
+            mChangesetsTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mChangesetsTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mChangesetsTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mChangesetsTable.RegisterCallback<FocusInEvent>(OnTableFocusIn);
+            mShowHiddenChangesetsToggle.RegisterValueChangedCallback(
+                OnShowHiddenChangesetsToggleValueChanged);
 
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
-
-            DrawDateFilter(progressControls, dateFilter, view);
-
-            GUILayout.FlexibleSpace();
-
-            DrawShowHiddenChangesetsButton(
-                progressControls, ref showHiddenChangesets, changesetsListView, view);
-
-            GUILayout.Space(2);
-
-            DrawSearchField.For(
-                searchField,
-                changesetsListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            EditorGUILayout.EndHorizontal();
+            mFilterEntry.RegisterEvents();
         }
 
-        static void DrawDateFilter(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            IRefreshableView view)
+        void UnRegisterEvents()
         {
-            GUI.enabled = !progressControls.IsOperationRunning();
+            mChangesetsTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mChangesetsTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mChangesetsTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mChangesetsTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mChangesetsTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mChangesetsTable.UnregisterCallback<FocusInEvent>(OnTableFocusIn);
+            mShowHiddenChangesetsToggle.UnregisterValueChangedCallback(
+                OnShowHiddenChangesetsToggleValueChanged);
 
-            EditorGUI.BeginChangeCheck();
-
-            dateFilter.FilterType = (DateFilter.Type)
-                EditorGUILayout.EnumPopup(
-                    dateFilter.FilterType,
-                    EditorStyles.toolbarDropDown,
-                    GUILayout.Width(UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                EnumPopupSetting<DateFilter.Type>.Save(
-                    dateFilter.FilterType,
-                    UnityConstants.CHANGESETS_DATE_FILTER_SETTING_NAME);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
+            mFilterEntry.UnRegisterEvents();
         }
 
-        static void DrawShowHiddenChangesetsButton(
-            ProgressControlsForViews progressControls,
-            ref bool showHiddenChangesets,
-            ChangesetsListView changesetsListView,
-            IRefreshableView view)
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
         {
-            GUI.enabled = !progressControls.IsOperationRunning();
-
-            EditorGUI.BeginChangeCheck();
-
-            showHiddenChangesets = GUILayout.Toggle(
-                showHiddenChangesets,
-                new GUIContent(
-                    showHiddenChangesets ?
-                        Images.GetUnhideIcon() :
-                        Images.GetHideIcon(),
-                    showHiddenChangesets ?
-                        PlasticLocalization.Name.DontShowHiddenBranchChangesetsTooltip.GetString() :
-                        PlasticLocalization.Name.ShowHiddenBranchChangesetsTooltip.GetString()),
-                EditorStyles.toolbarButton,
-                GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                TrackFeatureUseEvent.For(
-                    ChangesetsSelection.GetSelectedRepository(changesetsListView),
-                    TrackFeatureUseEvent.Features.Changesets.ToggleShowHiddenBranchChangesets);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
+            mDelayedSelectionRunner.Run();
         }
 
-        void BuildComponents(
-            FillChangesetsView fillChangesetsView)
+        void BuildComponents(FillChangesetsView fillChangesetsView)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
-
-            DateFilter.Type dateFilterType =
-                EnumPopupSetting<DateFilter.Type>.Load(
-                    UnityConstants.CHANGESETS_DATE_FILTER_SETTING_NAME,
-                    DateFilter.Type.LastMonth);
-            mDateFilter = new DateFilter(dateFilterType);
-
-            ChangesetsListHeaderState headerState =
-                ChangesetsListHeaderState.GetDefault();
-            TreeHeaderSettings.Load(
-                headerState,
-                UnityConstants.CHANGESETS_TABLE_SETTINGS_NAME,
-                (int)ChangesetsListColumn.CreationDate,
-                false,
-                ChangesetsListHeaderState.GetDefaultVisibleColumns());
-
-            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
-                mIsGluonMode ? null : this;
-
-            mChangesetsListView = new ChangesetsListView(
-                headerState,
-                ChangesetsListHeaderState.GetColumnNames(),
-                new ChangesetsViewMenu(
-                    this,
-                    this,
+            mChangesetsTable = new PlasticTable<object>(
+                QueryViewTableDefinition.BuildColumns(ViewType.ChangesetsView),
+                QueryViewTableDefinition.BuildCellRenderFunction(
+                    ViewType.ChangesetsView,
                     fillChangesetsView,
-                    showInBranchExplorerMenuOperations,
-                    mIsGluonMode),
-                fillChangesetsView,
-                fillChangesetsView,
-                delayedSelectionChangedAction: OnDelayedSelectionChanged,
-                doubleClickAction: ((IChangesetMenuOperations)this).DiffChangeset,
+                    () => mChangesetsTable.RefreshRows(),
+                    getObjectInfoToHighlightFunc: ((IGetWorkingObject)fillChangesetsView).Get),
+                QueryViewTableDefinition.GetRowKey,
+                QueryViewTableDefinition.BuildColumnComparers(
+                    ViewType.ChangesetsView, fillChangesetsView),
+                QueryViewTableDefinition.BuildFilterFunction(
+                    ViewType.ChangesetsView, fillChangesetsView),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: QueryViewTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.CHANGESETS_TABLE_NAME,
+                legacySettingsName: UnityConstants.CHANGESETS_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    QueryViewTableDefinition.BuildLegacyColumnNamesByIndex(
+                        ViewType.ChangesetsView),
+                defaultSelectionFunc: row => true,
                 afterItemsChangedAction: fillChangesetsView.ShowContentOrEmptyState);
 
-            mChangesetsListView.Reload();
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
+
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mChangesetsTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<object>(mChangesetsTable, mRoot);
+
+            mRoot.Add(BuildToolbar());
+            mRoot.Add(content);
+
+            SetShowHiddenChangesets(mShowHiddenChangesets);
+
+            RegisterEvents();
         }
 
-        bool mShouldShowEmptyState;
-        DateFilter mDateFilter;
-        SearchField mSearchField;
-        ChangesetsListView mChangesetsListView;
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            if (mChangesetsTable.GetSelectedRowsCount() != 1)
+                return;
+
+            ((IChangesetMenuOperations)this).DiffChangeset();
+        }
+
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            if (mChangesetsTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            if (mChangesetsTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.ContextRequested(mChangesetsTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void OnTableFocusIn(FocusInEvent evt)
+        {
+            VisualElement previousFocusedElement = evt.relatedTarget as VisualElement;
+
+            if (previousFocusedElement != null &&
+                mChangesetsTable.Contains(previousFocusedElement))
+                return;
+
+            mChangesetsTable.schedule.Execute(OnDelayedSelectionChanged);
+        }
+
+        void OnShowHiddenChangesetsToggleValueChanged(ChangeEvent<bool> evt)
+        {
+            SetShowHiddenChangesets(evt.newValue);
+
+            TrackFeatureUseEvent.For(
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                TrackFeatureUseEvent.Features.Changesets.ToggleShowHiddenBranchChangesets);
+
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void DateFilterMenu_OnTypeSelected(DateFilter.Type dateFilterType)
+        {
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void SetShowHiddenChangesets(bool bShowHiddenChangesets)
+        {
+            mShowHiddenChangesets = bShowHiddenChangesets;
+
+            mShowHiddenChangesetsToggle.SetValueWithoutNotify(bShowHiddenChangesets);
+            mShowHiddenChangesetsToggle.Q<Image>().image = bShowHiddenChangesets ?
+                Images.GetUnhideIcon() :
+                Images.GetHideIcon();
+            mShowHiddenChangesetsToggle.tooltip = bShowHiddenChangesets ?
+                PlasticLocalization.Name.DontShowHiddenBranchChangesetsTooltip.GetString() :
+                PlasticLocalization.Name.ShowHiddenBranchChangesetsTooltip.GetString();
+        }
+
+        void UpdateContentVisibility()
+        {
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
+        }
+
+        void UpdateProgressOverlay()
+        {
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
+
+            mChangesetsTable.SetEnabled(!bIsOperationRunning);
+            mDateFilterMenu.Menu.SetEnabled(!bIsOperationRunning);
+            mShowHiddenChangesetsToggle.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
+        }
+
         bool mShowHiddenChangesets;
+
+        VisualElement BuildToolbar()
+        {
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
+
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mDateFilterMenu = ControlBuilder.Toolbar.CreateEnumFilterMenu(
+                UnityConstants.CHANGESETS_DATE_FILTER_SETTING_NAME,
+                DateFilter.Type.LastMonth,
+                DateFilterMenu_OnTypeSelected);
+            mDateFilterMenu.Menu.style.width = UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            mShowHiddenChangesetsToggle = ControlBuilder.Toolbar.CreateImageToggle(
+                Images.GetHideIcon(),
+                PlasticLocalization.Name.ShowHiddenBranchChangesetsTooltip.GetString());
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mDateFilterMenu.Menu);
+            toolbar.Add(spacer);
+            toolbar.Add(mShowHiddenChangesetsToggle);
+            toolbar.Add(mFilterEntry.SearchField);
+
+            return toolbar;
+        }
 
         RevertToChangesetOperation.IGetStatusForWorkspace mGetStatusForWorkspace =
             new RevertToChangesetOperation.GetStatusFromWorkspace();
+        bool mbShouldNotifySelectionAfterRefresh;
+        PlasticTable<object> mChangesetsTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        EnumFilterMenu<DateFilter.Type> mDateFilterMenu;
+        ToolbarToggle mShowHiddenChangesetsToggle;
+        FilterEntry<object> mFilterEntry;
         RevertToChangesetOperation.IUndoCheckoutOperation mUndoCheckoutOperation =
             new RevertToChangesetOperation.UndoCheckout();
         RevertToChangesetOperation.IRevertToChangesetMergeController mRevertToChangesetMergeController =
             new RevertToChangesetOperation.RevertToChangesetMergeController();
         LaunchTool.IProcessExecutor mProcessExecutor;
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
-
         readonly ChangesetOperations mChangesetOperations;
-        readonly FillChangesetsView mFillChangesetsView;
 
-        readonly EmptyStatePanel mEmptyStatePanel;
+        readonly ChangesetsViewMenu mMenu;
+        readonly DelayedActionBySecondsRunner mDelayedSelectionRunner;
+        readonly FillChangesetsView mFillChangesetsView;
         readonly SwitchAndShelve.IEnableSwitchAndShelveFeatureDialog mEnableSwitchAndShelveFeatureDialog;
         readonly bool mIsGluonMode;
         readonly IShelvePendingChangesQuestionerBuilder mShelvePendingChangesQuestionerBuilder;

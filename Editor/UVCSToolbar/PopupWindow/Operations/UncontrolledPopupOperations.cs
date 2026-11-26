@@ -3,7 +3,7 @@ using Unity.PlasticSCM.Editor.Settings;
 
 namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations
 {
-    internal class UncontrolledPopupOperations
+    internal class UncontrolledPopupOperations : UncontrolledPopupWindow.IOperations
     {
         internal UncontrolledPopupOperations(
             UVCSPlugin uvcsPlugin,
@@ -13,23 +13,23 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations
             mUpdateToolbarButtonVisibility = updateToolbarButtonVisibility;
         }
 
-        internal void ShowUVCSWindow()
+        void UncontrolledPopupWindow.IOperations.ShowUVCSWindow()
         {
             SwitchUVCSPlugin.OnIfNeeded(mUVCSPlugin);
         }
 
-        internal void ShowUVCSSettings()
+        void UncontrolledPopupWindow.IOperations.ShowUVCSSettings()
         {
             VCSBuiltInPlugin.EnsureProviderAsync();
             OpenUVCSProjectSettings.ByDefault();
         }
 
-        internal void HideUVCSToolbarButton()
+        void UncontrolledPopupWindow.IOperations.HideUVCSToolbarButton()
         {
             mUpdateToolbarButtonVisibility.Hide();
         }
 
-        internal void OpenUVCSLandingPageInBrowser()
+        void UncontrolledPopupWindow.IOperations.OpenUVCSLandingPageInBrowser()
         {
             OpenBrowser.TryOpen("https://unity.com/solutions/version-control");
         }

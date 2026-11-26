@@ -17,6 +17,9 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         AttributesPanelOperations.IAttributesPanel,
         AttributePanel.IAttributesPanel
     {
+        internal long ObjId { get { return mObjId; } }
+        internal bool IsEmptyStateMessageVisible { get { return mbIsEmptyStateMessageVisible; } }
+
         internal AttributesPanel(
                 Action repaint,
                 IWorkspaceWindow workspaceWindow,
@@ -47,6 +50,7 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
             mObjId = objId;
 
+            ClearAttributePanels();
             AttributesPanelOperations.Refresh(
                 mRepSpec, mObjId, mProgressControls, this);
         }
@@ -85,13 +89,21 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             if (mObjId == -1)
                 return;
 
-            using (new GUILayout.HorizontalScope())
+            if (mAttributePanels.Count == 0)
             {
-                EditorGUILayout.Space(HORIZONTAL_MARGIN, false);
+                DrawEmptyState(mbIsEmptyStateMessageVisible);
+            }
+            else
+            {
+                using (new GUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.Space(HORIZONTAL_MARGIN, false);
 
-                DrawAttributePanels(mAttributePanels, mLastValidAvailableWidth - 2 * HORIZONTAL_MARGIN);
+                    DrawAttributePanels(
+                        mAttributePanels, mLastValidAvailableWidth - 2 * HORIZONTAL_MARGIN);
 
-                EditorGUILayout.Space(HORIZONTAL_MARGIN, false);
+                    EditorGUILayout.Space(HORIZONTAL_MARGIN, false);
+                }
             }
 
             Rect layoutRect = GUILayoutUtility.GetRect(0, 0, GUILayout.ExpandWidth(true));
@@ -106,6 +118,25 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         internal bool IsAvailable()
         {
             return mObjId != -1;
+        }
+
+        internal bool DrawFoldoutHeader(bool foldout, string label)
+        {
+            if (!IsAvailable())
+                return foldout;
+
+            Rect foldoutRect = GUILayoutUtility.GetRect(
+                GUIContent.none,
+                EditorStyles.foldout,
+                GUILayout.ExpandWidth(true),
+                GUILayout.Height(EditorGUIUtility.singleLineHeight));
+
+            return EditorGUI.Foldout(foldoutRect, foldout, label, toggleOnLabelClick: true);
+        }
+
+        internal static GUIContent GetAddAttributeButtonContent()
+        {
+            return new GUIContent(PlasticLocalization.Name.AddAttributeButton.GetString());
         }
 
         void DrawAttributePanels(List<AttributePanel> attributePanels, float availableWidth)
@@ -164,9 +195,9 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         void DrawAddAttributeButton()
         {
             if (GUILayout.Button(
-                    new GUIContent(
-                        PlasticLocalization.Name.AddAttributeButton.GetString(), Images.GetAddIcon()),
+                    GetAddAttributeButtonContent(),
                     UnityStyles.AttributesPanel.AddAttributeButton,
+                    GUILayout.MinHeight(ADD_BUTTON_MIN_HEIGHT),
                     GUILayout.ExpandWidth(false)))
             {
                 mbOpenApplyAttributeDialog = true;
@@ -190,6 +221,8 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             mIsApplyingAttribute = false;
 
             ClearAttributePanels();
+
+            mbIsEmptyStateMessageVisible = attributeRealizations.Length == 0;
 
             foreach (AttributeRealizationInfo attribute in attributeRealizations)
             {
@@ -220,12 +253,34 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
         void AttributePanel.IAttributesPanel.RemovePanel(AttributePanel attributePanel)
         {
+            attributePanel.Dispose();
             mAttributePanels.Remove(attributePanel);
+
+            if (mAttributePanels.Count > 0)
+                return;
+
+            mbIsEmptyStateMessageVisible = true;
         }
 
         void ClearAttributePanels()
         {
+            foreach (AttributePanel attributePanel in mAttributePanels)
+                attributePanel.Dispose();
+
             mAttributePanels.Clear();
+
+            mbIsEmptyStateMessageVisible = false;
+            mLastDesiredHeight = 0;
+        }
+
+        static void DrawEmptyState(bool bIsMessageVisible)
+        {
+            GUILayout.Label(
+                bIsMessageVisible ?
+                    PlasticLocalization.Name.EmptyAttributes.GetString() :
+                    string.Empty,
+                UnityStyles.AttributesPanel.EmptyState,
+                GUILayout.MinHeight(EMPTY_STATE_HEIGHT));
         }
 
         float mLastDesiredHeight;
@@ -236,6 +291,7 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         long mObjId;
         bool mbOpenApplyAttributeDialog;
         bool mIsApplyingAttribute;
+        bool mbIsEmptyStateMessageVisible;
         readonly IProgressControls mProgressControls;
         readonly List<AttributePanel> mAttributePanels = new List<AttributePanel>();
 
@@ -245,5 +301,7 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
         const int HORIZONTAL_MARGIN = 2;
         const float MAX_HEIGHT = 90f;
+        const float EMPTY_STATE_HEIGHT = 28f;
+        const float ADD_BUTTON_MIN_HEIGHT = 24f;
     }
 }

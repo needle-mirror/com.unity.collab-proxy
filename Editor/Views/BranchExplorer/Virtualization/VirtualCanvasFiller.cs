@@ -5,6 +5,7 @@ using Codice.Client.BaseCommands.BranchExplorer.Layout;
 using Codice.LogWrapper;
 using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.Configuration;
+using PlasticGui.WorkspaceWindow.MergeRequest;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Colors;
 using UnityEngine;
@@ -19,10 +20,13 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             WorkspaceUIConfiguration config,
             ColorProvider colorProvider,
             AsyncTaskLoader taskLoader,
+            AsyncMergeRequestLoader mergeRequestLoader,
             AsyncUserNameResolver userNameResolver,
             AsyncChangesetCommentResolver commentResolver)
         {
-            BuildVirtualShapes(canvas, layout, config, colorProvider, taskLoader, userNameResolver, commentResolver);
+            BuildVirtualShapes(
+                canvas, layout, config, colorProvider, taskLoader, mergeRequestLoader,
+                userNameResolver, commentResolver);
             canvas.RebuildVisuals();
         }
 
@@ -32,6 +36,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             WorkspaceUIConfiguration config,
             ColorProvider colorProvider,
             AsyncTaskLoader taskLoader,
+            AsyncMergeRequestLoader mergeRequestLoader,
             AsyncUserNameResolver userNameResolver,
             AsyncChangesetCommentResolver commentResolver)
         {
@@ -49,7 +54,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             BuildChangesetParentLinksVirtualShapes(canvas, layout.ChangesetDraws, config);
             BuildBranchParentLinksVirtualShapes(canvas, layout.BranchDraws, config);
             BuildLinkVirtualShapes(canvas, layout.LinkDraws, config);
-            BuildBranchVirtualShapes(canvas, layout.BranchDraws, config, colorProvider, taskLoader);
+            BuildBranchVirtualShapes(
+                canvas, layout.BranchDraws, config, colorProvider, taskLoader, mergeRequestLoader);
 
             mLog.DebugFormat("CreateLayout time {0}",
                 Environment.TickCount - ini);
@@ -165,7 +171,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
             List<BranchDrawInfo> branchDraws,
             WorkspaceUIConfiguration config,
             ColorProvider colorProvider,
-            AsyncTaskLoader taskLoader)
+            AsyncTaskLoader taskLoader,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             foreach (BranchDrawInfo branchDraw in branchDraws)
             {
@@ -183,7 +190,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization
                     ShapeType.BranchCaption,
                     config,
                     null,
-                    taskLoader);
+                    taskLoader,
+                    mergeRequestLoader: mergeRequestLoader);
 
                 canvas.AddVirtualChild(branchShape);
                 canvas.AddVirtualChild(captionShape);

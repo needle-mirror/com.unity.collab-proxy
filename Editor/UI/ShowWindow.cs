@@ -21,6 +21,8 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal static UVCSWindow UVCS()
         {
+            SwitchUVCSPlugin.EnableIfNeeded(UVCSPlugin.Instance);
+
             EditorWindowHost.DestroyUvcWindowIfDetached();
 
             UVCSWindow window = EditorWindow.GetWindow<UVCSWindow>(
@@ -36,6 +38,8 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal static BranchExplorerWindow BranchExplorer()
         {
+            SwitchUVCSPlugin.EnableIfNeeded(UVCSPlugin.Instance);
+
             TrackFeatureUseEvent.For(
                 PlasticGui.Plastic.API.GetRepositorySpec(
                     FindWorkspace.InfoForApplicationPath(
@@ -74,6 +78,8 @@ namespace Unity.PlasticSCM.Editor.UI
         {
             if (mShowDiffWindowForTesting != null)
                 return mShowDiffWindowForTesting();
+
+            SwitchUVCSPlugin.EnableIfNeeded(UVCSPlugin.Instance);
 
             UnityDiffWindow window = EditorWindow.GetWindow<UnityDiffWindow>(
                 UnityConstants.DIFF_WINDOW_TITLE,

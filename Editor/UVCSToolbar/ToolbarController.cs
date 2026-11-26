@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 using UnityEngine;
 
@@ -15,7 +14,7 @@ using PlasticGui.WorkspaceWindow.BranchesList;
 using PlasticGui.WorkspaceWindow.Topbar;
 using Unity.PlasticSCM.Editor.Toolbar.PopupWindow;
 using Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations;
-using Unity.PlasticSCM.Editor.Toolbar.PopupWindow.BranchesList;
+using Unity.PlasticSCM.Editor.Views.BranchesList;
 
 namespace Unity.PlasticSCM.Editor.Toolbar
 {
@@ -295,13 +294,9 @@ namespace Unity.PlasticSCM.Editor.Toolbar
 
         void ShowUncontrolledPopup(Vector2 popupPosition)
         {
-            int popupHeight = PopupWindowDrawing.MENU_ITEM_HEIGHT * 4 +
-                              PopupWindowDrawing.DELIMITER_HEIGHT * 2;
-
             UncontrolledPopupWindow window = new UncontrolledPopupWindow(
                 new UncontrolledPopupOperations(mUVCSPlugin, this),
-                FireOnToolbarInvalidated,
-                new Vector2(285, popupHeight));
+                FireOnToolbarInvalidated);
 
             UnityEditor.PopupWindow.Show(
                 new Rect(popupPosition, Vector2.zero), window);
@@ -333,8 +328,7 @@ namespace Unity.PlasticSCM.Editor.Toolbar
                 operations,
                 RefreshBranches,
                 () => mWorkingBranch,
-                FireOnToolbarInvalidated,
-                new Vector2(375, 425));
+                FireOnToolbarInvalidated);
 
             BranchesListModel model = GetCalculatedModel();
 
@@ -351,15 +345,7 @@ namespace Unity.PlasticSCM.Editor.Toolbar
 
         void RefreshBranches(ControlledPopupWindow window)
         {
-            bool isOperationFinished = false;
-
-            Task.Delay(TimeSpan.FromMilliseconds(1500)).ContinueWith((task, state) =>
-            {
-                if (window != null && !isOperationFinished)
-                {
-                    window.ShowProgressBar();
-                }
-            }, null);
+            window.ShowProgressBarAfterDelay();
 
             BranchesListModel model = null;
 
@@ -372,8 +358,6 @@ namespace Unity.PlasticSCM.Editor.Toolbar
                 },
                 afterOperationDelegate: delegate
                 {
-                    isOperationFinished = true;
-
                     if (window == null)
                         return;
 

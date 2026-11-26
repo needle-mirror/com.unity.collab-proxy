@@ -1,38 +1,42 @@
 using System;
+using System.Collections.Generic;
 
-using UnityEditor;
-using UnityEditor.IMGUI.Controls;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
-using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
-using Unity.PlasticSCM.Editor.Views.Labels.Dialogs;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Changesets;
+using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 namespace Unity.PlasticSCM.Editor.Views.Changesets
 {
     internal class ChangesetExplorerView :
+        VisualElement,
         IGetQueryText,
         IGetFilterText,
         FillChangesetsView.IShowContentView
     {
-        internal ChangesetsListView Table => mChangesetsListView;
+        internal PlasticTable<object> Table { get { return mTable; } }
+        internal Button RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarMenu DateFilterMenu { get { return mDateFilterMenu.Menu; } }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
+
         internal ChangesetExplorerView(
-            CreateLabelDialog parentWindow,
-            WorkspaceInfo workspaceInfo,
-            ProgressControlsForDialogs progressControls)
+            WorkspaceInfo wkInfo,
+            VisualElement okButton,
+            Action selectChangesetAction)
         {
-            mParentWindow = parentWindow;
-            mWkInfo = workspaceInfo;
-            mProgressControls = progressControls;
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mSelectChangesetAction = selectChangesetAction;
 
             mFillChangesetsView = new FillChangesetsView(
-                mWkInfo,
+                wkInfo,
                 null,
                 null,
                 this,
@@ -41,61 +45,28 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
             BuildComponents(mFillChangesetsView);
 
-            Refresh();
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[]
+                {
+                    mRefreshButton,
+                    mDateFilterMenu.Menu,
+                    mFilterEntry.SearchField,
+                    mTable,
+                    okButton
+                });
+
+            RegisterEvents();
         }
 
-        internal void OnGUI()
+        internal ChangesetInfo GetSelectedChangeset()
         {
-            bool isEnabled = !mProgressControls.ProgressData.IsWaitingAsyncResult;
-
-            DoToolbarArea(
-                mSearchField,
-                mChangesetsListView,
-                isEnabled,
-                Refresh);
-
-            DoListArea(
-                mChangesetsListView,
-                mEmptyStatePanel,
-                isEnabled,
-                mParentWindow.Repaint);
+            return QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mTable);
         }
 
-        string IGetQueryText.Get()
-        {
-            return GetChangesetsQuery.For(mDateFilter);
-        }
-
-        string IGetFilterText.Get()
-        {
-            return mChangesetsListView.searchString;
-        }
-
-        void IGetFilterText.Clear()
-        {
-            // Not used by the Plugin, needed for the Reset filters button
-        }
-
-        void FillChangesetsView.IShowContentView.ShowContentPanel()
-        {
-            mEmptyStatePanel.UpdateContent(string.Empty);
-        }
-
-        void FillChangesetsView.IShowContentView.ShowEmptyStatePanel(
-            string explanationText, bool showResetFilterButton)
-        {
-            mEmptyStatePanel.UpdateContent(explanationText);
-        }
-
-        void SearchField_OnDownOrUpArrowKeyPressed()
-        {
-            mChangesetsListView.SetFocusAndEnsureSelectedItem();
-        }
-
-        void Refresh()
+        internal void Refresh()
         {
             mFillChangesetsView.FillView(
-                mChangesetsListView,
+                mTable,
                 mProgressControls,
                 null,
                 null,
@@ -103,122 +74,177 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
                 null);
         }
 
-        void DoToolbarArea(
-            SearchField searchField,
-            ChangesetsListView listView,
-            bool isEnabled,
-            Action refreshAction)
+        internal void FocusTable()
         {
-            GUILayout.BeginVertical();
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUI.enabled = isEnabled;
-
-                if (GUILayout.Button(PlasticLocalization.GetString(
-                        PlasticLocalization.Name.RefreshButton), EditorStyles.miniButton))
-                {
-                    refreshAction();
-                }
-
-                DrawDateFilter();
-
-                GUILayout.FlexibleSpace();
-
-                DrawSearchField.For(searchField, listView, SEARCH_FIELD_WIDTH);
-
-                GUI.enabled = true;
-            }
-
-            GUILayout.Space(10);
-
-            GUILayout.EndVertical();
+            mTable.FocusTable();
         }
 
-        void DrawDateFilter()
+        internal void OnDisable()
         {
-            EditorGUI.BeginChangeCheck();
+            UnRegisterEvents();
 
-            mDateFilter.FilterType = (DateFilter.Type)
-                EditorGUILayout.EnumPopup(mDateFilter.FilterType, GUILayout.Width(100));
-
-            if (EditorGUI.EndChangeCheck())
-                Refresh();
+            mTable.OnDisable();
         }
 
-        void DoListArea(
-            ChangesetsListView listView,
-            EmptyStatePanel emptyStatePanel,
-            bool isEnabled,
-            Action repaint)
+        string IGetQueryText.Get()
         {
-            GUILayout.BeginVertical();
+            return GetChangesetsQuery.For(new DateFilter(mDateFilterMenu.SelectedValue));
+        }
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUI.enabled = isEnabled;
+        string IGetFilterText.Get()
+        {
+            return mFilterEntry.GetText();
+        }
 
-                Rect treeRect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
+        void IGetFilterText.Clear()
+        {
+        }
 
-                listView.OnGUI(treeRect);
+        void FillChangesetsView.IShowContentView.ShowContentPanel()
+        {
+            mEmptyStatePanel.UpdateContent(string.Empty);
 
-                if (Event.current.type == EventType.Layout)
-                    mShouldShowEmptyState = !emptyStatePanel.IsEmpty();
+            UpdateContentVisibility();
 
-                if (mShouldShowEmptyState)
-                    emptyStatePanel.OnGUI(treeRect);
+            FocusTableIfNeeded();
+        }
 
-                GUI.enabled = true;
+        void FillChangesetsView.IShowContentView.ShowEmptyStatePanel(
+            string explanationText, bool showResetFilterButton)
+        {
+            mEmptyStatePanel.UpdateContent(explanationText);
 
-                GUILayout.Space(5);
-            }
+            UpdateContentVisibility();
 
-            GUILayout.Space(10);
+            FocusTableIfNeeded();
+        }
 
-            GUILayout.EndVertical();
+        void RegisterEvents()
+        {
+            mTable.ListView.itemsChosen += OnTableItemsChosen;
+
+            mFilterEntry.RegisterEvents();
+        }
+
+        void UnRegisterEvents()
+        {
+            mTable.ListView.itemsChosen -= OnTableItemsChosen;
+
+            mFilterEntry.UnRegisterEvents();
+        }
+
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            mSelectChangesetAction();
+        }
+
+        void DateFilterMenu_OnTypeSelected(DateFilter.Type dateFilterType)
+        {
+            Refresh();
+        }
+
+        void UpdateContentVisibility()
+        {
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
+        }
+
+        void FocusTableIfNeeded()
+        {
+            if (!mFillChangesetsView.IsUpdating)
+                return;
+
+            mTable.schedule.Execute(mTable.FocusTable);
         }
 
         void BuildComponents(FillChangesetsView fillChangesetsView)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
-
-            DateFilter.Type dateFilterType =
-                EnumPopupSetting<DateFilter.Type>.Load(
-                    UnityConstants.CHANGESETS_DATE_FILTER_SETTING_NAME,
-                    DateFilter.Type.LastMonth);
-            mDateFilter = new DateFilter(dateFilterType);
-
-            ChangesetsListHeaderState headerState =
-                ChangesetsListHeaderState.GetDefault();
-            TreeHeaderSettings.Load(headerState,
-                UnityConstants.CHANGESETS_TABLE_SETTINGS_NAME,
-                (int)ChangesetsListColumn.CreationDate);
-
-            mChangesetsListView = new ChangesetsListView(
-                headerState,
-                ChangesetsListHeaderState.GetColumnNames(),
-                null,
-                fillChangesetsView,
-                fillChangesetsView,
-                delayedSelectionChangedAction: () => {},
-                doubleClickAction: mParentWindow.SelectChangesetAction,
+            mTable = new PlasticTable<object>(
+                QueryViewTableDefinition.BuildColumns(ViewType.ChangesetsView),
+                QueryViewTableDefinition.BuildCellRenderFunction(
+                    ViewType.ChangesetsView,
+                    fillChangesetsView,
+                    () => mTable.RefreshRows(),
+                    getObjectInfoToHighlightFunc: ((IGetWorkingObject)fillChangesetsView).Get),
+                QueryViewTableDefinition.GetRowKey,
+                QueryViewTableDefinition.BuildColumnComparers(
+                    ViewType.ChangesetsView, fillChangesetsView),
+                QueryViewTableDefinition.BuildFilterFunction(
+                    ViewType.ChangesetsView, fillChangesetsView),
+                selectionType: SelectionType.Single,
+                defaultSortColumnName: QueryViewTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.CHANGESETS_EXPLORER_TABLE_NAME,
+                legacySettingsName: UnityConstants.CHANGESETS_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    QueryViewTableDefinition.BuildLegacyColumnNamesByIndex(
+                        ViewType.ChangesetsView),
+                defaultSelectionFunc: row => true,
                 afterItemsChangedAction: fillChangesetsView.ShowContentOrEmptyState);
+            mTable.style.flexBasis = 0;
 
-            mChangesetsListView.Reload();
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.style.flexBasis = 0;
+            tableArea.Add(mTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            mFilterEntry = new FilterEntry<object>(mTable, this, bIsFilterDelayed: false);
+
+            style.flexGrow = 1;
+            style.flexBasis = 0;
+
+            Add(BuildToolbar());
+            Add(tableArea);
         }
 
-        bool mShouldShowEmptyState;
-        DateFilter mDateFilter;
-        SearchField mSearchField;
-        ChangesetsListView mChangesetsListView;
+        VisualElement BuildToolbar()
+        {
+            mRefreshButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.RefreshButton.GetString(), Refresh);
+            mRefreshButton.style.marginLeft = 0;
 
-        readonly CreateLabelDialog mParentWindow;
-        readonly EmptyStatePanel mEmptyStatePanel;
+            mDateFilterMenu = ControlBuilder.Toolbar.CreateEnumFilterMenu(
+                UnityConstants.CHANGESETS_DATE_FILTER_SETTING_NAME,
+                DateFilter.Type.LastMonth,
+                DateFilterMenu_OnTypeSelected,
+                bSaveSelectedValue: false);
+            mDateFilterMenu.Menu.RemoveFromClassList(ToolbarMenu.ussClassName);
+            mDateFilterMenu.Menu.AddToClassList(Button.ussClassName);
+            mDateFilterMenu.Menu.style.flexDirection = FlexDirection.Row;
+            mDateFilterMenu.Menu.style.alignItems = Align.Center;
+            mDateFilterMenu.Menu.style.justifyContent = Justify.SpaceBetween;
+            mDateFilterMenu.Menu.style.minWidth = UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
+
+            mFilterEntry.SearchField.style.width = SEARCH_FIELD_WIDTH;
+            mFilterEntry.SearchField.style.marginRight = 0;
+
+            VisualElement spacer = new VisualElement();
+            spacer.style.flexGrow = 1;
+
+            VisualElement result = EntriesPacker.CreateHPanel(
+                mRefreshButton,
+                mDateFilterMenu.Menu,
+                spacer,
+                mFilterEntry.SearchField);
+            result.style.alignItems = Align.Center;
+            result.style.marginBottom = 2 * ControlBuilder.Margin.DEFAULT;
+
+            return result;
+        }
+
+        PlasticTable<object> mTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        Button mRefreshButton;
+        EnumFilterMenu<DateFilter.Type> mDateFilterMenu;
+        FilterEntry<object> mFilterEntry;
+
         readonly FillChangesetsView mFillChangesetsView;
-        readonly WorkspaceInfo mWkInfo;
         readonly ProgressControlsForDialogs mProgressControls;
+        readonly Action mSelectChangesetAction;
 
-        const float SEARCH_FIELD_WIDTH = 450;
+        const float SEARCH_FIELD_WIDTH = 225f;
     }
 }

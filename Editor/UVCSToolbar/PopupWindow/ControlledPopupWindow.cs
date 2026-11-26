@@ -2,284 +2,157 @@ using System;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
-using Unity.PlasticSCM.Editor.Toolbar.PopupWindow.BranchesList;
 using Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.Views.BranchesList;
 
 namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow
 {
-    internal class ControlledPopupWindow : PopupWindowContent, BranchesTreeView.IClickListener
+    internal class ControlledPopupWindow : PopupWindowContent, BranchesListPanel.IClickListener
     {
+        internal interface IOperations
+        {
+            void ShowPendingChangesView();
+            void ShowIncomingChangesView();
+            void SwitchToBranch(BranchInfo branchInfo, RepositorySpec repSpec);
+            void CreateBranch(string proposedBranchName);
+        }
+
+        internal MenuItemPanel CheckinMenuItem { get { return mCheckinMenuItem; } }
+        internal MenuItemPanel IncomingChangesMenuItem { get { return mIncomingChangesMenuItem; } }
+        internal PopupProgressBar ProgressBar { get { return mProgressBar; } }
+        internal BranchesListPanel Panel { get { return mPanel; } }
+
         internal ControlledPopupWindow(
-            ControlledPopupOperations operations,
+            IOperations operations,
             Action<ControlledPopupWindow> refreshBranches,
             Func<BranchInfo> fetchWorkingBranch,
-            Action repaintToolbar,
-            Vector2 size)
+            Action repaintToolbar)
         {
             mOperations = operations;
             mRefreshBranches = refreshBranches;
             mRepaintToolbar = repaintToolbar;
-            mSize = size;
 
-            mProgressBar = new PopupupProgressBar(Repaint);
-            mTreeView = new BranchesTreeView(this);
-            mTreeView.SetWorkingBranch(fetchWorkingBranch);
-
-            mEmptyState = new NoBranchesEmptyState(CreateBranch, Repaint);
-            mLoadingEmptyState = new LoadingEmptyState(Repaint);
-            mErrorEmptyState = new ErrorEmptyState(RefreshBranches, Repaint);
-
-            mDelayedFilterAction = new DelayedActionBySecondsRunner(
-                DelayedSearchChanged,
-                UnityConstants.SEARCH_DELAYED_INPUT_ACTION_INTERVAL);
+            BuildComponents(
+                fetchWorkingBranch,
+                out mContent,
+                out mCheckinMenuItem,
+                out mIncomingChangesMenuItem,
+                out mProgressBar,
+                out mPanel);
         }
 
         public override Vector2 GetWindowSize()
         {
-            return mSize;
-        }
-
-        internal void ShowProgressBar()
-        {
-            mProgressBar.Reset();
-            mProgressBar.IsVisible = true;
-            EditorApplication.update += RepaintOnce;
-        }
-
-        internal void HideProgressBar()
-        {
-            mProgressBar.IsVisible = false;
-            EditorApplication.update += RepaintOnce;
-        }
-
-        internal void SetModel(BranchesListModel model)
-        {
-            mModel = model;
-
-            if (model != null)
-            {
-                mTreeView.SetBranches(model.Branches);
-                mErrorEmptyState.SetError(model.Exception);
-            }
-
-            Repaint();
-        }
-
-        void Repaint()
-        {
-            if (editorWindow == null)
-                return;
-
-            editorWindow.Repaint();
-        }
-
-        void RepaintOnce()
-        {
-            Repaint();
-            EditorApplication.update -= RepaintOnce;
+            return new Vector2(POPUP_WIDTH, POPUP_HEIGHT);
         }
 
         public override void OnOpen()
         {
-            mTreeView.Reload();
+            mContent.RegisterCallback<AttachToPanelEvent>(Content_AttachedToPanel);
 
-            EditorApplication.update += mProgressBar.OnEditorApplicationUpdate;
+            editorWindow.rootVisualElement.Add(mContent);
+
+            mCheckinMenuItem.RegisterEvents();
+            mIncomingChangesMenuItem.RegisterEvents();
+            mPanel.OnEnable();
         }
 
         public override void OnClose()
         {
-            EditorApplication.update -= mProgressBar.OnEditorApplicationUpdate;
-            RepaintToolbar();
-        }
+            mContent.UnregisterCallback<AttachToPanelEvent>(Content_AttachedToPanel);
 
-        void BranchesTreeView.IClickListener.OnItemClicked(BranchTreeViewItem item)
-        {
-            mOperations.SwitchToBranch(item.BranchInfo, mModel.RepSpec);
-            editorWindow.Close();
-        }
+            if (mKeyDownTarget != null)
+            {
+                mKeyDownTarget.UnregisterCallback<KeyDownEvent>(
+                    OnKeyDown, TrickleDown.TrickleDown);
+                mKeyDownTarget = null;
+            }
 
-        void RepaintToolbar()
-        {
-            if (mRepaintToolbar == null)
-                return;
+            mCheckinMenuItem.UnRegisterEvents();
+            mIncomingChangesMenuItem.UnRegisterEvents();
+            mPanel.OnDisable();
+            mProgressBar.Hide();
+            mContent.RemoveFromHierarchy();
 
             mRepaintToolbar();
         }
 
-        void CreateBranch()
-        {
-            ExecuteAndClosePopup(() => mOperations.CreateBranch(mSearchTerm));
-        }
-
-        void RefreshBranches()
-        {
-            mRefreshBranches(this);
-        }
-
-        void DelayedSearchChanged()
-        {
-            mTreeView.SetSearchString(mSearchTerm);
-            mModel.ApplyFilter(new Filter(mSearchTerm));
-            mTreeView.SetBranches(mModel.Branches);
-            mTreeView.Reload();
-        }
-
         public override void OnGUI(Rect rect)
         {
-            if (Keyboard.IsKeyPressed(Event.current, KeyCode.Escape))
-            {
-                editorWindow.Close();
-                return;
-            }
-
 #if UNITY_EDITOR_WIN && !UNITY_6000_3_OR_NEWER
-            // Workaround for Unity 6.0-6.2 on Windows: close popup if mouse goes above toolbar
             if (ToolbarMouseBoundary.IsAboveToolbar(rect, Event.current.mousePosition))
             {
                 editorWindow.Close();
                 return;
             }
-#endif
 
-            EditorGUILayout.BeginVertical();
-
-            GUILayout.Space(1);
-
-            Rect checkinRect;
-
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.CheckinPendingChanges.GetString(),
-                    Images.GetPendingChangesIcon(),
-                    ToolbarOperationsShortcut.GetPendingChangesShortcutString(),
-                    out checkinRect))
-            {
-                ExecuteAndClosePopup(mOperations.ShowPendingChangesView);
-                return;
-            }
-
-            Rect incomingChangesRect;
-
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.ViewIncomingChanges.GetString(),
-                    Images.GetOutOfSyncIcon(),
-                    ToolbarOperationsShortcut.GetIncomingChangesShortcutString(),
-                    out incomingChangesRect))
-            {
-                ExecuteAndClosePopup(mOperations.ShowIncomingChangesView);
-                return;
-            }
-
-            Rect delimiterRect = new Rect(
-                incomingChangesRect.x,
-                incomingChangesRect.y + incomingChangesRect.height,
-                incomingChangesRect.width,
-                PopupWindowDrawing.DELIMITER_HEIGHT);
-
-            PopupWindowDrawing.DrawDelimiterRect(
-                delimiterRect,
-                UnityStyles.Colors.SplitLineColor);
-
-            mLastHoveredMenuIndex = PopupWindowDrawing.RepaintWhenHoveredMenuItemChanged(
-                editorWindow.Repaint,
-                mLastHoveredMenuIndex,
-                checkinRect,
-                incomingChangesRect);
-
-            if (mProgressBar.IsVisible)
-            {
-                float progressWidth = delimiterRect.width * mProgressBar.Progress;
-                Rect progressRect = new Rect(
-                    delimiterRect.x,
-                    delimiterRect.y,
-                    progressWidth,
-                    PopupWindowDrawing.PROGRESS_BAR_HEIGHT);
-
-                GUIStyle progressBarStyle = GUI.skin.FindStyle("ProgressBarBar");
-                if (progressBarStyle != null)
-                {
-                    GUI.DrawTexture(progressRect, progressBarStyle.normal.background);
-                }
-            }
-
-            GUILayout.Space(5);
-
-            GUILayout.BeginHorizontal();
-
-            GUI.SetNextControlName("SearchField");
-
-            Rect searchRect = GUILayoutUtility.GetRect(
-                new GUIContent(string.Empty),
-                UnityStyles.EditorToolbar.Popup.SearchField,
-                GUILayout.ExpandWidth(true));
-
-            string previousSearchTerm = mSearchTerm;
-            string newSearchTerm = GUI.TextField(
-                searchRect,
-                mSearchTerm);
-
-            EditorGUIUtility.AddCursorRect(GUILayoutUtility.GetLastRect(), MouseCursor.Text);
-            if (GUILayout.Button(
-                PlasticLocalization.Name.NewBranchButton.GetString(),
-                GUILayout.ExpandWidth(false),
-                GUILayout.MinWidth(110)))
-            {
-                CreateBranch();
-                return;
-            }
-
-            if (newSearchTerm != previousSearchTerm)
-            {
-                mSearchTerm = newSearchTerm;
-                mDelayedFilterAction.Run();
-            }
-
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(5);
-            DrawBranchesModel(mModel);
-
-            EditorGUILayout.EndVertical();
-
-            EditorGUI.FocusTextInControl("SearchField");
-
-#if UNITY_EDITOR_WIN && !UNITY_6000_3_OR_NEWER
-            // Request continuous repaint to track mouse position even outside popup rect
-            if (editorWindow != null)
-                editorWindow.Repaint();
+            editorWindow.Repaint();
 #endif
         }
 
-        void DrawBranchesModel(BranchesListModel model)
+        internal void ShowProgressBarAfterDelay()
         {
-            Rect treeViewRect = GUILayoutUtility.GetRect(
-                0,
-                0,
-                GUILayout.ExpandWidth(true),
-                GUILayout.ExpandHeight(true));
+            mProgressBar.ShowAfterDelay();
+        }
 
-            if (model == null || model.IsLoading)
-            {
-                mLoadingEmptyState.OnGUI(treeViewRect);
+        internal void HideProgressBar()
+        {
+            mProgressBar.Hide();
+        }
+
+        internal void SetModel(BranchesListModel model)
+        {
+            mModel = model == null ? BranchesListModel.BuildEmpty() : model;
+
+            mPanel.SetModel(mModel);
+        }
+
+        void Content_AttachedToPanel(AttachToPanelEvent e)
+        {
+            mKeyDownTarget = e.destinationPanel.visualTree;
+            mKeyDownTarget.RegisterCallback<KeyDownEvent>(
+                OnKeyDown, TrickleDown.TrickleDown);
+        }
+
+        void OnKeyDown(KeyDownEvent e)
+        {
+            if (e.keyCode != KeyCode.Escape)
                 return;
-            }
 
-            if (model.HasErrors)
-            {
-                mErrorEmptyState.OnGUI(treeViewRect);
-                return;
-            }
+            editorWindow.Close();
+        }
 
-            if (model.IsEmpty)
-            {
-                mEmptyState.OnGUI(treeViewRect);
-                return;
-            }
+        void BranchesListPanel.IClickListener.OnBranchClicked(BranchInfo branchInfo)
+        {
+            mOperations.SwitchToBranch(branchInfo, mModel.RepSpec);
 
-            mTreeView.OnGUI(treeViewRect);
+            if (editorWindow != null)
+                editorWindow.Close();
+        }
+
+        void ShowPendingChangesView()
+        {
+            ExecuteAndClosePopup(mOperations.ShowPendingChangesView);
+        }
+
+        void ShowIncomingChangesView()
+        {
+            ExecuteAndClosePopup(mOperations.ShowIncomingChangesView);
+        }
+
+        void CreateBranch(string proposedBranchName)
+        {
+            ExecuteAndClosePopup(() => mOperations.CreateBranch(proposedBranchName));
+        }
+
+        void RefreshBranches()
+        {
+            mRefreshBranches(this);
         }
 
         void ExecuteAndClosePopup(Action action)
@@ -288,20 +161,62 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow
             EditorDispatcher.Dispatch(action);
         }
 
-        Action mRepaintToolbar;
+        void BuildComponents(
+            Func<BranchInfo> fetchWorkingBranch,
+            out VisualElement content,
+            out MenuItemPanel checkinMenuItem,
+            out MenuItemPanel incomingChangesMenuItem,
+            out PopupProgressBar progressBar,
+            out BranchesListPanel panel)
+        {
+            checkinMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.CheckinPendingChanges.GetString(),
+                Images.GetPendingChangesIcon(),
+                ToolbarOperationsShortcut.GetPendingChangesShortcutString(),
+                ShowPendingChangesView);
 
-        readonly PopupupProgressBar mProgressBar;
-        readonly BranchesTreeView mTreeView;
-        readonly ControlledPopupOperations mOperations;
-        readonly NoBranchesEmptyState mEmptyState;
-        readonly LoadingEmptyState mLoadingEmptyState;
-        readonly ErrorEmptyState mErrorEmptyState;
-        readonly DelayedActionBySecondsRunner mDelayedFilterAction;
-        readonly Action<ControlledPopupWindow> mRefreshBranches;
-        readonly Vector2 mSize;
+            incomingChangesMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.ViewIncomingChanges.GetString(),
+                Images.GetOutOfSyncIcon(),
+                ToolbarOperationsShortcut.GetIncomingChangesShortcutString(),
+                ShowIncomingChangesView);
 
+            progressBar = new PopupProgressBar();
+
+            DelimiterPanel delimiter = new DelimiterPanel();
+            delimiter.Add(progressBar);
+
+            panel = new BranchesListPanel(
+                PlasticLocalization.Name.RecentBranchesSection.GetString(),
+                fetchWorkingBranch,
+                this,
+                CreateBranch,
+                RefreshBranches);
+
+            content = new VisualElement();
+            content.style.flexGrow = 1;
+            content.style.paddingTop = TOP_PADDING;
+            content.Add(checkinMenuItem);
+            content.Add(incomingChangesMenuItem);
+            content.Add(delimiter);
+            content.Add(panel);
+        }
+
+        VisualElement mKeyDownTarget;
         BranchesListModel mModel = BranchesListModel.BuildEmpty();
-        string mSearchTerm = string.Empty;
-        int mLastHoveredMenuIndex = -1;
+
+        readonly VisualElement mContent;
+        readonly MenuItemPanel mCheckinMenuItem;
+        readonly MenuItemPanel mIncomingChangesMenuItem;
+        readonly PopupProgressBar mProgressBar;
+        readonly BranchesListPanel mPanel;
+
+        readonly IOperations mOperations;
+        readonly Action<ControlledPopupWindow> mRefreshBranches;
+        readonly Action mRepaintToolbar;
+
+        const float POPUP_WIDTH = 375;
+        const float POPUP_HEIGHT = 425;
+        const int TOP_PADDING = 1;
     }
 }

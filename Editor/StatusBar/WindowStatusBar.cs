@@ -1,178 +1,193 @@
-using System;
-
-using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.StatusBar
 {
-    internal class WindowStatusBar
+    internal class WindowStatusBar : VisualElement
     {
-        internal void Notify(INotificationContent content, MessageType type, Texture2D image)
-        {
-            mNotification = new Notification(
-                content,
-                type,
-                image);
-            mDelayedNotificationClearAction.Run();
-        }
-
-        internal NotificationBar NotificationBar { get; private set; }
+        internal NotificationBar NotificationBar { get { return mNotificationBar; } }
+        internal VisualElement ContentBar { get { return mContentBar; } }
+        internal Button ToggleNotificationButton { get { return mToggleNotificationButton; } }
+        internal Image NotificationIcon { get { return mNotificationIcon; } }
+        internal VisualElement Notification { get { return mNotification; } }
 
         internal WindowStatusBar()
         {
-            mDelayedNotificationClearAction = new DelayedActionBySecondsRunner(
-                DelayedClearNotification,
-                UnityConstants.NOTIFICATION_CLEAR_INTERVAL);
+            CreateGUI();
 
-            NotificationBar = new NotificationBar();
+            RegisterContentBarEvents();
         }
 
-        void DelayedClearNotification()
+        internal void OnEnable()
         {
+            RegisterContentBarEvents();
+        }
+
+        internal void OnDisable()
+        {
+            UnRegisterContentBarEvents();
+
+            mbIsPointerOverContentBar = false;
+        }
+
+        internal void NotifyMessage(string text, Texture2D image)
+        {
+            NotifyContent(new Label(text), image);
+        }
+
+        internal void NotifyContent(VisualElement content, Texture2D image)
+        {
+            ClearNotification();
+
+            mNotification = content;
+            mNotificationContainer.Add(content);
+
+            mNotificationIcon.image = image;
+            mNotificationIcon.SetVisible(true);
+
+            StartClearCountdown();
+        }
+
+        void RegisterContentBarEvents()
+        {
+            mContentBar.RegisterCallback<PointerEnterEvent>(ContentBar_PointerEnter);
+            mContentBar.RegisterCallback<PointerLeaveEvent>(ContentBar_PointerLeave);
+        }
+
+        void UnRegisterContentBarEvents()
+        {
+            mContentBar.UnregisterCallback<PointerEnterEvent>(ContentBar_PointerEnter);
+            mContentBar.UnregisterCallback<PointerLeaveEvent>(ContentBar_PointerLeave);
+        }
+
+        void ContentBar_PointerEnter(PointerEnterEvent e)
+        {
+            mbIsPointerOverContentBar = true;
+        }
+
+        void ContentBar_PointerLeave(PointerLeaveEvent e)
+        {
+            mbIsPointerOverContentBar = false;
+        }
+
+        void ToggleNotificationButton_Clicked()
+        {
+            mNotificationBar.SetVisibility(!mNotificationBar.IsVisible);
+        }
+
+        void NotificationBar_NotificationChanged()
+        {
+            mToggleNotificationButton.SetVisible(mNotificationBar.HasNotification);
+
+            mToggleNotificationButton.text = mNotificationBar.IsVisible ?
+                PlasticLocalization.Name.HideNotification.GetString() :
+                PlasticLocalization.Name.ShowNotification.GetString();
+        }
+
+        void StartClearCountdown()
+        {
+            mClearRemainingMs = CLEAR_INTERVAL_MS;
+
+            mClearCountdown = schedule
+                .Execute(ClearCountdown_Tick)
+                .Every(CLEAR_COUNTDOWN_TICK_MS);
+        }
+
+        void StopClearCountdown()
+        {
+            if (mClearCountdown == null)
+                return;
+
+            mClearCountdown.Pause();
+            mClearCountdown = null;
+        }
+
+        void ClearCountdown_Tick(TimerState timerState)
+        {
+            if (mbIsPointerOverContentBar)
+                return;
+
+            mClearRemainingMs -= timerState.deltaTime;
+
+            if (mClearRemainingMs > 0)
+                return;
+
+            ClearNotification();
+        }
+
+        void ClearNotification()
+        {
+            StopClearCountdown();
+
+            mNotificationContainer.Clear();
             mNotification = null;
+
+            mNotificationIcon.image = null;
+            mNotificationIcon.SetVisible(false);
         }
 
-        internal void OnGUI()
+        void CreateGUI()
         {
-            if (NotificationBar.HasNotification &&
-                NotificationBar.IsVisible)
-            {
-                DrawBar(NotificationBar.OnGUI);
-            }
+            style.flexShrink = 0;
 
-            DrawBar(DoContentArea);
+            mNotificationBar = new NotificationBar(
+                NotificationBar_NotificationChanged);
 
-            Rect lastRect = GUILayoutUtility.GetLastRect();
+            mToggleNotificationButton = ControlBuilder.Button.CreateButton(
+                string.Empty,
+                ToggleNotificationButton_Clicked);
+            mToggleNotificationButton.focusable = false;
+            mToggleNotificationButton.style.marginTop = 0;
+            mToggleNotificationButton.style.paddingLeft = TOGGLE_BUTTON_HORIZONTAL_PADDING;
+            mToggleNotificationButton.style.paddingRight = TOGGLE_BUTTON_HORIZONTAL_PADDING;
 
-            if (MouseEntered(mIsMouseOver, lastRect))
-            {
-                mIsMouseOver = true;
-                mDelayedNotificationClearAction.Pause();
-            }
+            mNotificationIcon = new Image();
+            mNotificationIcon.style.width = UnityConstants.STATUS_BAR_ICON_SIZE;
+            mNotificationIcon.style.height = UnityConstants.STATUS_BAR_ICON_SIZE;
+            mNotificationIcon.style.flexShrink = 0;
+            mNotificationIcon.style.marginRight = ICON_RIGHT_MARGIN;
+            mNotificationIcon.style.marginBottom = ICON_BOTTOM_MARGIN;
+            mNotificationIcon.SetVisible(false);
 
-            if (MouseExited(mIsMouseOver, lastRect))
-            {
-                mIsMouseOver = false;
-                mDelayedNotificationClearAction.Resume();
-            }
+            mNotificationContainer = EntriesPacker.CreateHPanel();
+            mNotificationContainer.style.alignItems = Align.Center;
+
+            mContentBar = EntriesPacker.CreateHPanel(
+                mToggleNotificationButton,
+                mNotificationIcon,
+                mNotificationContainer);
+            mContentBar.style.flexShrink = 0;
+            mContentBar.style.height = UnityConstants.STATUS_BAR_HEIGHT;
+            mContentBar.style.alignItems = Align.Center;
+            mContentBar.style.overflow = Overflow.Hidden;
+            mContentBar.style.backgroundColor = UnityStyles.Colors.BackgroundBar;
+
+            Add(mNotificationBar);
+            Add(mContentBar);
+
+            NotificationBar_NotificationChanged();
         }
 
-        void DrawBar(Action doContentArea)
-        {
-            using (new EditorGUILayout.VerticalScope(
-                UnityStyles.StatusBar.Bar,
-                GUILayout.Height(UnityConstants.STATUS_BAR_HEIGHT)))
-            {
-                GUILayout.FlexibleSpace();
+        bool mbIsPointerOverContentBar;
+        long mClearRemainingMs;
+        IVisualElementScheduledItem mClearCountdown;
 
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    doContentArea();
-                }
+        VisualElement mNotification;
+        NotificationBar mNotificationBar;
+        VisualElement mContentBar;
+        Button mToggleNotificationButton;
+        Image mNotificationIcon;
+        VisualElement mNotificationContainer;
 
-                GUILayout.FlexibleSpace();
-            }
-        }
-
-        void DoContentArea()
-        {
-            if (NotificationBar.HasNotification)
-            {
-                DrawNotificationAvailablePanel(NotificationBar);
-            }
-
-            if (mNotification != null)
-                DrawNotification(mNotification);
-
-            GUILayout.FlexibleSpace();
-        }
-
-        static void DrawNotification(INotificationContent notification)
-        {
-            GUILayout.BeginVertical();
-            GUILayout.FlexibleSpace();
-
-            notification.OnGUI();
-
-            GUILayout.FlexibleSpace();
-            GUILayout.EndVertical();
-        }
-
-        static void DrawNotificationAvailablePanel(
-            NotificationBar notificationBar)
-        {
-            GUILayout.BeginVertical();
-            GUILayout.FlexibleSpace();
-
-            if (GUILayout.Button(PlasticLocalization.GetString(
-                    notificationBar.IsVisible ?
-                        PlasticLocalization.Name.HideNotification :
-                        PlasticLocalization.Name.ShowNotification)))
-            {
-                notificationBar.SetVisibility(!notificationBar.IsVisible);
-            }
-
-            GUILayout.FlexibleSpace();
-            GUILayout.EndVertical();
-        }
-
-        static void DrawNotification(Notification notification)
-        {
-            DrawIcon(notification.Image);
-            DrawNotification(notification.Content);
-        }
-
-        static void DrawIcon(Texture2D icon, int size = UnityConstants.STATUS_BAR_ICON_SIZE)
-        {
-            GUILayout.BeginVertical();
-            GUILayout.FlexibleSpace();
-
-            GUILayout.Label(
-                icon,
-                UnityStyles.StatusBar.Icon,
-                GUILayout.Height(size),
-                GUILayout.Width(size));
-
-            GUILayout.FlexibleSpace();
-            GUILayout.EndVertical();
-        }
-
-        static bool MouseEntered(
-            bool isMouseOver,
-            Rect lastRect)
-        {
-            bool isInside = lastRect.Contains(Event.current.mousePosition);
-            return isInside && !isMouseOver;
-        }
-
-        static bool MouseExited(
-            bool isMouseOver,
-            Rect lastRect)
-        {
-            bool isInside = lastRect.Contains(Event.current.mousePosition);
-            return !isInside && isMouseOver;
-        }
-
-        class Notification
-        {
-            internal INotificationContent Content { get; private set; }
-            internal MessageType MessageType { get; private set; }
-            internal Texture2D Image { get; private set; }
-
-            internal Notification(INotificationContent content, MessageType messageType, Texture2D image)
-            {
-                Content = content;
-                MessageType = messageType;
-                Image = image;
-            }
-        }
-
-        Notification mNotification;
-        bool mIsMouseOver = false;
-
-        readonly DelayedActionBySecondsRunner mDelayedNotificationClearAction;
+        const long CLEAR_INTERVAL_MS =
+            (long)(UnityConstants.NOTIFICATION_CLEAR_INTERVAL * 1000);
+        const long CLEAR_COUNTDOWN_TICK_MS = 100;
+        const int ICON_RIGHT_MARGIN = 4;
+        const int ICON_BOTTOM_MARGIN = 2;
+        const int TOGGLE_BUTTON_HORIZONTAL_PADDING = 5;
     }
 }

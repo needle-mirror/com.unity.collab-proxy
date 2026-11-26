@@ -36,6 +36,9 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             if (solvedFileConflicts == null)
                 return false;
 
+            if (changeInfo.IsXLink())
+                return false;
+
             return solvedFileConflicts.IsResolved(
                 changeInfo.GetMount().Id,
                 changeInfo.GetRevision().ItemId);

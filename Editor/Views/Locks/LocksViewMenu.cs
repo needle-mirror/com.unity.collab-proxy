@@ -1,13 +1,16 @@
 ﻿using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Locks;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.Locks
 {
-    internal class LocksViewMenu
+    internal class LocksViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -19,13 +22,13 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
             BuildComponents();
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             mMenu = new GenericMenu();
 
             UpdateMenuItems(mMenu);
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)

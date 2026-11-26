@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands.BranchExplorer.Layout;
+using Codice.CM.Common;
 using Codice.Utils;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization;
@@ -18,6 +19,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         {
             void OnShapeClicked(VirtualShape shape, bool isMultiSelection);
             void OnShapeDoubleClicked();
+            void OnMergeRequestDoubleClicked(ReviewInfo mergeRequest);
             void OnContextMenuRequested(BrExShape shape, EventBase triggerEvent);
         }
 
@@ -62,6 +64,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
                     return;
 
                 mIsSearchResult = value;
+                UpdateOpacity();
                 MarkDirtyRepaint();
             }
         }
@@ -88,6 +91,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
                     return;
 
                 mIsSelected = value;
+                UpdateOpacity();
                 MarkDirtyRepaint();
             }
         }
@@ -112,6 +116,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         }
 
         internal virtual void OnScrollChanged() { }
+
+        internal virtual void UpdateOpacity() { }
 
         internal virtual bool HasContextMenu() => false;
 
@@ -270,6 +276,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
             style.width = mVirtualShape.Bounds.width;
             style.height = mVirtualShape.Bounds.height;
+
+            UpdateOpacity();
         }
 
         protected internal virtual VirtualShape GetVirtualShapeForSelection()

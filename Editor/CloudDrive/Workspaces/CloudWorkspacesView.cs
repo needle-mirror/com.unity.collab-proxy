@@ -19,8 +19,8 @@ using Unity.PlasticSCM.Editor.CloudDrive.CreateWorkspace;
 using Unity.PlasticSCM.Editor.CloudDrive.Workspaces.DirectoryContent;
 using Unity.PlasticSCM.Editor.CloudDrive.Workspaces.DragAndDrop;
 using Unity.PlasticSCM.Editor.CloudDrive.Workspaces.Tree;
-using Unity.PlasticSCM.Editor.UI.Errors;
 using Unity.PlasticSCM.Editor.UI.Progress;
+using Unity.PlasticSCM.Editor.UI.UIElements.Errors;
 
 #if !UNITY_6000_3_OR_NEWER
 using SplitterGUILayout = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterGUILayout;

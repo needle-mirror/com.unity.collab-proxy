@@ -388,7 +388,7 @@ namespace Unity.PlasticSCM.Editor.CloudDrive.CreateWorkspace.Welcome
             Texture2D stepIcon,
             string stepText)
         {
-            Texture2D stepImage = isStepCompleted ? Images.GetStepOkIcon() : stepIcon;
+            Texture2D stepImage = isStepCompleted ? Images.GetStatusBarSuccessIcon() : stepIcon;
 
             GUIStyle style = new GUIStyle(EditorStyles.label);
             style.richText = true;

@@ -16,6 +16,7 @@ using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.Headless;
 using Unity.PlasticSCM.Editor.Toolbar;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Branches;
 using Unity.PlasticSCM.Editor.Views.Changesets;
 
@@ -205,6 +206,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             }
 
             return false;
+        }
+
+        internal void OpenMergeRequest(ReviewInfo mergeRequest)
+        {
+            mBranchOperations.OpenMergeRequest(mergeRequest);
         }
 
         internal void ExecuteDefaultAction()

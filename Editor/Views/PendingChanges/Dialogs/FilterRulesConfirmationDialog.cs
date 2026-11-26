@@ -1,28 +1,26 @@
 ﻿using System;
 
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Items;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
-#if !UNITY_6000_3_OR_NEWER
-using EditorGUI = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.EditorGUI;
-#endif
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
     internal class FilterRulesConfirmationDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
+        internal TextField RulesField { get { return mRulesField; } }
+        internal Toggle ApplyRulesToAllWorkspacesToggle
         {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 520, 350);
-            }
+            get { return mApplyRulesToAllWorkspacesToggle; }
         }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
 
         internal static FilterRulesConfirmationData AskForConfirmation(
             string[] rules,
@@ -30,85 +28,92 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
             bool isApplicableToAllWorkspaces,
             EditorWindow parentWindow)
         {
-            string explanation = PlasticLocalization.GetString(isAddOperation ?
-                PlasticLocalization.Name.FilterRulesConfirmationAddMessage :
-                PlasticLocalization.Name.FilterRulesConfirmationRemoveMessage);
-
             FilterRulesConfirmationDialog dialog = Create(
-                explanation, GetRulesText(rules), isApplicableToAllWorkspaces);
+                rules, isAddOperation, isApplicableToAllWorkspaces);
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
             FilterRulesConfirmationData result = new FilterRulesConfirmationData(
-                dialog.mApplyRulesToAllWorkspace, dialog.GetRules());
+                dialog.mApplyRulesToAllWorkspacesToggle.value, dialog.GetRules());
 
             result.Result = dialogResult == ResponseType.Ok;
             return result;
         }
 
-        protected override void DoComponentsArea()
+        internal static FilterRulesConfirmationDialog Create(
+            string[] rules,
+            bool isAddOperation,
+            bool isApplicableToAllWorkspaces)
         {
-            Rect rulesRect = GUILayoutUtility.GetRect(
-                new GUIContent(string.Empty),
-                new GUIStyle(EditorStyles.textArea) { wordWrap = false, },
-                GUILayout.ExpandHeight(true),
-                GUILayout.ExpandWidth(true));
+            FilterRulesConfirmationDialog dialog =
+                CreateInstance<FilterRulesConfirmationDialog>();
+            dialog.mRules = rules;
+            dialog.mbIsAddOperation = isAddOperation;
+            dialog.mbIsApplicableToAllWorkspaces = isApplicableToAllWorkspaces;
+            return dialog;
+        }
 
-            GUI.SetNextControlName(RULES_TEXTAREA_CONTROL_NAME);
-            mRulesText = EditorGUI.ScrollableTextAreaInternal(
-                rulesRect,
-                mRulesText,
-                ref mScrollPosition,
-                new GUIStyle(EditorStyles.textArea) { wordWrap = false, });
-
-            mIsTextAreaFocused = FixTextAreaSelectionIfNeeded(mIsTextAreaFocused);
-
-            if (!mIsApplicableToAllWorkspaces)
-                return;
-
-            mApplyRulesToAllWorkspace = EditorGUILayout.ToggleLeft(
-                PlasticLocalization.GetString(PlasticLocalization.Name.ApplyRulesToAllWorkspaceCheckButton),
-                mApplyRulesToAllWorkspace, GUILayout.ExpandWidth(true));
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
         {
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.FilterRulesConfirmationTitle);
+            return PlasticLocalization.Name.FilterRulesConfirmationTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return mDialogExplanation;
+            SetExplanation(mbIsAddOperation ?
+                PlasticLocalization.Name.FilterRulesConfirmationAddMessage.GetString() :
+                PlasticLocalization.Name.FilterRulesConfirmationRemoveMessage.GetString());
+
+            AddComponents(
+                CreateRulesField(),
+                CreateApplyRulesToAllWorkspacesToggle());
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            AddControlConsumingEnterKey(mRulesField);
+        }
+
+        VisualElement CreateRulesField()
+        {
+            mRulesField = new TextField();
+            mRulesField.multiline = true;
+            mRulesField.value = GetRulesText(mRules);
+            mRulesField.textSelection.selectAllOnFocus = false;
+            mRulesField.textSelection.selectAllOnMouseUp = false;
+            mRulesField.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            mRulesField.style.height = RULES_FIELD_HEIGHT;
+
+            return mRulesField;
+        }
+
+        VisualElement CreateApplyRulesToAllWorkspacesToggle()
+        {
+            mApplyRulesToAllWorkspacesToggle = new Toggle();
+            mApplyRulesToAllWorkspacesToggle.text =
+                PlasticLocalization.Name.ApplyRulesToAllWorkspaceCheckButton.GetString();
+            mApplyRulesToAllWorkspacesToggle.style.display = mbIsApplicableToAllWorkspaces ?
+                DisplayStyle.Flex : DisplayStyle.None;
+
+            return mApplyRulesToAllWorkspacesToggle;
         }
 
         string[] GetRules()
         {
-            if (string.IsNullOrEmpty(mRulesText))
+            if (string.IsNullOrEmpty(mRulesField.value))
                 return new string[0];
 
-            return mRulesText.Split(new string[] { Environment.NewLine }, StringSplitOptions.None);
-        }
-
-        static bool FixTextAreaSelectionIfNeeded(bool isTextAreaFocused)
-        {
-            TextEditor textEditor = UnityInternals.UnityEditor.EditorGUI.activeEditor?.InternalObject;
-
-            // text editor is null when it is not focused
-            if (textEditor == null)
-                return false;
-
-            // restore the selection the first time that has selected text
-            // because it is done automatically by Unity
-            if (isTextAreaFocused)
-                return true;
-
-            if (string.IsNullOrEmpty(textEditor.SelectedText))
-                return false;
-
-            textEditor.SelectNone();
-            textEditor.MoveTextEnd();
-            return true;
+            return mRulesField.value.Split(
+                new string[] { "\r\n", "\n" }, StringSplitOptions.None);
         }
 
         static string GetRulesText(string[] rules)
@@ -120,30 +125,16 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
                  + Environment.NewLine;
         }
 
-        static FilterRulesConfirmationDialog Create(
-            string explanation,
-            string rulesText,
-            bool isApplicableToAllWorkspaces)
-        {
-            var instance = CreateInstance<FilterRulesConfirmationDialog>();
-            instance.mDialogExplanation = explanation;
-            instance.mRulesText = rulesText;
-            instance.mIsApplicableToAllWorkspaces = isApplicableToAllWorkspaces;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.AddControlConsumingEnterKey(RULES_TEXTAREA_CONTROL_NAME);
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
-        }
+        TextField mRulesField;
+        Toggle mApplyRulesToAllWorkspacesToggle;
+        Button mOkButton;
+        Button mCancelButton;
 
-        bool mIsTextAreaFocused;
-        Vector2 mScrollPosition;
+        string[] mRules;
+        bool mbIsAddOperation;
+        bool mbIsApplicableToAllWorkspaces;
 
-        bool mApplyRulesToAllWorkspace;
-
-        bool mIsApplicableToAllWorkspaces;
-        string mRulesText;
-        string mDialogExplanation;
-
-        const string RULES_TEXTAREA_CONTROL_NAME = "RulesTextArea";
+        const float DIALOG_WIDTH = 520f;
+        const float RULES_FIELD_HEIGHT = 221f;
     }
 }

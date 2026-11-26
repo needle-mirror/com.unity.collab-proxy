@@ -1,7 +1,7 @@
 {
   "name": "com.unity.collab-proxy",
   "displayName": "Unity Version Control",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "unity": "6000.0",
   "description": "The package gives you the ability to use Unity Version Control in the Unity editor. To use Unity Version Control, a subscription is required. Learn more about how you can get started for free by visiting https://unity.com/solutions/version-control",
   "keywords": [
@@ -23,18 +23,18 @@
   ],
   "category": "Editor",
   "relatedPackages": {
-    "com.unity.collab-proxy.tests": "2.14.0"
+    "com.unity.collab-proxy.tests": "2.15.0"
   },
   "_upm": {
-    "changelog": "### Added\n\n- Added compatibility with Unity Editors running on CoreCLR.\n- Added a new dialog to invite members to cloud project.\n- Added the Annotate option to the context menus across all views.\n- Added asset status icons for HierarchyV2.\n- Added deep link support for Unity Hub links.\n- Added the Unity Version Control skill for Unity AI Assistant, with a banner to enable it.\n\n### Changed\n\n- Migrated the Pending Changes comment area, toolbar, and file list to UI Toolkit.\n\n### Fixed\n\n- Fixed the handling of the Unity process PATH environment variable when the desktop app is installed.\n- Fixed icon file naming to use only ASCII characters.\n- Fixed asset diffs so loaded objects no longer affect the open scene.\n- Fixed the release of cached icon textures on domain reload.\n- Fixed the startup behavior so the Unity Version Control window only opens when needed.\n- Fixed the reopening of IMGUI tabs so they always attach to the correct parent window.\n- Fixed Editor responsiveness while waiting for pending operations.\n- Fixed restoring the Differences window from a previous session.\n- Fixed the layout of the \"How do you prefer to work\" text when creating a workspace.\n- Fixed the cleanup of the Unity Version Control window updater.\n- Fixed Windows x86 player builds ensuring that all package's Editor-only libraries are excluded."
+    "changelog": "### Added\n\n- Added Markdown support for attribute values: hover a value to see it rendered in a popup, and edit multi-line values with a live preview.\n- Added a \"Discard local changes\" option to the dialog shown when you switch with pending changes, so you can undo them and switch in one step.\n- Added a \"Display hidden branches\" option to the Branch Explorer display options.\n\n### Changed\n\n- Migrated the Unity Version Control package to UI Toolkit, including all views, the Inspector panels, the toolbar popups, and the dialogs.\n\n### Fixed\n\n- Fixed meta files of parent folders not being included in check-in operations.\n- Fixed unchanged files appearing in Pending Changes after Unity saves assets.\n- Fixed an Editor crash when diffing scenes that contain prefab instances in the Differences window.\n- Fixed a conflicted file staying in Changed Items after merging with \"Merge keeping the incoming changes (head/source)\".\n- Fixed the \"Create a new repository\" dialog title capitalization.\n- Fixed long repository names overlapping the Server column in the \"Choose repository\" dialog.\n- Fixed the \"Server:\" dropdown arrow in the \"Choose repository\" dialog going off-center after adding a Build Profile.\n- Fixed a memory leak on code reload in Unity Editors running on CoreCLR.\n- Fixed the Pending Changes toolbar, tree header, and summary field getting squashed when the window is resized.\n- Fixed the Pending Changes select-all checkbox and item count when the filter matches no items.\n- Fixed the Shelves view not refreshing after a shelve and switch.\n- Fixed the background view flickering on macOS after opening a modal dialog.\n- Fixed the Branch Explorer options window closing when maximized.\n- Fixed package windows staying open after turning off Unity Version Control with one of them maximized.\n- Fixed a \"ScriptableSingleton already exists\" error when opening ProjectSettings assets from the Inspector."
   },
   "upmCi": {
-    "footprint": "16b7a2a7bd480021a7f61c8731123cdde8a6b897"
+    "footprint": "8eaf05e7ba5ff2bba0b795dcba2c67cb5931cb23"
   },
-  "documentationUrl": "https://docs.unity3d.com/Packages/com.unity.collab-proxy@2.14/manual/index.html",
+  "documentationUrl": "https://docs.unity3d.com/Packages/com.unity.collab-proxy@2.15/manual/index.html",
   "repository": {
     "url": "https://github.cds.internal.unity3d.com/unity/com.unity.cloud.collaborate.git",
     "type": "git",
-    "revision": "7eb88695e4c1762c4fa9390637e82099d3150ab4"
+    "revision": "ec6badf798986e9d3924d114ec3f87b634d693b0"
   }
 }

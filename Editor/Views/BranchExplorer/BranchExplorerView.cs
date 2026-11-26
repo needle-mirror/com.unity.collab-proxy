@@ -11,6 +11,7 @@ using Codice.Client.BaseCommands.BranchExplorer;
 using Codice.Client.BaseCommands.BranchExplorer.ExplorerTree;
 using Codice.Client.BaseCommands.BranchExplorer.Layout;
 using Codice.Client.BaseCommands.Config;
+using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
 using Codice.Client.Common.Threading;
 using Codice.Client.Common.WebApi;
@@ -21,6 +22,7 @@ using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.BranchExplorer.Search;
 using PlasticGui.WorkspaceWindow.Configuration;
 using PlasticGui.WorkspaceWindow.Filters;
+using PlasticGui.WorkspaceWindow.MergeRequest;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.Headless;
 using Unity.PlasticSCM.Editor.UI;
@@ -45,6 +47,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         ShowObjectInBranchExplorer.IView
     {
         internal BranchExplorerViewer BranchExplorerViewer { get { return mBranchExplorerViewer; } }
+        internal ToolbarToggle ShowHiddenBranchesToggle => mShowHiddenBranchesToggle;
 
         internal BranchExplorerView(
             WorkspaceInfo wkInfo,
@@ -52,14 +55,21 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             IPlasticWebRestApi restApi,
             LaunchTool.IProcessExecutor processExecutor,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
-            EditorWindow window)
+            EditorWindow window,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
             mParentWindow = window;
             mShowObjectInBranchExplorer = new ShowObjectInBranchExplorer(this);
 
-            CreateGUI(repSpec, restApi, processExecutor, showDownloadPlasticExeWindow, window);
+            CreateGUI(
+                repSpec,
+                restApi,
+                processExecutor,
+                showDownloadPlasticExeWindow,
+                window,
+                mergeRequestLoader);
 
             mBranchExplorerViewer.InitializeBranchExplorerViewMenu(
                 restApi,
@@ -95,6 +105,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             mEmptyStatePanel.Dispose();
 
             UnregisterCallback<KeyDownEvent>(OnKeyDown);
+
+            mShowHiddenBranchesToggle.UnregisterValueChangedCallback(
+                OnShowHiddenBranchesToggleChanged);
 
             mSearchField.DelayedSearchTextChanged -= OnDelayedSearchChanged;
             mSearchField.NextSearchResultRequested -= OnNextSearchrResultRequested;
@@ -253,6 +266,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             WorkingObjectInfo workingObjectInfo = null;
             bool bInitializeConfig = false;
             //ResolvedUser currentUser = null;
+            CmClientException hiddenBranchesNotSupportedException = null;
             IThreadWaiter waiter = ThreadWaiter.GetWaiter();
             waiter.Execute(
                 threadOperationDelegate: delegate
@@ -270,12 +284,17 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                     workingObjectInfo = CalculateWorkingObjectInfo(mWkInfo);
                     //UpdateWorkingBranchInBranchFilter(workingObjectInfo);
 
-                    brExLayout = CalculateLayout(
+                    brExLayout = CalculateBrExLayout.DisablingUnsupportedHiddenBranches(
                         mWkInfo,
-                        mRepSpec,
                         mConfig,
-                        workingObjectInfo,
-                        out brExTree);
+                        (out BrExTree tree) => CalculateLayout(
+                            mWkInfo,
+                            mRepSpec,
+                            mConfig,
+                            workingObjectInfo,
+                            out tree),
+                        out brExTree,
+                        out hiddenBranchesNotSupportedException);
 
                     mBranchExplorerViewer.SetLayout(brExLayout, brExTree);
 
@@ -297,12 +316,19 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                             mBranchExplorerViewer.Zoom.InitializeZoomLevel();
                         }
 
+                        // the option can be turned off by the load, even when it fails
+                        if (mConfig != null)
+                            UpdateShowHiddenBranchesToggle();
+
                         if (waiter.Exception != null)
                         {
                             mShowObjectInBranchExplorer.CancelPendingShow();
                             ExceptionsHandler.DisplayException(waiter.Exception);
                             return;
                         }
+
+                        if (hiddenBranchesNotSupportedException != null)
+                            ExceptionsHandler.DisplayException(hiddenBranchesNotSupportedException);
 
                         mBranchExplorerViewer.UpdateLayout();
 
@@ -546,15 +572,16 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 mRepSpec,
                 TrackFeatureUseEvent.Features.DesktopGUI.Filters.Reset);
 
-            mConfig.DisplayOptions.DateFilter = LayoutFilters.DateFilter.OneMonthAgo;
-            mConfig.DisplayOptions.BranchFilter = null;
-            mConfig.DisplayOptions.UserFilter = null;
-            mConfig.DisplayOptions.DisplayOnlyRelevantChangesets = false;
-            mConfig.DisplayOptions.DisplayOnlyPendingToMergeBranches = false;
-            mConfig.DisplayOptions.ShowRelatedBranches = false;
+            ResetBrExFilters.ToDefault(mConfig.DisplayOptions, out bool bRefreshView);
 
             mConfig.Save(mWkInfo);
             mFiltersPanel.LoadConfiguration();
+
+            if (bRefreshView)
+            {
+                ((IRefreshableView)this).Refresh();
+                return;
+            }
 
             RecalculateLayout();
         }
@@ -562,6 +589,24 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         void OnRefreshClicked()
         {
             ((IRefreshableView)this).Refresh();
+        }
+
+        void OnShowHiddenBranchesToggleChanged(ChangeEvent<bool> evt)
+        {
+            TrackFeatureUseEvent.For(
+                mRepSpec,
+                TrackFeatureUseEvent.Features.DesktopGUI.Filters.Other.IncludeHiddenButton);
+
+            mConfig.DisplayOptions.ShowHiddenBranches = evt.newValue;
+            mConfig.Save(mWkInfo);
+
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void UpdateShowHiddenBranchesToggle()
+        {
+            mShowHiddenBranchesToggle.SetValueWithoutNotify(
+                mConfig.DisplayOptions.ShowHiddenBranches);
         }
 
         void OnOptionsClicked()
@@ -593,7 +638,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             IPlasticWebRestApi restApi,
             LaunchTool.IProcessExecutor processExecutor,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
-            EditorWindow window)
+            EditorWindow window,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             style.flexDirection = FlexDirection.Column;
             style.flexGrow = 1;
@@ -611,8 +657,15 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 FilterableViewType.BranchExplorerView,
                 this);
 
+            mShowHiddenBranchesToggle = ControlBuilder.Toolbar.CreateToggle(
+                PlasticLocalization.Name.HiddenBranchesText.GetString(),
+                PlasticLocalization.Name.HiddenBranchesExplanation.GetString());
+            mShowHiddenBranchesToggle.RegisterValueChangedCallback(
+                OnShowHiddenBranchesToggleChanged);
+
             toolbar.Add(mRefreshButton);
             toolbar.Add(mFiltersPanel);
+            toolbar.Add(mShowHiddenBranchesToggle);
 
             var flexibleSpacer = new ToolbarSpacer();
             flexibleSpacer.style.flexGrow = 1;
@@ -627,7 +680,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             Add(toolbar);
 
             mBranchExplorerViewer = CreateBranchExplorerArea(
-                repSpec, restApi, processExecutor, showDownloadPlasticExeWindow, window);
+                repSpec,
+                restApi,
+                processExecutor,
+                showDownloadPlasticExeWindow,
+                window,
+                mergeRequestLoader);
 
             mEmptyStatePanel = new BranchExplorerEmptyStatePanel(
                 ResetFiltersClick);
@@ -652,7 +710,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 mBranchExplorerViewer.HomeButton,
                 mBranchExplorerViewer.ZoomInButton,
                 mBranchExplorerViewer.ZoomOutButton,
-                mFiltersPanel);
+                mFiltersPanel,
+                mShowHiddenBranchesToggle);
             Add(mProgressControls);
 
             RegisterCallback<KeyDownEvent>(OnKeyDown);
@@ -756,7 +815,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             IPlasticWebRestApi restApi,
             LaunchTool.IProcessExecutor processExecutor,
             LaunchTool.IShowDownloadPlasticExeWindow showDownloadPlasticExeWindow,
-            EditorWindow window)
+            EditorWindow window,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             mFocusListener = new BranchExplorerFocusListener();
             mFocusListener.AddFocusedObjectObserver(this);
@@ -777,6 +837,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 selectionHandler,
                 this,
                 this,
+                mergeRequestLoader,
                 OnOptionsClicked);
         }
 
@@ -806,6 +867,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         WorkspaceUIConfiguration mConfig;
         ToolbarButton mRefreshButton;
         FiltersPanel mFiltersPanel;
+        ToolbarToggle mShowHiddenBranchesToggle;
         BranchExplorerViewer mBranchExplorerViewer;
         BranchExplorerEmptyStatePanel mEmptyStatePanel;
 

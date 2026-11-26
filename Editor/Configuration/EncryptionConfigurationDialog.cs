@@ -1,23 +1,25 @@
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Utils;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Home;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Configuration
 {
     internal class EncryptionConfigurationDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 650, 425);
-            }
-        }
+        internal Label EnterPasswordLabel { get { return mEnterPasswordLabel; } }
+        internal TextField PasswordField { get { return mPasswordField; } }
+        internal TextField RetypePasswordField { get { return mRetypePasswordField; } }
+        internal Label RemarksLabel { get { return mRemarksLabel; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static EncryptionConfigurationDialogData RequestEncryptionPassword(
             string server,
@@ -25,20 +27,23 @@ namespace Unity.PlasticSCM.Editor.Configuration
         {
             EncryptionConfigurationDialog dialog = Create(server);
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
-            EncryptionConfigurationDialogData result =
-                dialog.BuildEncryptionConfigurationData();
-
+            EncryptionConfigurationDialogData result = dialog.BuildEncryptionConfigurationData();
             result.Result = dialogResult == ResponseType.Ok;
             return result;
         }
 
-        protected override void DoComponentsArea()
+        internal static EncryptionConfigurationDialog Create(string server)
         {
-            DoPasswordArea();
+            EncryptionConfigurationDialog dialog = CreateInstance<EncryptionConfigurationDialog>();
+            dialog.mOrganizationInfo = OrganizationsInformation.FromServer(server);
+            return dialog;
+        }
 
-            Paragraph(PlasticLocalization.Name.EncryptionConfigurationRemarks.GetString(mOrganizationInfo.DisplayName));
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -46,74 +51,93 @@ namespace Unity.PlasticSCM.Editor.Configuration
             return PlasticLocalization.Name.EncryptionConfiguration.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.EncryptionConfigurationExplanation.GetString(mOrganizationInfo.DisplayName);
+            SetExplanation(PlasticLocalization.Name.EncryptionConfigurationExplanation.GetString(
+                mOrganizationInfo.DisplayName));
+
+            mEnterPasswordLabel = ControlBuilder.Label.CreateParagraphLabel(
+                PlasticLocalization.Name.EncryptionConfigurationEnterPassword.GetString());
+
+            mRemarksLabel = ControlBuilder.Label.CreateParagraphLabel(
+                PlasticLocalization.Name.EncryptionConfigurationRemarks.GetString(
+                    mOrganizationInfo.DisplayName));
+            mRemarksLabel.style.marginTop = REMARKS_TOP_MARGIN;
+
+            AddComponents(
+                mEnterPasswordLabel,
+                CreatePasswordArea(),
+                CreateRetypePasswordArea(),
+                mRemarksLabel);
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            mPasswordField.schedule.Execute(() => mPasswordField.Focus());
+        }
+
+        void OkButton_Clicked()
+        {
+            string errorMessage;
+
+            if (IsValidPassword(
+                    mPasswordField.value.Trim(),
+                    mRetypePasswordField.value.Trim(),
+                    out errorMessage))
+            {
+                OkButtonAction();
+                return;
+            }
+
+            ((IProgressControls)mProgressControls).ShowError(errorMessage);
+
+            mPasswordField.value = string.Empty;
+            mRetypePasswordField.value = string.Empty;
         }
 
         EncryptionConfigurationDialogData BuildEncryptionConfigurationData()
         {
             return new EncryptionConfigurationDialogData(
-                CryptoServices.GetEncryptedPassword(mPassword.Trim()));
+                CryptoServices.GetEncryptedPassword(mPasswordField.value.Trim()));
         }
 
-        void DoPasswordArea()
+        VisualElement CreatePasswordArea()
         {
-            Paragraph(PlasticLocalization.Name.EncryptionConfigurationEnterPassword.GetString());
+            mPasswordField = ControlBuilder.TextField.CreatePasswordField();
 
-            GUILayout.Space(5);
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.Password.GetString()),
+                LABEL_WIDTH,
+                mPasswordField);
+            result.style.marginTop = ControlBuilder.Margin.DEFAULT;
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.Password.GetString(),
-                    GUILayout.Width(120));
-
-                Rect passwordRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mPassword = EditorGUI.PasswordField(passwordRect, mPassword);
-            }
-
-            GUILayout.Space(5);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.RetypePassword.GetString(),
-                    GUILayout.Width(120));
-
-                Rect retypePasswordRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mRetypePassword = EditorGUI.PasswordField(retypePasswordRect, mRetypePassword);
-            }
-
-            GUILayout.Space(18f);
+            return result;
         }
 
-        internal override void OkButtonAction()
+        VisualElement CreateRetypePasswordArea()
         {
-            if (IsValidPassword(
-                    mPassword.Trim(), mRetypePassword.Trim(),
-                    out mProgressControls.ProgressData.StatusMessage))
-            {
-                mProgressControls.ProgressData.StatusMessage = string.Empty;
-                base.OkButtonAction();
-                return;
-            }
+            mRetypePasswordField = ControlBuilder.TextField.CreatePasswordField();
 
-            mPassword = string.Empty;
-            mRetypePassword = string.Empty;
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.RetypePassword.GetString()),
+                LABEL_WIDTH,
+                mRetypePasswordField);
         }
 
         static bool IsValidPassword(
-            string password, string retypePassword,
-            out string errorMessage)
+            string password, string retypePassword, out string errorMessage)
         {
             errorMessage = string.Empty;
 
@@ -132,19 +156,18 @@ namespace Unity.PlasticSCM.Editor.Configuration
             return true;
         }
 
-        static EncryptionConfigurationDialog Create(string server)
-        {
-            var instance = CreateInstance<EncryptionConfigurationDialog>();
-            instance.mOrganizationInfo = OrganizationsInformation.FromServer(server);
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
-        }
-
-        string mPassword = string.Empty;
-        string mRetypePassword = string.Empty;
+        Label mEnterPasswordLabel;
+        TextField mPasswordField;
+        TextField mRetypePasswordField;
+        Label mRemarksLabel;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
         OrganizationInfo mOrganizationInfo;
+
+        const float DIALOG_WIDTH = 650f;
+        const float LABEL_WIDTH = 120f;
+        const float REMARKS_TOP_MARGIN = 17f;
     }
 }
-

@@ -5,13 +5,13 @@ using UnityEngine;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.PendingChanges;
+using PlasticGui.WorkspaceWindow.PendingChanges.Changelists;
 using Unity.PlasticSCM.Editor.AssetsOverlays;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Tree;
-using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
 
-using PlasticTableCell = Unity.PlasticSCM.Editor.UI.UIElements.Tree.PlasticTableCell;
+using PlasticTableCell = Unity.PlasticSCM.Editor.UI.UIElements.DataGrid.PlasticTableCell;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
@@ -132,21 +132,27 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         {
             return (string columnName, IPlasticTreeNode node) =>
             {
+                string secondaryText = GetCellSecondaryText(node, columnName);
+
                 return new PlasticTableCell()
                 {
-                    Text = GetCellText(pendingChangesTree, node, columnName),
+                    MainText = GetCellText(pendingChangesTree, node, columnName),
                     Icon = GetCellIcon(node, columnName),
                     OverlayIcon = GetCellOverlayIcon(
                         isGluonMode, assetStatusCache, node, columnName),
                     TextAlignment = columnName == SIZE_COLUMN_NAME ?
                         PlasticTableCell.Alignment.Right :
                         PlasticTableCell.Alignment.Left,
-                    Style = columnName == ITEM_COLUMN_NAME ?
+                    MainStyle = columnName == ITEM_COLUMN_NAME ?
                         PlasticTableCell.StyleType.Normal :
                         PlasticTableCell.StyleType.Lighter,
                     Trimming = columnName == ITEM_COLUMN_NAME && node is PendingChangeInfo ?
                         PlasticTableCell.TextTrimming.Path :
-                        PlasticTableCell.TextTrimming.None
+                        PlasticTableCell.TextTrimming.None,
+                    SecondaryText = secondaryText,
+                    SecondaryStyle = string.IsNullOrEmpty(secondaryText) ?
+                        PlasticTableCell.StyleType.Normal :
+                        PlasticTableCell.StyleType.Description
                 };
             };
         }
@@ -195,7 +201,26 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             if (node is ICheckablePlasticTreeCategory)
                 return ((ICheckablePlasticTreeCategory)node).GetHeaderText();
 
+            ChangelistNode changelist = node as ChangelistNode;
+
+            if (changelist != null)
+                return changelist.ChangelistInfo.Name;
+
             return ((ICheckablePlasticTreeCategoryGroup)node).GetHeaderText();
+        }
+
+        static string GetCellSecondaryText(IPlasticTreeNode node, string columnName)
+        {
+            if (columnName != ITEM_COLUMN_NAME)
+                return null;
+
+            ChangelistNode changelist = node as ChangelistNode;
+
+            if (changelist == null || string.IsNullOrEmpty(changelist.ChangelistInfo.Description))
+                return null;
+
+            return string.Join(" ", changelist.ChangelistInfo.Description.Split(
+                new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
         }
 
         static Texture GetCellIcon(IPlasticTreeNode node, string columnName)

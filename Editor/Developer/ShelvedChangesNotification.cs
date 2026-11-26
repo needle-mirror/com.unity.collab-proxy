@@ -1,13 +1,14 @@
-using UnityEditor;
-using UnityEngine;
+using System;
+
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow;
-using PlasticGui.WorkspaceWindow.Topbar;
 using PlasticGui.WorkspaceWindow.Merge;
+using PlasticGui.WorkspaceWindow.Topbar;
 using Unity.PlasticSCM.Editor.Topbar;
-using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Developer
 {
@@ -15,21 +16,35 @@ namespace Unity.PlasticSCM.Editor.Developer
         NotificationsArea.IShelvedChangesNotification,
         CheckShelvedChanges.IUpdateShelvedChangesNotification
     {
+        internal Image Icon { get { return mIcon; } }
+        internal Label Label { get { return mLabel; } }
+        internal Button ViewButton { get { return mViewButton; } }
+        internal Button DropDownButton { get { return mDropDownButton; } }
+
         internal ShelvedChangesNotification(
             WorkspaceInfo wkInfo,
             RepositorySpec repSpec,
-            ViewSwitcher viewSwitcher,
-            UVCSWindow uvcsWindow)
+            IViewSwitcher viewSwitcher,
+            IMergeViewLauncher mergeViewLauncher,
+            Action notificationChanged)
         {
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
             mViewSwitcher = viewSwitcher;
-            mUVCSWindow = uvcsWindow;
+            mMergeViewLauncher = mergeViewLauncher;
+            mNotificationChanged = notificationChanged;
+
+            BuildComponents();
+        }
+
+        VisualElement NotificationsArea.IShelvedChangesNotification.Root
+        {
+            get { return mRoot; }
         }
 
         bool NotificationsArea.IShelvedChangesNotification.HasNotification
         {
-            get { return mHasNotification; }
+            get { return mbHasNotification; }
         }
 
         void NotificationsArea.IShelvedChangesNotification.SetWorkspaceWindow(
@@ -44,56 +59,6 @@ namespace Unity.PlasticSCM.Editor.Developer
             mShelvedChangesUpdater = shelvedChangesUpdater;
         }
 
-        void NotificationsArea.IShelvedChangesNotification.OnGUI()
-        {
-            Texture2D icon = Images.GetInfoBellNotificationIcon();
-
-            NotificationsArea.DrawIcon(
-                icon,
-                UnityConstants.SHELVED_CHANGES_NOTIFICATION_ICON_SIZE,
-                1);
-
-            GUILayout.Space(1);
-
-            NotificationsArea.DrawNotification(
-                new GUIContentNotification(new GUIContent(
-                    PlasticLocalization.Name.ShelvedChanges.GetString(),
-                    PlasticLocalization.Name.ShelvedChangesExplanation.GetString())));
-
-            GUILayout.Space(3);
-
-            GenericMenu discardShelveDropdownMenu = new GenericMenu();
-            discardShelveDropdownMenu.AddItem(
-                new GUIContent(PlasticLocalization.Name.DiscardShelvedChanges.GetString()),
-                false,
-                () =>
-                {
-                    ShelvedChangesNotificationPanelOperations.DiscardShelvedChanges(
-                        mWkInfo,
-                        mShelveInfo,
-                        this,
-                        mShelvedChangesUpdater,
-                        mViewSwitcher,
-                        mWorkspaceWindow);
-                });
-
-            DrawActionButtonWithMenu.ForTopbar(
-                PlasticLocalization.Name.ViewButton.GetString(),
-                PlasticLocalization.Name.ViewShelvedChangesButtonExplanation.GetString(),
-                () =>
-                {
-                    if (mShelveInfo == null || mViewSwitcher == null)
-                        return;
-
-                    ((IMergeViewLauncher)mViewSwitcher).MergeFrom(
-                        mRepSpec,
-                        mShelveInfo,
-                        EnumMergeType.ChangesetCherryPick,
-                        showDiscardChangesButton: true);
-                },
-                discardShelveDropdownMenu);
-        }
-
         void CheckShelvedChanges.IUpdateShelvedChangesNotification.Hide(
             WorkspaceInfo wkInfo)
         {
@@ -102,9 +67,11 @@ namespace Unity.PlasticSCM.Editor.Developer
 
             mShelveInfo = null;
 
-            mHasNotification = false;
+            mbHasNotification = false;
 
-            mUVCSWindow.Repaint();
+            mRoot.SetVisible(false);
+
+            mNotificationChanged();
         }
 
         void CheckShelvedChanges.IUpdateShelvedChangesNotification.Show(
@@ -117,20 +84,69 @@ namespace Unity.PlasticSCM.Editor.Developer
 
             mShelveInfo = shelveInfo;
 
-            mHasNotification = true;
+            mbHasNotification = true;
 
-            mUVCSWindow.Repaint();
+            mRoot.SetVisible(true);
+
+            mNotificationChanged();
         }
 
-        bool mHasNotification;
+        void BuildComponents()
+        {
+            mRoot = NotificationsArea.CreateShelvedPanel(
+                ViewButton_OnClick,
+                PopulateMenu,
+                out mIcon,
+                out mLabel,
+                out mViewButton,
+                out mDropDownButton);
+        }
+
+        void ViewButton_OnClick()
+        {
+            if (mShelveInfo == null || mMergeViewLauncher == null)
+                return;
+
+            mMergeViewLauncher.MergeFrom(
+                mRepSpec,
+                mShelveInfo,
+                EnumMergeType.ChangesetCherryPick,
+                showDiscardChangesButton: true);
+        }
+
+        void PopulateMenu(DropdownMenu menu)
+        {
+            menu.AppendAction(
+                PlasticLocalization.Name.DiscardShelvedChanges.GetString(),
+                action => DiscardShelvedChanges());
+        }
+
+        void DiscardShelvedChanges()
+        {
+            ShelvedChangesNotificationPanelOperations.DiscardShelvedChanges(
+                mWkInfo,
+                mShelveInfo,
+                this,
+                mShelvedChangesUpdater,
+                mViewSwitcher,
+                mWorkspaceWindow);
+        }
+
+        bool mbHasNotification;
         ChangesetInfo mShelveInfo;
+        VisualElement mRoot;
+        Image mIcon;
+        Label mLabel;
+        Button mViewButton;
+        Button mDropDownButton;
 
         WorkspaceWindow mWorkspaceWindow;
         IShelvedChangesUpdater mShelvedChangesUpdater;
 
         readonly WorkspaceInfo mWkInfo;
         readonly RepositorySpec mRepSpec;
-        readonly ViewSwitcher mViewSwitcher;
-        readonly UVCSWindow mUVCSWindow;
+        readonly IViewSwitcher mViewSwitcher;
+        readonly IMergeViewLauncher mMergeViewLauncher;
+        readonly Action mNotificationChanged;
     }
 }

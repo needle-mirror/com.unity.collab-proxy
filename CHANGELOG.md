@@ -2,6 +2,36 @@
 
 All notable changes to this package will be documented in this file.
 
+## [2.15.0] - 2026-11-26
+
+### Added
+
+- Added Markdown support for attribute values: hover a value to see it rendered in a popup, and edit multi-line values with a live preview.
+- Added a "Discard local changes" option to the dialog shown when you switch with pending changes, so you can undo them and switch in one step.
+- Added a "Display hidden branches" option to the Branch Explorer display options.
+
+### Changed
+
+- Migrated the Unity Version Control package to UI Toolkit, including all views, the Inspector panels, the toolbar popups, and the dialogs.
+
+### Fixed
+
+- Fixed meta files of parent folders not being included in check-in operations.
+- Fixed unchanged files appearing in Pending Changes after Unity saves assets.
+- Fixed an Editor crash when diffing scenes that contain prefab instances in the Differences window.
+- Fixed a conflicted file staying in Changed Items after merging with "Merge keeping the incoming changes (head/source)".
+- Fixed the "Create a new repository" dialog title capitalization.
+- Fixed long repository names overlapping the Server column in the "Choose repository" dialog.
+- Fixed the "Server:" dropdown arrow in the "Choose repository" dialog going off-center after adding a Build Profile.
+- Fixed a memory leak on code reload in Unity Editors running on CoreCLR.
+- Fixed the Pending Changes toolbar, tree header, and summary field getting squashed when the window is resized.
+- Fixed the Pending Changes select-all checkbox and item count when the filter matches no items.
+- Fixed the Shelves view not refreshing after a shelve and switch.
+- Fixed the background view flickering on macOS after opening a modal dialog.
+- Fixed the Branch Explorer options window closing when maximized.
+- Fixed package windows staying open after turning off Unity Version Control with one of them maximized.
+- Fixed a "ScriptableSingleton already exists" error when opening ProjectSettings assets from the Inspector.
+
 ## [2.14.0] - 2026-10-22
 
 ### Added

@@ -1,15 +1,18 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews.Changesets;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.Changesets
 {
-    internal class ChangesetsViewMenu
+    internal class ChangesetsViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -35,11 +38,11 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
             BuildComponents();
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             mMenu = BuildMenu();
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         internal GenericMenu BuildMenu()

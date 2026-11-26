@@ -22,11 +22,9 @@ namespace Unity.PlasticSCM.Editor.UI
             mLazyBackgroundStyles.Add(UVCSWindow.ActiveTabUnderline);
             mLazyBackgroundStyles.Add(Notification.GreenNotification);
             mLazyBackgroundStyles.Add(Notification.RedNotification);
-            mLazyBackgroundStyles.Add(CancelButton);
             mLazyBackgroundStyles.Add(Inspector.HeaderBackgroundStyle);
             mLazyBackgroundStyles.Add(Inspector.HeaderBackgroundUnderlineStyle);
             mLazyBackgroundStyles.Add(Inspector.DisabledHeaderBackgroundUnderlineStyle);
-            mLazyBackgroundStyles.Add(StatusBar.Bar);
         }
 
         internal static class Colors
@@ -57,7 +55,14 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static Color BarBorder = EditorGUIUtility.isProSkin ?
                 (Color)new Color32(35, 35, 35, 255) :
                 (Color)new Color32(153, 153, 153, 255);
+            internal static Color BannerBorder = EditorGUIUtility.isProSkin ?
+                (Color)new Color32(35, 35, 35, 255) :
+                (Color)new Color32(169, 169, 169, 255);
             internal static Color DarkGray = new Color(88f / 255, 88f / 255, 88f / 255);
+
+            internal static Color CountBadgeBackground = EditorGUIUtility.isProSkin ?
+                new Color(95f / 255, 95f / 255, 95f / 255) :
+                new Color(154f / 255, 154f / 255, 154f / 255);
 
             internal static Color InspectorHeaderBackground = EditorGUIUtility.isProSkin ?
                 new Color(60f / 255, 60f / 255, 60f / 255) :
@@ -74,6 +79,10 @@ namespace Unity.PlasticSCM.Editor.UI
 
             internal static LazyColor Label = new LazyColor(() => EditorStyles.label.normal.textColor);
 
+            internal static Color Paragraph = EditorGUIUtility.isProSkin ?
+                new Color32(180, 180, 180, 235) :
+                new Color32(0, 0, 0, 235);
+
             internal static Color SecondaryLabel = EditorGUIUtility.isProSkin ?
                 new Color(165f / 255, 165f / 255, 165f / 255) :
                 new Color(70f / 255, 70f / 255, 70f / 255);
@@ -82,13 +91,41 @@ namespace Unity.PlasticSCM.Editor.UI
                 new Color(196f / 255, 196f / 255, 196f / 255) :
                 new Color(9f / 255, 9f / 255, 9f / 255);
 
+            internal static Color TreeDescriptionLabel = EditorGUIUtility.isProSkin ?
+                new Color(138f / 255, 138f / 255, 138f / 255) :
+                new Color(62f / 255, 62f / 255, 62f / 255);
+
+            internal static Color TreeGreenLabel = EditorGUIUtility.isProSkin ?
+                new Color(70f / 255, 162f / 255, 70f / 255) :
+                new Color(0f / 255, 115f / 255, 0f / 255);
+
+            internal static Color TreeRedLabel = EditorGUIUtility.isProSkin ?
+                new Color(255f / 255, 83f / 255, 74f / 255) :
+                new Color(255f / 255, 50f / 255, 37f / 255);
+
+            internal static Color SidebarLabel = EditorGUIUtility.isProSkin ?
+                new Color(176f / 255, 176f / 255, 176f / 255) :
+                new Color(36f / 255, 36f / 255, 36f / 255);
+
             internal static Color BackgroundBar = EditorGUIUtility.isProSkin ?
                 new Color(35f / 255, 35f / 255, 35f / 255) :
                 new Color(160f / 255, 160f / 255, 160f / 255);
 
+            internal static Color NotificationPanelBackground = EditorGUIUtility.isProSkin ?
+                new Color(47f / 255, 47f / 255, 47f / 255) :
+                new Color(175f / 255, 175f / 255, 175f / 255);
+
             internal static Color TreeViewBackground = EditorGUIUtility.isProSkin ?
                new Color(48f / 255, 48f / 255, 48f / 255) :
                new Color(194f / 255, 194f / 255, 194f / 255);
+
+            internal static Color TreeViewAlternateRowBackground = EditorGUIUtility.isProSkin ?
+               new Color(63f / 255, 63f / 255, 63f / 255) :
+               new Color(202f / 255, 202f / 255, 202f / 255);
+
+            internal static Color DefaultBackground = EditorGUIUtility.isProSkin ?
+               new Color(56f / 255, 56f / 255, 56f / 255) :
+               new Color(200f / 255, 200f / 255, 200f / 255);
 
             internal static Color ToolbarBackground = EditorGUIUtility.isProSkin ?
                new Color(60f / 255, 60f / 255, 60f / 255) :
@@ -113,6 +150,17 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static Color SelectedFocusedTextBackground = EditorGUIUtility.isProSkin ?
                 new Color(44f / 255, 93f / 255, 135f / 255) :
                 new Color(58f / 255, 114f / 255, 176f / 255);
+
+            internal static Color PopupListBackground = EditorGUIUtility.isProSkin ?
+                new Color(56f / 255, 56f / 255, 56f / 255) :
+                new Color(200f / 255, 200f / 255, 200f / 255);
+
+            internal static Color PopupItemHoverBackground = EditorGUIUtility.isProSkin ?
+                new Color(62f / 255, 95f / 255, 150f / 255) :
+                new Color(62f / 255, 125f / 255, 231f / 255);
+
+            internal static Color SearchMatchTextBackground =
+                new Color(61f / 255, 128f / 255, 223f / 255, 166f / 255);
 
             internal static Color SelectedFocusedDropLineBackground =
                 new Color(55f / 255, 82f / 255, 204f / 255);
@@ -146,6 +194,23 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static Color SplitLineColor = EditorGUIUtility.isProSkin ?
                 new Color(0.12f, 0.12f, 0.12f, 1.333f) :
                 new Color(0.6f, 0.6f, 0.6f, 1.333f);
+
+            internal static class MergeRequests
+            {
+                internal static Color DraftColor = DefaultText;
+
+                internal static Color OpenColor = EditorGUIUtility.isProSkin ?
+                    new Color(20f / 255, 211f / 255, 104f / 255) :
+                    new Color(75f / 255, 142f / 255, 86f / 255);
+
+                internal static Color ClosedColor = EditorGUIUtility.isProSkin ?
+                    new Color(255f / 255, 154f / 255, 148f / 255) :
+                    new Color(175f / 255, 87f / 255, 82f / 255);
+
+                internal static Color MergedColor = EditorGUIUtility.isProSkin ?
+                    new Color(179f / 255, 140f / 255, 204f / 255) :
+                    new Color(170f / 255, 135f / 255, 196f / 255);
+            }
 
             internal static class BranchExplorer
             {
@@ -380,15 +445,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
-            internal static readonly LazyStyle SectionTitle = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.boldLabel);
-                style.contentOffset = new Vector2(0, -5);
-                style.wordWrap = true;
-                style.fontSize = MODAL_FONT_SIZE;
-                return style;
-            });
-
             internal static readonly LazyStyle MessageText = new LazyStyle(() =>
             {
                 var style = new GUIStyle(EditorStyles.label);
@@ -421,24 +477,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
-            internal static readonly LazyStyle CheckBox = new LazyStyle(() =>
-            {
-                var radioToggleStyle = new GUIStyle(EditorStyles.toggle);
-                radioToggleStyle.fontSize = MODAL_FONT_SIZE - 1;
-                radioToggleStyle.clipping = TextClipping.Overflow;
-                radioToggleStyle.contentOffset = new Vector2(5, 0);
-                return radioToggleStyle;
-            });
-
-            internal static readonly LazyStyle RadioToggle = new LazyStyle(() =>
-            {
-                var radioToggleStyle = new GUIStyle(EditorStyles.radioButton);
-                radioToggleStyle.fontSize = MODAL_FONT_SIZE - 1;
-                radioToggleStyle.clipping = TextClipping.Overflow;
-                radioToggleStyle.contentOffset = new Vector2(5, -2);
-                return radioToggleStyle;
-            });
-
             internal static readonly LazyStyle BoldRadioToggle = new LazyStyle(() =>
             {
                 var radioToggleStyle = new GUIStyle(EditorStyles.radioButton);
@@ -464,17 +502,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 style.alignment = TextAnchor.MiddleCenter;
                 style.fixedHeight = 20;
                 style.margin.top += 10;
-                return style;
-            });
-
-            internal static readonly LazyStyle FlatButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButton);
-                style.alignment = TextAnchor.MiddleCenter;
-                style.fixedWidth = 22;
-                style.fixedHeight = 22;
-                style.margin = new RectOffset(10, 0, 0, 0);
-                style.padding = new RectOffset(0, 0, 0, 0);
                 return style;
             });
 
@@ -749,43 +776,8 @@ namespace Unity.PlasticSCM.Editor.UI
             });
         }
 
-        internal static class BreadcrumbBar
-        {
-            internal static readonly LazyStyle Icon = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.padding.left = 0;
-                style.padding.right = 0;
-                style.margin.left = 0;
-                style.margin.right = 0;
-                style.fixedHeight = 18;
-                style.fixedWidth = 18;
-                return style;
-            });
-
-            internal static readonly LazyStyle Text = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.padding.left = 0;
-                style.padding.right = 0;
-                style.margin.left = 3;
-                style.margin.right = 0;
-                return style;
-            });
-        }
-
         internal static class StatusBar
         {
-            internal static readonly LazyStyle Bar = new LazyStyle(() =>
-            {
-                var style = new GUIStyle();
-
-                var bg = new Texture2D(1, 1);
-                bg.SetPixel(0, 0, Colors.BackgroundBar);
-                bg.Apply();
-                style.normal.background = bg;
-                return style;
-            });
             internal static readonly LazyStyle Icon = new LazyStyle(() =>
             {
                 var style = new GUIStyle(EditorStyles.label);
@@ -797,88 +789,6 @@ namespace Unity.PlasticSCM.Editor.UI
             internal static readonly LazyStyle Label = new LazyStyle(() =>
             {
                 var style = new GUIStyle(EditorStyles.label);
-                return style;
-            });
-
-            internal static readonly LazyStyle NotificationLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                return style;
-            });
-
-            internal static readonly LazyStyle NotificationLabelForMultiLinkLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(NotificationLabel);
-                style.margin = new RectOffset(0, 0, style.margin.top, style.margin.bottom);
-                style.padding = new RectOffset(0, 0, style.padding.top, style.padding.bottom);
-                return style;
-            });
-
-            internal static readonly LazyStyle LinkForMultiLinkLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(MultiLinkLabel);
-                style.fontSize = ((GUIStyle)NotificationLabel).fontSize;
-                style.fontStyle = ((GUIStyle)NotificationLabel).fontStyle;
-                style.margin = new RectOffset(0, 0, 0, 0);
-                style.padding = new RectOffset(0, 0, 0, 0);
-                style.contentOffset = new Vector2(0, 2);
-                return style;
-            });
-
-            internal static readonly LazyStyle NotificationPanel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.helpBox);
-                style.fixedHeight = 24;
-                return style;
-            });
-
-            internal static readonly LazyStyle NotificationPanelCloseButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.fixedHeight = 16;
-                style.fixedWidth = 16;
-                return style;
-            });
-
-            internal static readonly LazyStyle NotificationPanelLink = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(LinkLabel);
-                style.padding = EditorStyles.label.padding;
-                return style;
-            });
-
-            internal static readonly LazyStyle CopyToClipboardButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButton);
-                style.alignment = TextAnchor.MiddleCenter;
-                style.fixedWidth = 28;
-                style.fixedHeight = 22;
-                style.margin = new RectOffset(0, 0, 0, 0);
-                style.padding = new RectOffset(0, 0, 2, 2);
-                return style;
-            });
-        }
-
-        internal static class Topbar
-        {
-            internal static readonly LazyStyle Button = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButton);
-                style.margin.top = 1;
-                return style;
-            });
-
-            internal static readonly LazyStyle ButtonLeft = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButtonLeft);
-                style.margin.top = 1;
-                return style;
-            });
-
-            internal static readonly LazyStyle ButtonRight = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButtonRight);
-                style.margin.top = 1;
                 return style;
             });
         }
@@ -907,6 +817,15 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
+            internal static readonly LazyStyle TitleLink = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(Title);
+                style.normal.textColor = Colors.Link;
+                style.hover.textColor = Colors.Link;
+                style.active.textColor = Colors.Link;
+                return style;
+            });
+
             internal static readonly LazyStyle Description = new LazyStyle(() =>
             {
                 GUIStyle style = new GUIStyle(EditorStyles.label);
@@ -928,6 +847,54 @@ namespace Unity.PlasticSCM.Editor.UI
                 style.fontStyle = FontStyle.Italic;
                 return style;
             });
+
+            internal static readonly LazyStyle StatusBadge = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(EditorStyles.helpBox);
+                style.wordWrap = false;
+                style.alignment = TextAnchor.MiddleLeft;
+                style.fixedHeight = 20;
+                style.padding = new RectOffset(6, 6, 2, 2);
+                return style;
+            });
+
+            internal static readonly LazyStyle StatusCount = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(EditorStyles.label);
+                style.wordWrap = false;
+                style.alignment = TextAnchor.MiddleLeft;
+                style.fixedHeight = 20;
+                return style;
+            });
+
+            internal static readonly LazyStyle ReviewerName = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(EditorStyles.label);
+                style.wordWrap = false;
+                style.alignment = TextAnchor.MiddleLeft;
+                style.margin = new RectOffset();
+                return style;
+            });
+
+            internal static readonly LazyStyle AuthorBadge = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(
+                    GUI.skin.FindStyle("CN CountBadge") ?? EditorStyles.helpBox);
+                style.fontSize = EditorStyles.miniLabel.fontSize;
+                style.fontStyle = FontStyle.Bold;
+                style.alignment = TextAnchor.MiddleCenter;
+                style.padding = new RectOffset(7, 6, 1, 1);
+                style.margin = new RectOffset();
+                return style;
+            });
+
+            internal static readonly LazyStyle ReviewersEmptyState = new LazyStyle(() =>
+            {
+                GUIStyle style = new GUIStyle(EmptyComment);
+                style.fontStyle = FontStyle.Normal;
+                style.alignment = TextAnchor.MiddleLeft;
+                return style;
+            });
         }
 
         internal static class PendingChangesTab
@@ -936,21 +903,6 @@ namespace Unity.PlasticSCM.Editor.UI
             {
                 var style = new GUIStyle(EditorStyles.miniButton);
                 style.stretchWidth = false;
-                style.fixedHeight = 20;
-                return style;
-            });
-
-            internal static readonly LazyStyle ActionButtonLeft = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButtonLeft);
-                style.stretchWidth = false;
-                style.fixedHeight = 20;
-                return style;
-            });
-
-            internal static readonly LazyStyle DropDownButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButtonRight);
                 style.fixedHeight = 20;
                 return style;
             });
@@ -998,29 +950,11 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
-            internal static readonly LazyStyle TitleLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.fontSize = 12;
-                style.fontStyle = FontStyle.Bold;
-                return style;
-            });
-
             internal static readonly LazyStyle InfoLabel = new LazyStyle(() =>
             {
                 var style = new GUIStyle(EditorStyles.label);
                 style.fontSize = 11;
                 style.padding.top = 2;
-                return style;
-            });
-
-            internal static readonly LazyStyle LinkLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(UnityStyles.LinkLabel);
-                style.fontSize = ((GUIStyle)InfoLabel).fontSize;
-                style.padding.top = ((GUIStyle)InfoLabel).padding.top;
-                style.padding.left = 0;
-                style.stretchWidth = false;
                 return style;
             });
         }
@@ -1033,17 +967,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 style.fontSize = 10;
                 style.fontStyle = FontStyle.Bold;
                 style.contentOffset = new Vector2(0, 1.5f);
-                return style;
-            });
-        }
-
-        internal static class HistoryTab
-        {
-            internal static readonly LazyStyle HeaderLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.fontSize = 12;
-                style.fontStyle = FontStyle.Bold;
                 return style;
             });
         }
@@ -1074,23 +997,23 @@ namespace Unity.PlasticSCM.Editor.UI
                 return style;
             });
 
-            internal static readonly LazyStyle AddAttributeButton = new LazyStyle(() =>
+            internal static readonly LazyStyle EmptyState = new LazyStyle(() =>
             {
-                var style = new GUIStyle(EditorStyles.miniButton);
-                style.padding.right += 6;
+                GUIStyle style = new GUIStyle(PropertiesPanel.EmptyComment);
+                style.fontStyle = FontStyle.Normal;
+                style.alignment = TextAnchor.MiddleLeft;
+                style.padding.bottom += 4;
                 return style;
             });
-        }
 
-        internal static class DirectoryConflictResolution
-        {
-            internal readonly static LazyStyle WarningLabel
-                = new LazyStyle(() =>
-                {
-                    var style = new GUIStyle(EditorStyles.label);
-                    style.alignment = TextAnchor.MiddleLeft;
-                    return style;
-                });
+            internal static readonly LazyStyle AddAttributeButton = new LazyStyle(() =>
+            {
+                var style = new GUIStyle(GUI.skin.button);
+                style.fixedHeight = 0;
+                style.padding = new RectOffset(6, 6, 2, 2);
+                style.margin = new RectOffset(2, 4, 4, 4);
+                return style;
+            });
         }
 
         internal static class Notification
@@ -1133,41 +1056,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 bg.SetPixel(0, 0, Colors.Red);
                 bg.Apply();
                 style.normal.background = bg;
-                return style;
-            });
-        }
-
-        internal static class DirectoryConflicts
-        {
-            internal readonly static LazyStyle TitleLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.largeLabel);
-                RectOffset margin = new RectOffset(
-                    style.margin.left,
-                    style.margin.right,
-                    style.margin.top - 1,
-                    style.margin.bottom);
-                style.margin = margin;
-                style.fontStyle = FontStyle.Bold;
-                return style;
-            });
-
-            internal readonly static LazyStyle BoldLabel = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.label);
-                style.fontStyle = FontStyle.Bold;
-                return style;
-            });
-
-            internal readonly static LazyStyle FileNameTextField = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.textField);
-                RectOffset margin = new RectOffset(
-                    style.margin.left,
-                    style.margin.right,
-                    style.margin.top + 2,
-                    style.margin.bottom);
-                style.margin = margin;
                 return style;
             });
         }
@@ -1217,32 +1105,6 @@ namespace Unity.PlasticSCM.Editor.UI
                 style.contentOffset = new Vector2(0, 3);
                 return style;
             });
-
-            internal static readonly LazyStyle Link = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(LinkLabel);
-                style.alignment = TextAnchor.MiddleCenter;
-                style.fontSize = UnityConstants.EMPTY_STATE_FONT_SIZE;
-                style.stretchWidth = false;
-                style.padding = new RectOffset(
-                    UnityConstants.EMPTY_STATE_HORIZONTAL_PADDING,
-                    UnityConstants.EMPTY_STATE_HORIZONTAL_PADDING,
-                    UnityConstants.EMPTY_STATE_VERTICAL_PADDING,
-                    UnityConstants.EMPTY_STATE_VERTICAL_PADDING);
-
-                return style;
-            });
-
-            internal static readonly LazyStyle CopyToClipboardButton = new LazyStyle(() =>
-            {
-                var style = new GUIStyle(EditorStyles.miniButton);
-                style.alignment = TextAnchor.MiddleCenter;
-                style.fixedWidth = 28;
-                style.fixedHeight = 22;
-                style.margin = new RectOffset(0, 0, 3, 0);
-                style.padding = new RectOffset(0, 0, 2, 2);
-                return style;
-            });
         }
 
         internal static class EditorToolbar
@@ -1277,137 +1139,7 @@ namespace Unity.PlasticSCM.Editor.UI
                     return textStyle;
                 });
             }
-
-            internal static class Popup
-            {
-                const int PADDING = 8;
-
-                internal static readonly LazyStyle Hover = new LazyStyle(() =>
-                {
-                    GUIStyle menuItemStyle = new GUIStyle("MenuItem");
-                    menuItemStyle.fixedHeight = 0;
-                    return menuItemStyle;
-                });
-
-                internal static readonly LazyStyle Label = new LazyStyle(() =>
-                {
-                    GUIStyle labelStyle = new GUIStyle(EditorStyles.label);
-                    labelStyle.padding = new RectOffset(PADDING, PADDING, 0, 0);
-                    return labelStyle;
-                });
-
-                internal static readonly LazyStyle Shortcut = new LazyStyle(() =>
-                {
-                    GUIStyle shortcutStyle = new GUIStyle(EditorStyles.label);
-                    shortcutStyle.padding = new RectOffset(PADDING, PADDING, 0, 0);
-                    shortcutStyle.alignment = TextAnchor.MiddleRight;
-                    shortcutStyle.normal.textColor = new Color(
-                        shortcutStyle.normal.textColor.r,
-                        shortcutStyle.normal.textColor.g,
-                        shortcutStyle.normal.textColor.b,
-                        0.6f);
-                    return shortcutStyle;
-                });
-
-                internal static readonly LazyStyle LabelHover = new LazyStyle(() =>
-                {
-                    GUIStyle menuItemStyle = new GUIStyle(Hover);
-
-                    GUIStyle labelStyleHighlight = new GUIStyle(Label);
-                    labelStyleHighlight.normal.textColor = menuItemStyle.hover.textColor;
-                    labelStyleHighlight.hover.textColor = menuItemStyle.hover.textColor;
-
-                    return labelStyleHighlight;
-                });
-
-                internal static readonly LazyStyle ShortcutHover = new LazyStyle(() =>
-                {
-                    GUIStyle menuItemStyle = new GUIStyle(Hover);
-
-                    GUIStyle shortcutStyleHighlight = new GUIStyle(Shortcut);
-                    shortcutStyleHighlight.normal.textColor = menuItemStyle.hover.textColor;
-                    shortcutStyleHighlight.hover.textColor = menuItemStyle.hover.textColor;
-
-                    return shortcutStyleHighlight;
-                });
-
-                internal static readonly LazyStyle SearchField = new LazyStyle(() =>
-                {
-                    GUIStyle searchFieldStyle = new GUIStyle("SearchTextField");
-                    searchFieldStyle.fixedHeight = 19;
-                    return searchFieldStyle;
-                });
-
-                internal static class BranchesList
-                {
-                    internal static readonly LazyStyle Category = new LazyStyle(() =>
-                    {
-                        GUIStyle boldLabelStyle = new GUIStyle(EditorStyles.boldLabel);
-                        boldLabelStyle.padding = new RectOffset(PADDING, 0, 0, 0);
-                        return boldLabelStyle;
-                    });
-
-                    internal static readonly LazyStyle Title = new LazyStyle(() =>
-                    {
-                        GUIStyle titleLabelStyle = new GUIStyle(EditorStyles.label);
-                        titleLabelStyle.normal.textColor = Colors.DefaultText;
-                        titleLabelStyle.padding = new RectOffset(PADDING, 0, 0, 1);
-                        titleLabelStyle.richText = true;
-                        return titleLabelStyle;
-                    });
-
-                    internal static readonly LazyStyle TitleHover = new LazyStyle(() =>
-                    {
-                        GUIStyle hoverStyle = new GUIStyle(Hover);
-
-                        GUIStyle titleLabelHoverStyle = new GUIStyle(Title);
-                        titleLabelHoverStyle.normal.textColor = hoverStyle.hover.textColor;
-                        titleLabelHoverStyle.hover.textColor = hoverStyle.hover.textColor;
-                        return titleLabelHoverStyle;
-                    });
-
-                    internal static readonly LazyStyle Description = new LazyStyle(() =>
-                    {
-                        GUIStyle descriptionLabelStyle = new GUIStyle(EditorStyles.miniLabel);
-                        descriptionLabelStyle.normal.textColor = Colors.SecondaryLabel;
-                        descriptionLabelStyle.padding = new RectOffset(PADDING, 0, 0, 0);
-                        descriptionLabelStyle.richText = true;
-                        return descriptionLabelStyle;
-                    });
-
-                    internal static readonly LazyStyle DescriptionHover = new LazyStyle(() =>
-                    {
-                        GUIStyle hoverStyle = new GUIStyle(Hover);
-
-                        GUIStyle descriptionLabelHoverStyle = new GUIStyle(Description);
-                        descriptionLabelHoverStyle.normal.textColor = hoverStyle.hover.textColor;
-                        descriptionLabelHoverStyle.hover.textColor = hoverStyle.hover.textColor;
-
-                        return descriptionLabelHoverStyle;
-                    });
-
-                    internal static readonly LazyStyle TimeAgo = new LazyStyle(() =>
-                    {
-                        GUIStyle timeAgoLabelStyle = new GUIStyle(EditorStyles.miniLabel);
-                        timeAgoLabelStyle.normal.textColor = Colors.SecondaryLabel;
-                        timeAgoLabelStyle.padding = new RectOffset(PADDING, PADDING, 0, 0);
-                        timeAgoLabelStyle.richText = true;
-                        return timeAgoLabelStyle;
-                    });
-
-                    internal static readonly LazyStyle TimeAgoHover = new LazyStyle(() =>
-                    {
-                        GUIStyle hoverStyle = new GUIStyle(Hover);
-
-                        GUIStyle timeAgoLabelHoverStyle = new GUIStyle(TimeAgo);
-                        timeAgoLabelHoverStyle.normal.textColor = hoverStyle.hover.textColor;
-                        timeAgoLabelHoverStyle.hover.textColor = hoverStyle.hover.textColor;
-
-                        return timeAgoLabelHoverStyle;
-                    });
                 }
-            }
-        }
 
         internal static class CloudDrive
         {
@@ -1489,18 +1221,6 @@ namespace Unity.PlasticSCM.Editor.UI
             return style;
         });
 
-        internal static readonly LazyStyle CancelButton = new LazyStyle(() =>
-        {
-            var normalIcon = Images.GetImage(Images.Name.IconCloseButton);
-            var pressedIcon = Images.GetImage(Images.Name.IconPressedCloseButton);
-
-            var style = new GUIStyle();
-            style.normal = new GUIStyleState() { background = normalIcon };
-            style.onActive = new GUIStyleState() { background = pressedIcon };
-            style.active = new GUIStyleState() { background = pressedIcon };
-            return style;
-        });
-
         internal static readonly LazyStyle MiniToggle = new LazyStyle(() =>
         {
             var style = new GUIStyle(EditorStyles.boldLabel);
@@ -1533,26 +1253,6 @@ namespace Unity.PlasticSCM.Editor.UI
             return style;
         });
 
-        internal static readonly LazyStyle NoSizeStyle = new LazyStyle(() =>
-        {
-            var style = new GUIStyle();
-            style.margin = new RectOffset(0, 0, 0, 0);
-            style.padding = new RectOffset(0, 0, 0, 0);
-            style.border = new RectOffset(0, 0, 0, 0);
-            style.stretchWidth = false;
-            style.stretchHeight = false;
-            return style;
-        });
-
-        internal static readonly LazyStyle CloseViewIconButtonStyle = new LazyStyle(() =>
-        {
-            var style = new GUIStyle(EditorStyles.iconButton);
-            style.fixedWidth = 20;
-            style.fixedHeight = 20;
-            style.padding = new RectOffset(2, 2, 2, 2);
-            return style;
-        });
-
         internal static readonly LazyStyle ToolbarButtonLeft = new LazyStyle(() =>
             new GUIStyle("toolbarButtonLeft"));
 
@@ -1561,6 +1261,25 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal static readonly LazyStyle LargeButton = new LazyStyle(() =>
             new GUIStyle("largeButton"));
+
+        internal static readonly LazyStyle ControlLabel = new LazyStyle(() =>
+        {
+            GUIStyle result = new GUIStyle(GetEditorSkin().GetStyle("ControlLabel"));
+            if (result.font == null)
+                result.font = EditorStyles.standardFont;
+            return result;
+        });
+
+        internal static readonly LazyStyle CountBadge = new LazyStyle(() =>
+        {
+            GUIStyle result = new GUIStyle(GetEditorSkin().GetStyle("CN CountBadge"));
+            result.fontSize = 10;
+            result.fixedHeight = 14;
+            result.alignment = TextAnchor.MiddleCenter;
+            result.padding.top = 0;
+            result.padding.bottom = 0;
+            return result;
+        });
 
         static GUISkin GetEditorSkin()
         {
@@ -1690,6 +1409,6 @@ namespace Unity.PlasticSCM.Editor.UI
 
         static Action mUVCSWindowRepaint;
 
-        const int MODAL_FONT_SIZE = 13;
+        internal const int MODAL_FONT_SIZE = 13;
     }
 }

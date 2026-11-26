@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.Threading;
@@ -13,7 +15,10 @@ using PlasticGui.WorkspaceWindow.Home.Repositories;
 using PlasticGui.WorkspaceWindow.Servers;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Progress;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using DropDownTextField = Unity.PlasticSCM.Editor.UI.UIElements.DropDownTextField;
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
 {
@@ -21,14 +26,14 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
         PlasticDialog,
         KnownServersListOperations.IKnownServersList
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 600, 340);
-            }
-        }
+        internal TextField RepositoryNameField { get { return mRepositoryNameField; } }
+        internal DropDownTextField ServerField { get { return mServerField; } }
+        internal VisualElement ProjectArea { get { return mProjectArea; } }
+        internal DropDownTextField ProjectField { get { return mProjectField; } }
+        internal Label CreateProjectLink { get { return mCreateProjectLink; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static RepositoryCreationData CreateRepository(
             EditorWindow parentWindow,
@@ -46,206 +51,214 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
                 plasticWebRestApi,
                 plasticApi,
                 proposedRepositoryName,
-                server);
+                server,
+                IsExeAvailable.ForLocalServer());
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
             bool dialogResultOk = dialogResult == ResponseType.Ok;
 
-            RepositoryCreationData result = dialogResultOk ? dialog.BuildCreationData() : new RepositoryCreationData();
+            RepositoryCreationData result = dialogResultOk ?
+                dialog.BuildCreationData() :
+                new RepositoryCreationData();
             result.Result = dialogResultOk;
 
             return result;
         }
 
-        protected override void DoComponentsArea()
+        internal static CreateRepositoryDialog Create(
+            IPlasticWebRestApi plasticWebRestApi,
+            IPlasticAPI plasticApi,
+            string proposedRepositoryName,
+            string proposedServer,
+            bool bIsLocalServerAvailable)
         {
-            if (Event.current.type == EventType.Layout)
-                mProgressControls.ProgressData.CopyInto(mProgressData);
+            CreateRepositoryDialog dialog = CreateInstance<CreateRepositoryDialog>();
+            dialog.mPlasticWebRestApi = plasticWebRestApi;
+            dialog.mPlasticApi = plasticApi;
+            dialog.mProposedRepositoryName = proposedRepositoryName;
+            dialog.mProposedServer = proposedServer;
+            dialog.mbIsLocalServerAvailable = bIsLocalServerAvailable;
+            return dialog;
+        }
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.RepositoryNameShortLabel.GetString(),
-                    GUILayout.Width(140));
-
-                Rect nameRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                GUI.SetNextControlName(REPONAME_CONTROL_NAME);
-                mRepositoryName = EditorGUI.TextField(nameRect, mRepositoryName);
-
-                if (!mFocusIsAreadySet)
-                {
-                    mFocusIsAreadySet = true;
-                    GUI.FocusControl(REPONAME_CONTROL_NAME);
-                }
-            }
-
-            GUILayout.Space(5);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.RepositoryServerOrOrganizationLabel.GetString(),
-                    GUILayout.Width(140));
-
-                Rect serverRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mSelectedServer = DropDownTextField.DoDropDownTextField(
-                    mSelectedServer,
-                    PlasticLocalization.Name.RepositoryServerOrOrganizationLabel.GetString(),
-                    mKnownServers,
-                    OnServerSelected,
-                    serverRect);
-            }
-
-            if (!OrganizationsInformation.IsUnityOrganization(mSelectedServer) ||
-                !mKnownServers.Contains(mSelectedServer))
-            {
-                mSelectedProject = null;
-                mCurrentServerProjects = null;
-                return;
-            }
-
-            GUILayout.Space(5);
-
-            DoOrganizationProjectsDropdown();
-            DoCreateOrganizationProjectLink();
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
         {
-            return PlasticLocalization.Name.NewRepositoryTitle.GetString();
+            return PlasticLocalization.Name.CreateRepositoryTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.NewRepositoryExplanation.GetString() + "\n\n" +
-                   PlasticLocalization.Name.CreateRepositoryDialogDetailedExplanation.GetString();
+            SetExplanation(
+                PlasticLocalization.Name.NewRepositoryExplanation.GetString() + "\n\n" +
+                PlasticLocalization.Name.CreateRepositoryDialogDetailedExplanation.GetString());
+
+            string proposedRepositoryName;
+            SplitProposedRepositoryName(
+                mProposedRepositoryName,
+                mProposedServer,
+                out mProposedProject,
+                out proposedRepositoryName);
+
+            AddComponents(
+                CreateRepositoryNameArea(proposedRepositoryName),
+                CreateServerArea(),
+                CreateProjectArea());
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            mOperationProgressControls = new OperationProgressControls(
+                mProgressControls, UpdateControls);
+
+            RegisterKeyDownCallback(OnKeyDown);
+
+            mRepositoryNameField.schedule.Execute(() =>
+            {
+                mRepositoryNameField.Focus();
+                mRepositoryNameField.SelectAll();
+            });
+
+            UpdateControls();
+
+            KnownServersListOperations.GetCombinedServers(
+                true,
+                GetExtraServers(mProposedServer),
+                mOperationProgressControls,
+                this,
+                mPlasticWebRestApi,
+                CmConnection.Get().GetProfileManager());
         }
 
         void KnownServersListOperations.IKnownServersList.FillValues(List<string> knownServers)
         {
-            // Filter out local server if there is no local installation
-            // TODO Remove if a unified solution is applied to the unityplastic library
-            if (knownServers.Contains(LocalOnlyServer.Alias) && !IsExeAvailable.ForLocalServer())
-            {
+            if (knownServers.Contains(LocalOnlyServer.Alias) && !mbIsLocalServerAvailable)
                 knownServers.Remove(LocalOnlyServer.Alias);
-            }
 
             mKnownServers = knownServers.Select(ResolveServer.ToDisplayString).ToList();
             mKnownServers.Sort();
 
-            OnServerSelected(mSelectedServer);
-        }
+            mServerField.FillItems(mKnownServers);
 
-        void DoOrganizationProjectsDropdown()
-        {
-            if (mIsLoadingProjects || mSelectedProject == null)
-            {
-                GUI.enabled = false;
-            }
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.OrganizationProjectLabel.GetString(),
-                    GUILayout.Width(140));
-
-                Rect projectRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mSelectedProject = DropDownTextField.DoDropDownTextField(
-                    mSelectedProject,
-                    PlasticLocalization.Name.RepositoryServerOrOrganizationLabel.GetString(),
-                mCurrentServerProjects,
-                OnProjectSelected,
-                    projectRect);
-            }
-
-            GUI.enabled = true;
-        }
-
-        void DoCreateOrganizationProjectLink()
-        {
-            GUILayout.BeginHorizontal();
-
-            GUILayout.FlexibleSpace();
-
-            if (GUILayout.Button(
-                    PlasticLocalization.Name.CreateOrganizationProjectLabel.GetString(),
-                    UnityStyles.LinkLabel,
-                    GUILayout.Height(20)))
-            {
-                string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(mSelectedServer);
-
-                if (!string.IsNullOrEmpty(resolvedServer))
-                {
-                    string organizationName = ServerOrganizationParser.GetOrganizationFromServer(resolvedServer);
-                    Application.OpenURL(UnityUrl.UnityDashboard.UnityOrganizations.GetProjectsUrl(organizationName));
-                }
-            }
-
-            GUILayout.EndHorizontal();
-        }
-
-        void OnServerSelected(object server)
-        {
-            ((IProgressControls) mProgressControls).HideProgress();
-            mProgressControls.ProgressData.StatusMessage = string.Empty;
-            mProgressControls.ProgressData.StatusType = MessageType.None;
-
-            mIsLoadingProjects = false;
-
-            if (server == null || string.IsNullOrEmpty(server.ToString()))
-            {
-                mSelectedServer = null;
-                mSelectedProject = null;
-                mCurrentServerProjects = null;
-
-                return;
-            }
-
-            mSelectedServer = server.ToString();
-
-            // We need to ensure it is a known server because the dropdown is editable
-            if (OrganizationsInformation.IsUnityOrganization(mSelectedServer) && mKnownServers.Contains(mSelectedServer))
-            {
-                LoadServerProjects(mSelectedServer);
-            }
-            else
-            {
-                mSelectedProject = null;
-            }
-
-            Repaint();
+            OnServerSelected(mServerField.TextField.value);
         }
 
         void OnFocus()
         {
-            OnServerSelected(mSelectedServer);
+            if (mProgressControls == null)
+                return;
+
+            OnServerSelected(mServerField.TextField.value);
         }
 
-        void OnProjectSelected(object project)
+        void OnDisable()
         {
-            mSelectedProject = project.ToString();
+            if (mServerField == null)
+                return;
 
-            Repaint();
+            mServerField.TextField.UnregisterValueChangedCallback(ServerField_ValueChanged);
+            mProjectField.TextField.UnregisterValueChangedCallback(ProjectField_ValueChanged);
+            mCreateProjectLink.UnregisterCallback<ClickEvent>(CreateProjectLink_Clicked);
+
+            mServerField.OnDisable();
+            mProjectField.OnDisable();
+        }
+
+        void OnKeyDown(KeyDownEvent e)
+        {
+            if (!KeyboardEvents.IsEnterPressed(e))
+                return;
+
+            string server = mServerField.TextField.value;
+
+            if (!IsKnownOrganization(server) ||
+                !string.IsNullOrEmpty(mProjectField.TextField.value))
+                return;
+
+            rootVisualElement.schedule.Execute(() => OnServerSelected(server));
+        }
+
+        void OkButton_Clicked()
+        {
+            RepositoryCreationValidation.AsyncValidation(
+                BuildCreationData(), this, mOperationProgressControls);
+        }
+
+        void ServerField_ValueChanged(ChangeEvent<string> e)
+        {
+            UpdateControls();
+        }
+
+        void ProjectField_ValueChanged(ChangeEvent<string> e)
+        {
+            UpdateControls();
+        }
+
+        void ProjectField_ItemSelected(string project)
+        {
+            UpdateControls();
+        }
+
+        void CreateProjectLink_Clicked(ClickEvent e)
+        {
+            string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(
+                mServerField.TextField.value);
+
+            if (string.IsNullOrEmpty(resolvedServer))
+                return;
+
+            string organizationName = ServerOrganizationParser.GetOrganizationFromServer(
+                resolvedServer);
+
+            Application.OpenURL(
+                UnityUrl.UnityDashboard.UnityOrganizations.GetProjectsUrl(organizationName));
+        }
+
+        void OnServerSelected(string server)
+        {
+            ((IProgressControls)mProgressControls).HideProgress();
+            mProgressControls.ClearStatus();
+
+            mLoadingProjectsServer = null;
+
+            if (string.IsNullOrEmpty(server))
+            {
+                mServerField.TextField.SetValueWithoutNotify(string.Empty);
+                ClearProjects();
+                UpdateControls();
+                return;
+            }
+
+            if (IsKnownOrganization(server))
+                LoadServerProjects(server);
+            else
+                ClearProjects();
+
+            UpdateControls();
         }
 
         void LoadServerProjects(string server)
         {
-            mIsLoadingProjects = true;
+            mLoadingProjectsServer = server;
             mCurrentServerProjects = null;
 
-            ((IProgressControls) mProgressControls).ShowProgress(
+            ((IProgressControls)mProgressControls).ShowProgress(
                 PlasticLocalization.Name.RetrievingServerProjects.GetString());
 
             List<string> serverProjects = null;
@@ -254,146 +267,185 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
             waiter.Execute(
                 /*threadOperationDelegate*/ delegate
                 {
-                    string serverName = ResolveServer.FromUserInput(server, CmConnection.Get().UnityOrgResolver);
+                    string serverName = ResolveServer.FromUserInput(
+                        server, CmConnection.Get().UnityOrgResolver);
 
                     serverProjects = GetProjectNames.FromOrganization(mPlasticApi, serverName);
                 },
                 /*afterOperationDelegate*/ delegate
                 {
-                    mIsLoadingProjects = false;
+                    if (mLoadingProjectsServer != server)
+                        return;
+
+                    mLoadingProjectsServer = null;
+
+                    ((IProgressControls)mProgressControls).HideProgress();
 
                     if (waiter.Exception != null)
                     {
-                        ((IProgressControls) mProgressControls).ShowError(
-                            PlasticLocalization.Name.ErrorRetrievingServerProjects.GetString());
-                    }
+                        ExceptionsHandler.LogException(
+                            typeof(CreateRepositoryDialog).Name, waiter.Exception);
 
-                    mCurrentServerProjects = serverProjects;
-
-                    if (mCurrentServerProjects == null || mCurrentServerProjects.Count == 0)
-                    {
-                        mSelectedProject = null;
                         mProposedProject = null;
-
-                        ((IProgressControls) mProgressControls).ShowError(
-                            PlasticLocalization.Name.NoServerProjectsFound.GetString());
-
+                        ClearProjects();
+                        ((IProgressControls)mProgressControls).ShowError(
+                            PlasticLocalization.Name.ErrorRetrievingServerProjects.GetString());
+                        UpdateControls();
                         return;
                     }
 
-                    if (!string.IsNullOrEmpty(mProposedProject))
+                    if (serverProjects == null || serverProjects.Count == 0)
                     {
-                        mSelectedProject = mProposedProject;
                         mProposedProject = null;
+                        ClearProjects();
+                        ((IProgressControls)mProgressControls).ShowError(
+                            PlasticLocalization.Name.NoServerProjectsFound.GetString());
+                        UpdateControls();
+                        return;
                     }
 
-                    if (string.IsNullOrEmpty(mSelectedProject) || !mCurrentServerProjects.Contains(mSelectedProject))
-                    {
-                        mSelectedProject = mCurrentServerProjects.First();
-                    }
+                    mCurrentServerProjects = serverProjects;
+                    mProjectField.FillItems(serverProjects);
+                    mProjectField.TextField.SetValueWithoutNotify(
+                        GetProjectToSelect(serverProjects));
+                    mProposedProject = null;
 
-                    ((IProgressControls) mProgressControls).HideProgress();
+                    UpdateControls();
                 });
         }
 
-        protected override void DoOkButton()
+        string GetProjectToSelect(List<string> serverProjects)
         {
-            if (mIsLoadingProjects ||
-                (OrganizationsInformation.IsUnityOrganization(mSelectedServer) && string.IsNullOrEmpty(mSelectedProject)))
-            {
-                GUI.enabled = false;
-            }
+            if (!string.IsNullOrEmpty(mProposedProject))
+                return mProposedProject;
 
-            if (NormalButton(PlasticLocalization.Name.OkButton.GetString()))
-            {
-                OkButtonAction();
-            }
+            string currentProject = mProjectField.TextField.value;
 
-            GUI.enabled = true;
+            if (!string.IsNullOrEmpty(currentProject) && serverProjects.Contains(currentProject))
+                return currentProject;
+
+            return serverProjects.First();
         }
 
-        internal override void OkButtonAction()
+        void ClearProjects()
         {
-            // If the validation goes OK, this method closes the dialog
-            RepositoryCreationValidation.AsyncValidation(
-                BuildCreationData(),
-                this,
-                mProgressControls);
+            mCurrentServerProjects = null;
+            mProjectField.FillItems(new List<string>());
+            mProjectField.TextField.SetValueWithoutNotify(string.Empty);
         }
 
-        void OnEnterKeyAction()
+        void UpdateControls()
         {
-            if (!OrganizationsInformation.IsUnityOrganization(mSelectedServer))
-            {
-                OkButtonAction();
-                return;
-            }
+            string server = mServerField.TextField.value;
+            bool bIsKnownOrganization = IsKnownOrganization(server);
 
-            if (mKnownServers.Contains(mSelectedServer))
-            {
-                if (string.IsNullOrEmpty(mSelectedProject))
-                {
-                    OnServerSelected(mSelectedServer);
-                }
-                else
-                {
-                    OkButtonAction();
-                }
-            }
+            if (!bIsKnownOrganization && mCurrentServerProjects != null)
+                ClearProjects();
+
+            mProjectArea.style.display = bIsKnownOrganization ?
+                DisplayStyle.Flex : DisplayStyle.None;
+
+            mProjectField.SetEnabled(
+                mLoadingProjectsServer == null && mCurrentServerProjects != null);
+
+            mOkButton.SetEnabled(
+                !mProgressControls.ProgressData.IsWaitingAsyncResult &&
+                !(OrganizationsInformation.IsUnityOrganization(server) &&
+                  string.IsNullOrEmpty(mProjectField.TextField.value)));
+        }
+
+        bool IsKnownOrganization(string server)
+        {
+            return OrganizationsInformation.IsUnityOrganization(server) &&
+                   mKnownServers.Contains(server);
         }
 
         RepositoryCreationData BuildCreationData()
         {
-            string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(mSelectedServer);
+            string server = mServerField.TextField.value;
+            string project = mProjectField.TextField.value;
+            string repositoryName = mRepositoryNameField.value;
 
-            string repositoryName = mSelectedProject != null ?
-                CloudProjectRepository.BuildFullyQualifiedName(mSelectedProject, mRepositoryName) :
-                mRepositoryName;
+            string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(server);
 
             return new RepositoryCreationData(
-                repositoryName,
-                resolvedServer != null ? resolvedServer : mSelectedServer);
+                string.IsNullOrEmpty(project) ?
+                    repositoryName :
+                    CloudProjectRepository.BuildFullyQualifiedName(project, repositoryName),
+                resolvedServer ?? server);
         }
 
-        static CreateRepositoryDialog Create(
-            IPlasticWebRestApi plasticWebRestApi,
-            IPlasticAPI plasticApi,
-            string proposedRepositoryName,
-            string proposedServer)
+        VisualElement CreateRepositoryNameArea(string proposedRepositoryName)
         {
-            var instance = CreateInstance<CreateRepositoryDialog>();
-            instance.mEnterKeyAction = instance.OnEnterKeyAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            instance.mPlasticWebRestApi = plasticWebRestApi;
-            instance.mPlasticApi = plasticApi;
-            instance.BuildComponents(proposedRepositoryName, proposedServer);
-            return instance;
+            mRepositoryNameField = ControlBuilder.TextField.CreateTextField();
+            mRepositoryNameField.value = proposedRepositoryName;
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.RepositoryNameShortLabel.GetString()),
+                LABEL_WIDTH,
+                mRepositoryNameField);
         }
 
-        void BuildComponents(string proposedRepositoryName, string proposedServer)
+        VisualElement CreateServerArea()
         {
-            mSelectedServer = ResolveServer.ToDisplayString(proposedServer);
-            mRepositoryName = proposedRepositoryName;
+            mServerField = ControlBuilder.TextField.CreateDropDownTextField(OnServerSelected);
+            mServerField.TextField.SetValueWithoutNotify(
+                ResolveServer.ToDisplayString(mProposedServer) ?? string.Empty);
+            mServerField.TextField.RegisterValueChangedCallback(ServerField_ValueChanged);
 
-            if (OrganizationsInformation.IsUnityOrganization(proposedServer))
-            {
-                string[] repositoryNameParts = proposedRepositoryName.
-                    Split(CloudProjectRepository.Separator);
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.RepositoryServerOrOrganizationLabel.GetString()),
+                LABEL_WIDTH,
+                mServerField);
+            result.style.marginBottom = 0;
+            return result;
+        }
 
-                if (repositoryNameParts.Length > 1)
-                {
-                    mProposedProject = repositoryNameParts[0].Trim();
-                    mRepositoryName = repositoryNameParts[repositoryNameParts.Length - 1].Trim();
-                }
-            }
+        VisualElement CreateProjectArea()
+        {
+            mProjectField = ControlBuilder.TextField.CreateDropDownTextField(
+                ProjectField_ItemSelected);
+            mProjectField.TextField.RegisterValueChangedCallback(ProjectField_ValueChanged);
 
-            KnownServersListOperations.GetCombinedServers(
-                true,
-                GetExtraServers(proposedServer),
-                mProgressControls,
-                this,
-                mPlasticWebRestApi,
-                CmConnection.Get().GetProfileManager());
+            mCreateProjectLink = new Label(
+                PlasticLocalization.Name.CreateOrganizationProjectLabel.GetString());
+            mCreateProjectLink.style.color = UnityStyles.Colors.Link;
+            mCreateProjectLink.style.alignSelf = Align.FlexEnd;
+            mCreateProjectLink.SetMouseCursor(MouseCursor.Link);
+            mCreateProjectLink.RegisterCallback<ClickEvent>(CreateProjectLink_Clicked);
+
+            mProjectArea = new VisualElement();
+            mProjectArea.style.marginTop = ControlBuilder.Margin.DEFAULT;
+            mProjectArea.Add(EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.OrganizationProjectLabel.GetString()),
+                LABEL_WIDTH,
+                mProjectField));
+            mProjectArea.Add(mCreateProjectLink);
+
+            return mProjectArea;
+        }
+
+        static void SplitProposedRepositoryName(
+            string proposedName,
+            string proposedServer,
+            out string project,
+            out string repositoryName)
+        {
+            project = null;
+            repositoryName = proposedName ?? string.Empty;
+
+            if (string.IsNullOrEmpty(proposedName) ||
+                !OrganizationsInformation.IsUnityOrganization(proposedServer))
+                return;
+
+            string[] repositoryNameParts = proposedName.Split(
+                CloudProjectRepository.Separator);
+
+            if (repositoryNameParts.Length <= 1)
+                return;
+
+            project = repositoryNameParts[0].Trim();
+            repositoryName = repositoryNameParts[repositoryNameParts.Length - 1].Trim();
         }
 
         static List<string> GetExtraServers(string proposedServer)
@@ -405,23 +457,73 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
             return result;
         }
 
-        IPlasticAPI mPlasticApi;
-        IPlasticWebRestApi mPlasticWebRestApi;
-        bool mFocusIsAreadySet;
-
-        string mRepositoryName;
-        string mSelectedServer;
-        string mSelectedProject;
-        string mProposedProject;
-        bool mIsLoadingProjects;
-        List<string> mCurrentServerProjects;
+        TextField mRepositoryNameField;
+        DropDownTextField mServerField;
+        VisualElement mProjectArea;
+        DropDownTextField mProjectField;
+        Label mCreateProjectLink;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
+        IProgressControls mOperationProgressControls;
 
         List<string> mKnownServers = new List<string>();
+        List<string> mCurrentServerProjects;
+        string mProposedProject;
+        string mLoadingProjectsServer;
 
-        ProgressControlsForDialogs.Data mProgressData = new ProgressControlsForDialogs.Data();
+        IPlasticWebRestApi mPlasticWebRestApi;
+        IPlasticAPI mPlasticApi;
+        string mProposedRepositoryName;
+        string mProposedServer;
+        bool mbIsLocalServerAvailable;
 
-        const float ENTRY_WIDTH = 400;
-        const float ENTRY_X = 175f;
-        const string REPONAME_CONTROL_NAME = "CreateRepositoryDialog.RepositoryName";
+        const float DIALOG_WIDTH = 600f;
+        const float LABEL_WIDTH = 140f;
+
+        class OperationProgressControls : IProgressControls
+        {
+            internal OperationProgressControls(
+                IProgressControls progressControls,
+                Action afterHideProgressAction)
+            {
+                mProgressControls = progressControls;
+                mAfterHideProgressAction = afterHideProgressAction;
+            }
+
+            void IProgressControls.ShowProgress(string message)
+            {
+                mProgressControls.ShowProgress(message);
+            }
+
+            void IProgressControls.HideProgress()
+            {
+                mProgressControls.HideProgress();
+                mAfterHideProgressAction();
+            }
+
+            void IProgressControls.ShowNotification(string message)
+            {
+                mProgressControls.ShowNotification(message);
+            }
+
+            void IProgressControls.ShowError(string message)
+            {
+                mProgressControls.ShowError(message);
+            }
+
+            void IProgressControls.ShowWarning(string message)
+            {
+                mProgressControls.ShowWarning(message);
+            }
+
+            void IProgressControls.ShowSuccess(string message)
+            {
+                mProgressControls.ShowSuccess(message);
+            }
+
+            readonly IProgressControls mProgressControls;
+            readonly Action mAfterHideProgressAction;
+        }
     }
 }

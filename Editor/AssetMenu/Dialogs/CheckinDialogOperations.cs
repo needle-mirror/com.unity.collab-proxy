@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 
-using Codice.Client.BaseCommands;
-using Codice.Client.Commands;
 using Codice.Client.Commands.CheckIn;
 using Codice.Client.Common;
 using Codice.Client.Common.Threading;
@@ -13,6 +11,7 @@ using PlasticGui;
 using PlasticGui.Gluon;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.PendingChanges;
+using Unity.PlasticSCM.Editor.UI;
 
 namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
 {
@@ -23,14 +22,12 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             List<string> paths,
             string comment,
             IWorkspaceWindow workspaceWindow,
-            CheckinDialog dialog,
+            IPlasticDialogCloser dialog,
             GuiMessage.IGuiMessage guiMessage,
             IProgressControls progressControls,
             IMergeViewLauncher mergeViewLauncher,
             IPendingChangesUpdater pendingChangesUpdater)
         {
-            BaseCommandsImpl baseCommands = new BaseCommandsImpl();
-
             progressControls.ShowProgress(
                 PlasticLocalization.Name.CheckinInFilesProgress.GetString());
 
@@ -38,7 +35,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             waiter.Execute(
                 /*threadOperationDelegate*/ delegate
                 {
-                    ApplyLocalChanges(wkInfo, paths);
+                    PlasticGui.Plastic.API.ApplyLocalChangesForCheckin(wkInfo, paths);
 
                     CheckinParams ciParams = new CheckinParams();
                     ciParams.paths = paths.ToArray();
@@ -46,21 +43,20 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
                     ciParams.time = DateTime.MinValue;
                     ciParams.flags = CheckinFlags.Recurse | CheckinFlags.ProcessSymlinks;
 
-                    baseCommands.CheckIn(wkInfo, ciParams);
+                    PlasticGui.Plastic.API.CreateCheckInOperation().Run(wkInfo, ciParams);
                 },
                 /*afterOperationDelegate*/ delegate
                 {
                     progressControls.HideProgress();
-                    ((IPlasticDialogCloser)dialog).CloseDialog();
+                    dialog.CloseDialog();
 
-                    if (waiter.Exception is CmClientMergeNeededException)
+                    if (waiter.Exception is CmClientMergeNeededException ||
+                        waiter.Exception is CmMergeNeededException)
                     {
-                        // we need to explicitly call EditorWindow.Close() to ensure
-                        // that the dialog is closed before asking the user
-                        dialog.Close();
-
                         if (!UserWantsToShowIncomingView(guiMessage))
                             return;
+
+                        ShowWindow.UVCS();
 
                         ShowIncomingChanges.FromCheckin(
                             wkInfo,
@@ -92,14 +88,12 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             List<string> paths,
             string comment,
             ViewHost viewHost,
-            CheckinDialog dialog,
+            IPlasticDialogCloser dialog,
             GuiMessage.IGuiMessage guiMessage,
             IProgressControls progressControls,
             IGluonViewSwitcher gluonViewSwitcher,
             IPendingChangesUpdater pendingChangesUpdater)
         {
-            BaseCommandsImpl baseCommands = new BaseCommandsImpl();
-
             progressControls.ShowProgress(
                 PlasticLocalization.Name.CheckinInFilesProgress.GetString());
 
@@ -107,24 +101,22 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             waiter.Execute(
                 /*threadOperationDelegate*/ delegate
                 {
-                    ApplyLocalChanges(wkInfo, paths);
+                    PlasticGui.Plastic.API.ApplyLocalChangesForCheckin(wkInfo, paths);
 
-                    baseCommands.PartialCheckin(wkInfo, paths, comment);
+                    PlasticGui.Plastic.API.PartialCheckin(wkInfo, paths, comment);
                 },
                 /*afterOperationDelegate*/ delegate
                 {
                     progressControls.HideProgress();
 
-                    ((IPlasticDialogCloser)dialog).CloseDialog();
+                    dialog.CloseDialog();
 
                     if (waiter.Exception is CheckinConflictsException)
                     {
-                        // we need to explicitly call EditorWindow.Close() to ensure
-                        // that the dialog is closed before asking the user
-                        dialog.Close();
-
                         if (!UserWantsToShowIncomingView(guiMessage))
                             return;
+
+                        ShowWindow.UVCS();
 
                         gluonViewSwitcher.ShowIncomingChangesView();
                         return;
@@ -154,22 +146,6 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
                 null);
 
             return result == GuiMessage.GuiMessageResponseButton.Positive;
-        }
-
-        static void ApplyLocalChanges(WorkspaceInfo wkInfo, List<string> paths)
-        {
-            ApplyLocalChangesOptions options = new ApplyLocalChangesOptions();
-            options.bIncludeDependencies = true;
-            options.MatchingOptions = new MovedMatchingOptions();
-            options.TypesToApply =
-                ChangeTypes.Changed |
-                ChangeTypes.Private |
-                ChangeTypes.LocallyDeleted |
-                ChangeTypes.LocallyMoved;
-            options.Operation = DependenciesOperation.Checkin;
-            options.bProcessSymlinks = true;
-
-            ApplyChanges.Apply(wkInfo, paths, options, null, out _, out _);
         }
     }
 }

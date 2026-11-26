@@ -556,6 +556,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 mProcessExecutor,
                 repSpec,
                 reviewInfo.Id,
+                bShowReviewChangesTab,
                 PlasticGui.Plastic.API.IsGluonWorkspace(mWkInfo));
         }
 

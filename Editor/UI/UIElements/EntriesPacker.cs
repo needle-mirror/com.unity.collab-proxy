@@ -43,7 +43,7 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             VisualElement panel = new VisualElement();
             panel.style.flexDirection = FlexDirection.Row;
             panel.style.justifyContent = Justify.FlexEnd;
-            panel.style.marginTop = ENTRIES_SEPARATION;
+            panel.style.marginTop = ControlBuilder.Margin.DIALOG_BUTTONS_AREA;
 
             foreach (Button button in buttons)
                 panel.Add(button);
@@ -60,6 +60,7 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
             VisualElement panel = new VisualElement();
             panel.style.flexDirection = FlexDirection.Row;
             panel.style.alignItems = Align.FlexStart;
+            panel.style.marginLeft = ControlBuilder.Margin.DIALOG_PARAGRAPH_INDENT;
             panel.style.marginBottom = ControlBuilder.Margin.DEFAULT;
 
             leftElement.style.width = leftElementWidth;
@@ -86,7 +87,5 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                 panel.Add(child);
             }
         }
-
-        const float ENTRIES_SEPARATION = 2 * ControlBuilder.Margin.DEFAULT;
     }
 }

@@ -27,6 +27,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
     {
         internal List<long> FileIds;
         internal Dictionary<long, long> HashByFileId;
+        internal Dictionary<long, long> OwnerGameObjectByFileId;
         internal List<MalformedHeader> MalformedHeaders;
     }
 
@@ -38,6 +39,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             {
                 FileIds = new List<long>(),
                 HashByFileId = new Dictionary<long, long>(),
+                OwnerGameObjectByFileId = new Dictionary<long, long>(),
                 MalformedHeaders = new List<MalformedHeader>()
             };
 
@@ -96,8 +98,13 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                             continue;
                         }
 
-                        if (inBlock)
-                            currentHash = FoldHash(currentHash, line);
+                        if (!inBlock)
+                            continue;
+
+                        currentHash = FoldHash(currentHash, line);
+
+                        if (TryParseOwnerGameObject(line, out long owner))
+                            result.OwnerGameObjectByFileId[currentFileId] = owner;
                     }
 
                     if (inBlock)
@@ -115,6 +122,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 
                 result.FileIds = new List<long>();
                 result.HashByFileId = new Dictionary<long, long>();
+                result.OwnerGameObjectByFileId = new Dictionary<long, long>();
                 result.MalformedHeaders = new List<MalformedHeader>();
             }
 
@@ -232,6 +240,26 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             return hash;
         }
 
+        // Components name the GameObject they belong to in a top-level "m_GameObject" field
+        static bool TryParseOwnerGameObject(string line, out long owner)
+        {
+            owner = 0;
+
+            if (!line.StartsWith(OWNER_GAME_OBJECT_START, StringComparison.Ordinal))
+                return false;
+
+            int idEnd = line.IndexOf('}', OWNER_GAME_OBJECT_START.Length);
+            if (idEnd < 0)
+                return false;
+
+            string idText = line.Substring(
+                OWNER_GAME_OBJECT_START.Length, idEnd - OWNER_GAME_OBJECT_START.Length);
+
+            return long.TryParse(
+                idText, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out owner)
+                && owner != 0;
+        }
+
         static long FoldHash(long hash, string text)
         {
             unchecked
@@ -285,6 +313,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         const int TAG_START = 4; // index of the '!' within DOCUMENT_START
 
         const string LEGACY_HEADER = "--- !u!header";
+
+        const string OWNER_GAME_OBJECT_START = "  m_GameObject: {fileID: ";
 
         static readonly ILog mLog = PlasticApp.GetLogger("FileIdReader");
     }

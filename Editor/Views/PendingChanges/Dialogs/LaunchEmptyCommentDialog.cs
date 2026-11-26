@@ -4,25 +4,21 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
     internal class LaunchEmptyCommentDialog : PendingChangesTab.IEmptyCommentDialog
     {
-        internal LaunchEmptyCommentDialog(
-            IGetUVCSWindow parentWindow,
-            WorkspaceInfo wkInfo)
+        internal LaunchEmptyCommentDialog(WorkspaceInfo wkInfo)
         {
-            mParentWindow = parentWindow;
             mWkInfo = wkInfo;
         }
 
         bool PendingChangesTab.IEmptyCommentDialog.ShouldContinueWithCheckin()
         {
-            return EmptyCommentDialog.ShouldContinueWithCheckin(mParentWindow.Get(), mWkInfo);
+            return EmptyCommentDialog.ShouldContinueWithCheckin(mWkInfo);
         }
 
         bool PendingChangesTab.IEmptyCommentDialog.ShouldContinueWithShelve()
         {
-            return EmptyCommentDialog.ShouldContinueWithShelve(mParentWindow.Get(), mWkInfo);
+            return EmptyCommentDialog.ShouldContinueWithShelve(mWkInfo);
         }
 
-        readonly IGetUVCSWindow mParentWindow;
         readonly WorkspaceInfo mWkInfo;
     }
 }

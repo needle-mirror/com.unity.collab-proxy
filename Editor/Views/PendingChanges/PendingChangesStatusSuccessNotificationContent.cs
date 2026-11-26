@@ -1,117 +1,100 @@
 using System;
 using System.Collections.Generic;
 
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using PlasticGui;
-using Unity.PlasticSCM.Editor.StatusBar;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
-    internal class PendingChangesStatusSuccessNotificationContent : INotificationContent
+    internal class PendingChangesStatusSuccessNotificationContent : VisualElement
     {
+        internal string Text { get { return mText; } }
+        internal IList<Button> Links { get { return mLinks; } }
+        internal Button CopyLinkButton { get { return mCopyLinkButton; } }
+
         internal PendingChangesStatusSuccessNotificationContent(
-            CreatedChangesetData data,
-            Action openLink,
+            MultiLinkLabelData successMessage,
             Action copyLink)
         {
-            mCreatedChangesetData = data;
-            mOpenLinkAction = openLink;
-            mCopyAction = copyLink;
+            mText = string.Format(
+                successMessage.Text,
+                successMessage.LinkNames.ToArray());
+
+            CreateGUI(successMessage, copyLink);
         }
 
-        void INotificationContent.OnGUI()
+        void CreateGUI(MultiLinkLabelData successMessage, Action copyLink)
         {
-            if (mCreatedChangesetData.OperationType == CreatedChangesetData.Type.Checkin)
-            {
-                DrawCheckinSuccessMessage(
-                    mCreatedChangesetData.CreatedChangesetId,
-                    mOpenLinkAction,
-                    mCopyAction);
-                return;
-            }
+            style.flexDirection = FlexDirection.Row;
+            style.alignItems = Align.FlexStart;
+            style.paddingLeft = CONTENT_LEFT_PADDING;
 
-            DrawShelveSuccessMessage(
-                mCreatedChangesetData.CreatedChangesetId,
-                mOpenLinkAction,
-                mCopyAction);
+            VisualElement message = ControlBuilder.Label.CreateMultiLinkLabel(
+                successMessage,
+                CreateTextLabel,
+                CreateLink,
+                mLinks);
+            message.style.marginTop = MESSAGE_TOP_MARGIN;
+            Add(message);
+
+            mCopyLinkButton = CreateCopyLinkButton(copyLink);
+            Add(mCopyLinkButton);
         }
 
-        static void DrawCheckinSuccessMessage(
-            long changesetId,
-            Action openChangesetLink,
-            Action copyChangesetLink)
+        static Label CreateTextLabel(string text)
         {
-            string text = string.Concat(
-                PlasticLocalization.Name.CheckinCompleted.GetString(),
-                " ",
-                "{0} " + PlasticLocalization.Name.CheckinChangesetWasCreatedPart.GetString());
-
-            string linkText =
-                string.Format("{0} {1}",
-                PlasticLocalization.Name.Changeset.GetString(),
-                changesetId.ToString());
-
-            DrawCreatedChangesetMessage(
-                text,
-                linkText,
-                openChangesetLink,
-                copyChangesetLink);
+            Label result = new Label(text);
+            result.style.whiteSpace = WhiteSpace.PreWrap;
+            result.style.marginLeft = 0;
+            result.style.marginRight = 0;
+            result.style.paddingLeft = 0;
+            result.style.paddingRight = 0;
+            return result;
         }
 
-        static void DrawShelveSuccessMessage(
-            long shelvesetId,
-            Action openShelveLink,
-            Action copyShelveLink)
+        static Button CreateLink(string text, Action openLink)
         {
-            string text = PlasticLocalization.Name.ShelveCreatedMessage.GetString() + ".";
-            string linkText = string.Format("{0} {1}",
-                PlasticLocalization.Name.Shelve.GetString().ToLower(),
-                Math.Abs(shelvesetId).ToString());
-
-            DrawCreatedChangesetMessage(
-                text,
-                linkText,
-                openShelveLink,
-                copyShelveLink);
+            Button result = ControlBuilder.Button.CreateLinkLabel(text, openLink);
+            result.style.marginTop = 0;
+            result.style.marginBottom = 0;
+            result.style.paddingTop = 0;
+            result.style.paddingBottom = 0;
+            return result;
         }
 
-        static void DrawCreatedChangesetMessage(
-            string text,
-            string linkText,
-            Action openLink,
-            Action copyLink)
+        static Button CreateCopyLinkButton(Action copyLink)
         {
-            GUILayout.BeginHorizontal();
-
-            GUILayout.Space(2);
-
-            DrawTextBlockWithLink.ForMultiLinkLabel(
-                new MultiLinkLabelData(
-                    text,
-                    new List<string> { linkText },
-                    new List<Action> { openLink }),
-                UnityStyles.StatusBar.NotificationLabelForMultiLinkLabel,
-                UnityStyles.StatusBar.LinkForMultiLinkLabel);
-
-            GUILayout.Space(4);
-
-            if (GUILayout.Button(
-                new GUIContent(
-                    Images.GetClipboardIcon(),
-                    PlasticLocalization.Name.DiffLinkButtonTooltip.GetString()),
-                UnityStyles.StatusBar.CopyToClipboardButton))
-            {
-                copyLink();
-            }
-
-            GUILayout.EndHorizontal();
+            Button result = ControlBuilder.Button.CreateImageButton(
+                Images.GetClipboardIcon(),
+                PlasticLocalization.Name.DiffLinkButtonTooltip.GetString(),
+                copyLink);
+            result.style.width = COPY_LINK_BUTTON_WIDTH;
+            result.style.height = COPY_LINK_BUTTON_HEIGHT;
+            result.style.marginLeft = COPY_LINK_BUTTON_LEFT_MARGIN;
+            result.style.marginRight = 0;
+            result.style.marginTop = 0;
+            result.style.marginBottom = 0;
+            result.style.paddingLeft = 0;
+            result.style.paddingRight = 0;
+            result.style.paddingTop = COPY_LINK_BUTTON_VERTICAL_PADDING;
+            result.style.paddingBottom = COPY_LINK_BUTTON_VERTICAL_PADDING;
+            return result;
         }
 
-        readonly CreatedChangesetData mCreatedChangesetData;
-        readonly Action mOpenLinkAction;
-        readonly Action mCopyAction;
+        Button mCopyLinkButton;
+
+        readonly string mText;
+        readonly List<Button> mLinks = new List<Button>();
+
+        const int CONTENT_LEFT_PADDING = 2;
+        const int COPY_LINK_BUTTON_WIDTH = 28;
+        const int COPY_LINK_BUTTON_HEIGHT = 22;
+        const int COPY_LINK_BUTTON_LEFT_MARGIN = 4;
+        const int COPY_LINK_BUTTON_VERTICAL_PADDING = 2;
+        const int MESSAGE_TOP_MARGIN = 2;
     }
 }

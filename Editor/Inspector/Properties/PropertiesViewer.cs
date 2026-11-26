@@ -4,8 +4,10 @@ using Unity.PlasticSCM.Editor.Headless;
 using Unity.PlasticSCM.Editor.Inspector.Properties.Branch;
 using Unity.PlasticSCM.Editor.Inspector.Properties.Changeset;
 using Unity.PlasticSCM.Editor.Inspector.Properties.Label;
+using Unity.PlasticSCM.Editor.Inspector.Properties.MergeRequest;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -19,6 +21,11 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
     {
         internal BranchPropertiesPanel BranchPropertiesPanel => mBranchPropertiesPanel;
         internal ChangesetPropertiesPanel ChangesetPropertiesPanel => mChangesetPropertiesPanel;
+        internal LabelPropertiesPanel LabelPropertiesPanel => mLabelPropertiesPanel;
+        internal MergeRequestPropertiesPanel MergeRequestPropertiesPanel =>
+            mMergeRequestPropertiesPanel;
+        internal IMGUIContainer MergeRequestPropertiesContainer =>
+            mMergeRequestPropertiesContainer;
 
         public override bool UseDefaultMargins()
         {
@@ -34,10 +41,6 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
                 return mRootContainer;
 
             mRootContainer = new VisualElement();
-
-            IMGUIContainer imguiContainer = new IMGUIContainer(DrawInspectorGUI);
-            imguiContainer.style.flexGrow = 1;
-            mRootContainer.Add(imguiContainer);
 
             mRootContainer.RegisterCallback<AttachToPanelEvent>(OnAttatchToPanel);
             mRootContainer.RegisterCallback<DetachFromPanelEvent>(OnDetachFromPanel);
@@ -59,6 +62,9 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
 
             if (mLabelPropertiesPanel != null)
                 mLabelPropertiesPanel.ResetForTesting();
+
+            if (mMergeRequestPropertiesPanel != null)
+                mMergeRequestPropertiesPanel.ResetForTesting();
 
             DestroyImmediate(this);
         }
@@ -119,9 +125,17 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
             if (target != null && !IsTargetUsedByOtherPropertiesViewer())
                 DestroyImmediate(target);
 
-            GetOrCreateBranchPropertiesPanel().ClearInfo();
-            GetOrCreateLabelPropertiesPanel().ClearInfo();
-            GetOrCreateChangesetPropertiesPanel().ClearInfo();
+            if (mBranchPropertiesPanel != null)
+                mBranchPropertiesPanel.ClearInfo();
+
+            if (mLabelPropertiesPanel != null)
+                mLabelPropertiesPanel.ClearInfo();
+
+            if (mChangesetPropertiesPanel != null)
+                mChangesetPropertiesPanel.ClearInfo();
+
+            if (mMergeRequestPropertiesPanel != null)
+                mMergeRequestPropertiesPanel.ClearInfo();
 
             ClearDiffWindow();
         }
@@ -153,44 +167,71 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
 
             if (objectInfo is BranchInfo)
             {
-                GetOrCreateBranchPropertiesPanel().SetSelectedObject(selectedRepObjectInfoData);
-                GetOrCreateLabelPropertiesPanel().ClearInfo();
-                GetOrCreateChangesetPropertiesPanel().ClearInfo();
+                BranchPropertiesPanel branchPropertiesPanel = GetOrCreateBranchPropertiesPanel();
+                branchPropertiesPanel.SetSelectedObject(selectedRepObjectInfoData);
+                mRootContainer.ReplaceView(branchPropertiesPanel);
+
+                if (mLabelPropertiesPanel != null)
+                    mLabelPropertiesPanel.ClearInfo();
+
+                if (mChangesetPropertiesPanel != null)
+                    mChangesetPropertiesPanel.ClearInfo();
+
+                if (mMergeRequestPropertiesPanel != null)
+                    mMergeRequestPropertiesPanel.ClearInfo();
             }
             else if (objectInfo is MarkerInfo)
             {
-                GetOrCreateLabelPropertiesPanel().SetSelectedObject(selectedRepObjectInfoData);
-                GetOrCreateBranchPropertiesPanel().ClearInfo();
-                GetOrCreateChangesetPropertiesPanel().ClearInfo();
+                LabelPropertiesPanel labelPropertiesPanel = GetOrCreateLabelPropertiesPanel();
+                labelPropertiesPanel.SetSelectedObject(selectedRepObjectInfoData);
+                mRootContainer.ReplaceView(labelPropertiesPanel);
+
+                if (mBranchPropertiesPanel != null)
+                    mBranchPropertiesPanel.ClearInfo();
+
+                if (mChangesetPropertiesPanel != null)
+                    mChangesetPropertiesPanel.ClearInfo();
+
+                if (mMergeRequestPropertiesPanel != null)
+                    mMergeRequestPropertiesPanel.ClearInfo();
             }
             else if (objectInfo is ChangesetInfo)
             {
-                GetOrCreateChangesetPropertiesPanel().SetSelectedObject(selectedRepObjectInfoData);
-                GetOrCreateBranchPropertiesPanel().ClearInfo();
-                GetOrCreateLabelPropertiesPanel().ClearInfo();
+                ChangesetPropertiesPanel changesetPropertiesPanel =
+                    GetOrCreateChangesetPropertiesPanel();
+                changesetPropertiesPanel.SetSelectedObject(selectedRepObjectInfoData);
+                mRootContainer.ReplaceView(changesetPropertiesPanel);
+
+                if (mBranchPropertiesPanel != null)
+                    mBranchPropertiesPanel.ClearInfo();
+
+                if (mLabelPropertiesPanel != null)
+                    mLabelPropertiesPanel.ClearInfo();
+
+                if (mMergeRequestPropertiesPanel != null)
+                    mMergeRequestPropertiesPanel.ClearInfo();
+            }
+            else if (objectInfo is ReviewInfo)
+            {
+                GetOrCreateMergeRequestPropertiesPanel().SetSelectedObject(
+                    selectedRepObjectInfoData);
+                mRootContainer.ReplaceView(mMergeRequestPropertiesContainer);
+
+                if (mBranchPropertiesPanel != null)
+                    mBranchPropertiesPanel.ClearInfo();
+
+                if (mLabelPropertiesPanel != null)
+                    mLabelPropertiesPanel.ClearInfo();
+
+                if (mChangesetPropertiesPanel != null)
+                    mChangesetPropertiesPanel.ClearInfo();
             }
         }
 
-        void DrawInspectorGUI()
+        void DoMergeRequestPropertiesGUI()
         {
-            if (mLastObjectInfo == null)
-                return;
-
-            if (mLastObjectInfo is BranchInfo)
-            {
-                GetOrCreateBranchPropertiesPanel().OnHeaderGUI();
-                GetOrCreateBranchPropertiesPanel().OnInspectorGUI();
-            }
-            else if (mLastObjectInfo is MarkerInfo)
-            {
-                GetOrCreateLabelPropertiesPanel().OnHeaderGUI();
-                GetOrCreateLabelPropertiesPanel().OnInspectorGUI();
-            }
-            else if (mLastObjectInfo is ChangesetInfo)
-            {
-                GetOrCreateChangesetPropertiesPanel().OnHeaderGUI();
-                GetOrCreateChangesetPropertiesPanel().OnInspectorGUI();
-            }
+            mMergeRequestPropertiesPanel.OnHeaderGUI();
+            mMergeRequestPropertiesPanel.OnInspectorGUI();
         }
 
         void OnEditorUpdate()
@@ -204,6 +245,8 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
                 GetOrCreateLabelPropertiesPanel().Update();
             else if (mLastObjectInfo is ChangesetInfo)
                 GetOrCreateChangesetPropertiesPanel().Update();
+            else if (mLastObjectInfo is ReviewInfo)
+                GetOrCreateMergeRequestPropertiesPanel().Update();
         }
 
         BranchPropertiesPanel GetOrCreateBranchPropertiesPanel()
@@ -225,6 +268,7 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
                     UVCSPlugin.Instance.PendingChangesUpdater,
                     UVCSPlugin.Instance.DeveloperIncomingChangesUpdater,
                     UVCSPlugin.Instance.GluonIncomingChangesUpdater,
+                    UVCSPlugin.Instance.MergeRequestLoader,
                     inspectorWindow,
                     PlasticGui.Plastic.API.IsGluonWorkspace(mWkInfo));
             }
@@ -272,6 +316,25 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
             }
 
             return mChangesetPropertiesPanel;
+        }
+
+        MergeRequestPropertiesPanel GetOrCreateMergeRequestPropertiesPanel()
+        {
+            if (mMergeRequestPropertiesPanel == null)
+            {
+                EditorWindow inspectorWindow = EditorWindowInternal.GetInspectorWindow();
+
+                mMergeRequestPropertiesPanel = new MergeRequestPropertiesPanel(
+                    Repaint,
+                    new HeadlessWorkspaceWindow(() => { }, info => { }),
+                    inspectorWindow);
+
+                mMergeRequestPropertiesContainer = new IMGUIContainer(
+                    DoMergeRequestPropertiesGUI);
+                mMergeRequestPropertiesContainer.style.flexGrow = 1;
+            }
+
+            return mMergeRequestPropertiesPanel;
         }
 
         WorkspaceInfo GetWorkspaceInfo()
@@ -346,6 +409,8 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties
         BranchPropertiesPanel mBranchPropertiesPanel;
         LabelPropertiesPanel mLabelPropertiesPanel;
         ChangesetPropertiesPanel mChangesetPropertiesPanel;
+        MergeRequestPropertiesPanel mMergeRequestPropertiesPanel;
+        IMGUIContainer mMergeRequestPropertiesContainer;
 
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow =
             new LaunchTool.ShowDownloadPlasticExeWindow();

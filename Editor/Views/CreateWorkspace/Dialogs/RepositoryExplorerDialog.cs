@@ -1,10 +1,9 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.WebApi;
@@ -14,24 +13,27 @@ using PlasticGui.WorkspaceWindow.Home.Repositories;
 using PlasticGui.WorkspaceWindow.Servers;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
+
+using DropDownTextField = Unity.PlasticSCM.Editor.UI.UIElements.DropDownTextField;
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
 {
     internal class RepositoryExplorerDialog :
         PlasticDialog,
         KnownServersListOperations.IKnownServersList,
-        FillRepositoriesTable.IGetFilterText
+        FillRepositoriesTable.IGetFilterText,
+        IRepositoriesViewRefreshListener
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 750, 450);
-            }
-        }
+        internal DropDownTextField ServerField { get { return mServerField; } }
+        internal Button RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+        internal PlasticTable<RepositoryInfo> Table { get { return mTable; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static string BrowseRepository(
             EditorWindow parentWindow,
@@ -41,261 +43,244 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs
             RepositoryExplorerDialog dialog = Create(
                 plasticWebRestApi,
                 defaultServer,
-                new UnityPlasticGuiMessage());
+                new UnityPlasticGuiMessage(),
+                IsExeAvailable.ForLocalServer());
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
             if (dialogResult != ResponseType.Ok)
                 return null;
 
-            return dialog.mRepositoriesListView.GetSelectedRepository();
+            return dialog.GetSelectedRepository();
         }
 
-        void OnDisable()
+        internal static RepositoryExplorerDialog Create(
+            IPlasticWebRestApi plasticWebRestApi,
+            string defaultServer,
+            GuiMessage.IGuiMessage guiMessage,
+            bool bIsLocalServerAvailable)
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            RepositoryExplorerDialog dialog = CreateInstance<RepositoryExplorerDialog>();
+            dialog.mPlasticWebRestApi = plasticWebRestApi;
+            dialog.mDefaultServer = defaultServer;
+            dialog.mGuiMessage = guiMessage;
+            dialog.mbIsLocalServerAvailable = bIsLocalServerAvailable;
+            return dialog;
         }
 
-        protected override void SaveSettings()
+        protected override float DefaultWidth
         {
-            TreeHeaderSettings.Save(
-                mRepositoriesListView.multiColumnHeader.state,
-                UnityConstants.REPOSITORIES_TABLE_SETTINGS_NAME);
-        }
-
-        protected override void DoComponentsArea()
-        {
-            if (Event.current.type == EventType.Layout)
-            {
-                mProgressControls.ProgressData.CopyInto(
-                    mState.ProgressData);
-            }
-
-            bool isEnabled = !mProgressControls.ProgressData.IsWaitingAsyncResult;
-
-            DoToolbarArea(
-                mSearchField,
-                mRepositoriesListView,
-                isEnabled,
-                Refresh,
-                OnServerSelected,
-                ref mState);
-
-            GUILayout.Space(10);
-
-            DoListArea(
-                mRepositoriesListView,
-                isEnabled);
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
         {
-            return PlasticLocalization.GetString(PlasticLocalization.Name.ChooseRepositoryTitle);
+            return PlasticLocalization.Name.ChooseRepositoryTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.SelectRepositoryBelow.GetString();
-        }
+            SetExplanation(PlasticLocalization.Name.SelectRepositoryBelow.GetString());
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
-        {
-            mRepositoriesListView.SetFocusAndEnsureSelectedItem();
-        }
+            mTable = new PlasticTable<RepositoryInfo>(
+                RepositoriesTableDefinition.BuildColumns(),
+                RepositoriesTableDefinition.BuildCellRenderFunction(),
+                RepositoriesTableDefinition.GetRowKey,
+                RepositoriesTableDefinition.BuildColumnComparers(),
+                RepositoriesTableDefinition.BuildFilterFunction(),
+                selectionType: SelectionType.Single,
+                defaultSortColumnName: RepositoriesTableDefinition.NAME_COLUMN_NAME,
+                bDefaultAscendingSort: true,
+                serializationName: UnityConstants.REPOSITORIES_EXPLORER_TABLE_NAME,
+                legacySettingsName: UnityConstants.REPOSITORIES_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    RepositoriesTableDefinition.BuildLegacyColumnNamesByIndex(),
+                afterItemsChangedAction: OnTableItemsChanged);
+            mTable.style.height = TABLE_HEIGHT;
 
-        void Refresh()
-        {
-            string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(mState.SelectedServer);
+            mFilterEntry = new FilterEntry<RepositoryInfo>(
+                mTable, rootVisualElement, bIsFilterDelayed: false);
+            mFilterEntry.SearchField.style.width = SEARCH_FIELD_WIDTH;
 
-            // Even if the server input cannot be resolved, we still want to fill the table so it gets reset
-            mFillRepositoriesTable.FillTable(
-                mRepositoriesListView,
-                null,
-                mProgressControls,
-                null,
-                new FillRepositoriesTable.SaveLastUsedServer(true),
-                mGuiMessage,
-                null,
-                null,
-                this,
-                resolvedServer != null ? resolvedServer : mState.SelectedServer,
-                false,
-                false,
-                true);
-        }
+            AddComponents(BuildToolbar(), mTable);
 
-        void KnownServersListOperations.IKnownServersList.FillValues(List<string> knownServers)
-        {
-            // Filter out local server if there is no local installation
-            // TODO Remove if a unified solution is applied to the unityplastic library
-            if (knownServers.Contains(LocalOnlyServer.Alias) && !IsExeAvailable.ForLocalServer())
-            {
-                knownServers.Remove(LocalOnlyServer.Alias);
-            }
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
 
-            mState.AvailableServers = knownServers.Select(ResolveServer.ToDisplayString).ToList();
-            mState.AvailableServers.Sort();
+            AddButtons(mOkButton, mCancelButton);
 
-            Refresh();
-        }
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[]
+                {
+                    mServerField,
+                    mRefreshButton,
+                    mFilterEntry.SearchField,
+                    mTable
+                });
 
-        string FillRepositoriesTable.IGetFilterText.Get()
-        {
-            return mRepositoriesListView.searchString;
-        }
+            AddFillPanelInButtonsArea(mProgressControls);
 
-        void OnServerSelected(object server)
-        {
-            mState.SelectedServer = server.ToString();
+            AddControlConsumingEnterKey(mServerField);
 
-            Repaint();
-            Refresh();
-        }
-
-        static void DoToolbarArea(
-            SearchField searchField,
-            RepositoriesListView listView,
-            bool isEnabled,
-            Action refreshAction,
-            GenericMenu.MenuFunction2 selectServerAction,
-            ref State state)
-        {
-            GUILayout.BeginHorizontal();
-
-            GUILayout.Label(
-                PlasticLocalization.GetString(PlasticLocalization.Name.RepositoryExplorerServerLabel));
-
-            GUI.enabled = isEnabled;
-
-            state.SelectedServer = DoDropDownTextField(
-                state.SelectedServer,
-                state.AvailableServers,
-                selectServerAction,
-                refreshAction);
-
-            var refreshText = PlasticLocalization.GetString(PlasticLocalization.Name.RefreshButton);
-            if (GUILayout.Button(refreshText, EditorStyles.miniButton))
-                refreshAction();
-
-            GUILayout.FlexibleSpace();
-
-            DrawSearchField.For(searchField, listView, SEARCH_FIELD_WIDTH);
-
-            GUI.enabled = true;
-
-            GUILayout.EndHorizontal();
-        }
-
-        static void DoListArea(
-            RepositoriesListView listView,
-            bool isEnabled)
-        {
-            GUI.enabled = isEnabled;
-
-            Rect treeRect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            listView.OnGUI(treeRect);
-
-            GUI.enabled = true;
-        }
-
-        static string DoDropDownTextField(
-            string text,
-            List<string> options,
-            GenericMenu.MenuFunction2 selectServerAction,
-            Action enterKeyAction)
-        {
-            bool isEnterKeyPressed = false;
-
-            Event e = Event.current;
-
-            if (Keyboard.IsReturnOrEnterKeyPressed(e))
-            {
-                isEnterKeyPressed = true;
-            }
-
-            string result = DropDownTextField.DoDropDownTextField(
-                text,
-                DROPDOWN_CONTROL_NAME,
-                options,
-                selectServerAction,
-                GUILayout.Width(DROPDOWN_WIDTH));
-
-            if (isEnterKeyPressed && GUI.GetNameOfFocusedControl() == DROPDOWN_CONTROL_NAME)
-            {
-                e.Use();
-                enterKeyAction();
-            }
-
-            return result;
-        }
-
-        static RepositoryExplorerDialog Create(
-            IPlasticWebRestApi plasticWebRestApi,
-            string defaultServer,
-            GuiMessage.IGuiMessage guiMessage)
-        {
-            var instance = CreateInstance<RepositoryExplorerDialog>();
-            instance.mGuiMessage = guiMessage;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            instance.BuildComponents(defaultServer, plasticWebRestApi);
-            return instance;
-        }
-
-        void BuildComponents(
-            string defaultServer,
-            IPlasticWebRestApi plasticWebRestApi)
-        {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
-
-            RepositoriesListHeaderState headerState =
-                RepositoriesListHeaderState.GetDefault();
-            TreeHeaderSettings.Load(headerState,
-                UnityConstants.REPOSITORIES_TABLE_SETTINGS_NAME,
-                (int)RepositoriesListColumn.Name);
-
-            mRepositoriesListView = new RepositoriesListView(
-                headerState,
-                RepositoriesListHeaderState.GetColumnNames(),
-                OkButtonAction);
-            mRepositoriesListView.Reload();
-
-            mFillRepositoriesTable = new FillRepositoriesTable(
-                new LocalRepositoriesProvider());
-
-            mState = new State()
-            {
-                SelectedServer = ResolveServer.ToDisplayString(defaultServer),
-                ProgressData = new ProgressControlsForDialogs.Data()
-            };
+            RegisterEvents();
 
             KnownServersListOperations.GetCombinedServers(
                 true,
                 new List<string>(),
                 mProgressControls,
                 this,
-                plasticWebRestApi,
+                mPlasticWebRestApi,
                 CmConnection.Get().GetProfileManager());
         }
 
-        SearchField mSearchField;
-        RepositoriesListView mRepositoriesListView;
-        FillRepositoriesTable mFillRepositoriesTable;
-        State mState;
-        GuiMessage.IGuiMessage mGuiMessage;
-
-        const string DROPDOWN_CONTROL_NAME = "RepositoryExplorerDialog.ServerDropdown";
-        const float DROPDOWN_WIDTH = 250;
-        const float SEARCH_FIELD_WIDTH = 450;
-
-        class State
+        void KnownServersListOperations.IKnownServersList.FillValues(List<string> knownServers)
         {
-            internal List<string> AvailableServers { get; set; }
-            internal string SelectedServer { get; set; }
-            internal ProgressControlsForDialogs.Data ProgressData { get; set; }
+            if (knownServers.Contains(LocalOnlyServer.Alias) && !mbIsLocalServerAvailable)
+                knownServers.Remove(LocalOnlyServer.Alias);
+
+            List<string> servers = knownServers.Select(ResolveServer.ToDisplayString).ToList();
+            servers.Sort();
+
+            mServerField.FillItems(servers);
+
+            Refresh();
         }
+
+        string FillRepositoriesTable.IGetFilterText.Get()
+        {
+            return mFilterEntry.GetText();
+        }
+
+        void IRepositoriesViewRefreshListener.OnViewRefreshed()
+        {
+            mTable.SelectFirstRow();
+            mTable.schedule.Execute(mTable.FocusTable);
+        }
+
+        void OnDisable()
+        {
+            if (mTable == null)
+                return;
+
+            UnRegisterEvents();
+
+            mTable.OnDisable();
+            mServerField.OnDisable();
+        }
+
+        void RegisterEvents()
+        {
+            mTable.ListView.itemsChosen += OnTableItemsChosen;
+            mFilterEntry.RegisterEvents();
+        }
+
+        void UnRegisterEvents()
+        {
+            mTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mFilterEntry.UnRegisterEvents();
+        }
+
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            OkButtonAction();
+        }
+
+        void OnTableItemsChanged(IEnumerable<RepositoryInfo> rows)
+        {
+            if (mTable.GetSelectedRowsCount() > 0)
+                return;
+
+            mTable.SelectFirstRow();
+        }
+
+        void OnServerChosen(string server)
+        {
+            Refresh();
+        }
+
+        void Refresh()
+        {
+            string server = mServerField.TextField.value;
+            string resolvedServer = OrganizationsInformation.TryResolveServerFromInput(server);
+
+            mFillRepositoriesTable.FillTable(
+                mTable,
+                repositoriesToSelect: null,
+                mProgressControls,
+                refreshListener: this,
+                new FillRepositoriesTable.SaveLastUsedServer(bSaveLastUsedServer: true),
+                mGuiMessage,
+                guiHelp: null,
+                helpPanel: null,
+                getFilterText: this,
+                resolvedServer ?? server,
+                isCloud: false,
+                includeDeleted: false,
+                isModalMode: true);
+        }
+
+        string GetSelectedRepository()
+        {
+            RepositoryInfo selectedRepository = mTable.GetSelectedRow();
+
+            if (selectedRepository == null)
+                return null;
+
+            return selectedRepository.GetRepSpec().ToDisplayString();
+        }
+
+        VisualElement BuildToolbar()
+        {
+            mServerField = ControlBuilder.TextField.CreateDropDownTextField(
+                OnServerChosen, enterKeyAction: OnServerChosen);
+            mServerField.style.width = SERVER_FIELD_WIDTH;
+            mServerField.TextField.SetValueWithoutNotify(
+                ResolveServer.ToDisplayString(mDefaultServer) ?? string.Empty);
+
+            mRefreshButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.RefreshButton.GetString(), Refresh);
+            mRefreshButton.style.marginLeft = 0;
+
+            Label serverLabel = new Label(
+                PlasticLocalization.Name.RepositoryExplorerServerLabel.GetString());
+            serverLabel.style.marginLeft = ControlBuilder.Margin.DIALOG_PARAGRAPH_INDENT;
+
+            VisualElement spacer = new VisualElement();
+            spacer.style.flexGrow = 1;
+
+            VisualElement result = EntriesPacker.CreateHPanel(
+                serverLabel,
+                mServerField,
+                mRefreshButton,
+                spacer,
+                mFilterEntry.SearchField);
+            result.style.alignItems = Align.Center;
+            result.style.marginBottom = 2 * ControlBuilder.Margin.DEFAULT;
+
+            return result;
+        }
+
+        DropDownTextField mServerField;
+        Button mRefreshButton;
+        FilterEntry<RepositoryInfo> mFilterEntry;
+        PlasticTable<RepositoryInfo> mTable;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
+
+        IPlasticWebRestApi mPlasticWebRestApi;
+        string mDefaultServer;
+        GuiMessage.IGuiMessage mGuiMessage;
+        bool mbIsLocalServerAvailable;
+
+        readonly FillRepositoriesTable mFillRepositoriesTable =
+            new FillRepositoriesTable(new LocalRepositoriesProvider());
+
+        const float DIALOG_WIDTH = 750f;
+        const float TABLE_HEIGHT = 292f;
+        const float SERVER_FIELD_WIDTH = 256f;
+        const float SEARCH_FIELD_WIDTH = 225f;
     }
 }

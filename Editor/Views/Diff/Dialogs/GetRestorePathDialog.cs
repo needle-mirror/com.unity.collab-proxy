@@ -1,18 +1,28 @@
 ﻿using System.IO;
 
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.Diff;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
 {
     internal class GetRestorePathDialog : PlasticDialog
     {
+        internal Label RestorePathLabel { get { return mRestorePathLabel; } }
+        internal BrowseTextField RestorePathField { get { return mRestorePathField; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button SkipButton { get { return mSkipButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
+
         internal static GetRestorePathData GetRestorePath(
             string wkPath,
             string restorePath,
@@ -26,39 +36,33 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
                 GetProposedRestorePath.For(restorePath),
                 explanation,
                 isDirectory,
-                showSkipButton);
+                showSkipButton,
+                new EditorSavePanels());
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
-            GetRestorePathData result = dialog.BuildGetRestorePathResult();
+            GetRestorePathData result = dialog.GetRestorePathResult();
 
             result.Result = GetRestorePathResultType(dialogResult);
             return result;
         }
 
-        protected override void DoComponentsArea()
+        internal static GetRestorePathDialog Create(
+            string wkPath,
+            string restorePath,
+            string explanation,
+            bool isDirectory,
+            bool showSkipButton,
+            ISavePanels savePanels)
         {
-            GUILayout.Label(PlasticLocalization.GetString(
-                PlasticLocalization.Name.EnterRestorePathFormTextBoxExplanation),
-                EditorStyles.label);
-
-            GUILayout.BeginHorizontal();
-
-            Rect pathRect = GUILayoutUtility.GetRect(
-                new GUIContent(string.Empty),
-                EditorStyles.textField,
-                GUILayout.ExpandWidth(true));
-
-            mRestorePath = EditorGUI.TextField(pathRect, mRestorePath);
-
-            if (GUILayout.Button("...", UnityStyles.Dialog.SmallButton))
-            {
-                mRestorePath = (mIsDirectory) ?
-                    DoOpenFolderPanel(mRestorePath) :
-                    DoOpenFilePanel(mRestorePath);
-            }
-
-            GUILayout.EndHorizontal();
+            GetRestorePathDialog instance = CreateInstance<GetRestorePathDialog>();
+            instance.mWkPath = wkPath;
+            instance.mRestorePath = restorePath;
+            instance.mExplanation = explanation;
+            instance.mbIsDirectory = isDirectory;
+            instance.mbShowSkipButton = showSkipButton;
+            instance.mSavePanels = savePanels;
+            return instance;
         }
 
         protected override string GetTitle()
@@ -67,12 +71,77 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
                 PlasticLocalization.Name.EnterRestorePathFormTitle);
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return mExplanation;
+            if (!string.IsNullOrEmpty(mExplanation))
+                SetExplanation(mExplanation);
+
+            mRestorePathLabel = new Label(PlasticLocalization.GetString(
+                PlasticLocalization.Name.EnterRestorePathFormTextBoxExplanation));
+            mRestorePathLabel.style.marginLeft = ControlBuilder.Margin.DIALOG_LABEL_INDENT;
+
+            mRestorePathField = ControlBuilder.TextField.CreateBrowseTextField(
+                ChooseTargetRestorePath);
+            mRestorePathField.TextField.value = mRestorePath;
+
+            AddComponents(mRestorePathLabel, mRestorePathField);
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButton_Click);
+
+            if (mbShowSkipButton)
+            {
+                mSkipButton = ControlBuilder.Button.CreateButton(
+                    PlasticLocalization.Name.SkipRestoreButton.GetString(), SkipButton_Click);
+            }
+
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mSkipButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton, mSkipButton, mCancelButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
         }
 
-        static string DoOpenFolderPanel(string actualPath)
+        void OnDisable()
+        {
+            if (mRestorePathField == null)
+                return;
+
+            mRestorePathField.OnDisable();
+        }
+
+        string ChooseTargetRestorePath(string restorePath)
+        {
+            return mbIsDirectory ?
+                DoOpenFolderPanel(mSavePanels, restorePath) :
+                DoOpenFilePanel(mSavePanels, restorePath);
+        }
+
+        void OkButton_Click()
+        {
+            GetRestorePathValidation.Validation(
+                mWkPath, GetRestorePathResult(),
+                this, mProgressControls);
+        }
+
+        void SkipButton_Click()
+        {
+            CloseButtonAction();
+        }
+
+        GetRestorePathData GetRestorePathResult()
+        {
+            return new GetRestorePathData(mRestorePathField.TextField.value);
+        }
+
+        static string DoOpenFolderPanel(ISavePanels savePanels, string actualPath)
         {
             string parentDirectory = null;
             string directoryName = null;
@@ -83,7 +152,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
                 directoryName = Path.GetFileName(actualPath);
             }
 
-            string result = EditorUtility.SaveFolderPanel(
+            string result = savePanels.SaveFolderPanel(
                 PlasticLocalization.GetString(PlasticLocalization.Name.SelectPathToRestore),
                 parentDirectory,
                 directoryName);
@@ -94,7 +163,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
             return AssetsPath.GetFullPath.ForPath(result);
         }
 
-        static string DoOpenFilePanel(string actualPath)
+        static string DoOpenFilePanel(ISavePanels savePanels, string actualPath)
         {
             string parentDirectory = null;
             string fileName = null;
@@ -107,7 +176,7 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
                 extension = Path.GetExtension(actualPath);
             }
 
-            string result = EditorUtility.SaveFilePanel(
+            string result = savePanels.SaveFilePanel(
                 PlasticLocalization.GetString(PlasticLocalization.Name.SelectPathToRestore),
                 parentDirectory,
                 fileName,
@@ -117,29 +186,6 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
                 return actualPath;
 
             return AssetsPath.GetFullPath.ForPath(result);
-        }
-
-        protected override void DoCloseButton()
-        {
-            if (!mShowSkipButton)
-                return;
-
-            if (!NormalButton(PlasticLocalization.Name.SkipRestoreButton.GetString()))
-                return;
-
-            CloseButtonAction();
-        }
-
-        internal override void OkButtonAction()
-        {
-            GetRestorePathValidation.Validation(
-                mWkPath, BuildGetRestorePathResult(),
-                this, mProgressControls);
-        }
-
-        GetRestorePathData BuildGetRestorePathResult()
-        {
-            return new GetRestorePathData(mRestorePath);
         }
 
         static GetRestorePathData.ResultType GetRestorePathResultType(
@@ -158,28 +204,18 @@ namespace Unity.PlasticSCM.Editor.Views.Diff.Dialogs
             return GetRestorePathData.ResultType.Cancel;
         }
 
-        static GetRestorePathDialog Create(
-            string wkPath,
-            string restorePath,
-            string explanation,
-            bool isDirectory,
-            bool showSkipButton)
-        {
-            var instance = CreateInstance<GetRestorePathDialog>();
-            instance.mWkPath = wkPath;
-            instance.mRestorePath = restorePath;
-            instance.mExplanation = explanation;
-            instance.mIsDirectory = isDirectory;
-            instance.mShowSkipButton = showSkipButton;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
-        }
+        Label mRestorePathLabel;
+        BrowseTextField mRestorePathField;
+        Button mOkButton;
+        Button mSkipButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
-        bool mIsDirectory;
-        bool mShowSkipButton;
+        bool mbIsDirectory;
+        bool mbShowSkipButton;
         string mExplanation = string.Empty;
         string mRestorePath = string.Empty;
         string mWkPath = string.Empty;
+        ISavePanels mSavePanels;
     }
 }

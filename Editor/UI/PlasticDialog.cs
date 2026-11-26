@@ -203,32 +203,9 @@ namespace Unity.PlasticSCM.Editor.UI
         }
         protected virtual string GetExplanation() { return string.Empty; }
 
-        protected void TextBlockWithEndLink(
-            string url, string formattedExplanation, GUIStyle textblockStyle)
-        {
-            ExternalLink externalLink = new ExternalLink
-            {
-                Label = url,
-                Url = url
-            };
-
-            DrawTextBlockWithLink.ForExternalLink(
-                externalLink, formattedExplanation, textblockStyle);
-        }
-
         protected static void Title(string text)
         {
             GUILayout.Label(text, UnityStyles.Dialog.Title);
-        }
-
-        protected static bool TitleToggle(string text, bool isOn)
-        {
-            return EditorGUILayout.ToggleLeft(text, isOn, UnityStyles.Dialog.Title);
-        }
-
-        protected static bool TitleToggle(string text, bool isOn, GUIStyle style)
-        {
-            return EditorGUILayout.ToggleLeft(text, isOn, style);
         }
 
         protected static bool NormalButton(string text)

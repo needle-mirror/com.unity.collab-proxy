@@ -1,46 +1,46 @@
-using UnityEditor;
-using UnityEngine;
+using System;
+
+using UnityEngine.UIElements;
 
 using Codice.Client.Commands;
-using Codice.Client.Common;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.BrowseRepository;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
-
-#if UNITY_6000_2_OR_NEWER
-using TreeViewItem = UnityEditor.IMGUI.Controls.TreeViewItem<int>;
-#endif
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
 
 namespace Unity.PlasticSCM.Editor.Views.BrowseRepository
 {
-    internal class BrowseRepositoryPanel : FillBrowseRepositoryView.IUpdateView
+    internal class BrowseRepositoryPanel : VisualElement, FillBrowseRepositoryView.IUpdateView
     {
+        internal PlasticTree Tree { get { return mTree; } }
+        internal EmptyStateMessagePanel EmptyStatePanel { get { return mEmptyStatePanel; } }
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+
         internal BrowseRepositoryPanel(
             WorkspaceInfo wkInfo,
             IGetRepositorySpec getRepositorySpec,
-            EditorWindow parentWindow)
+            Action repaint)
         {
             mWkInfo = wkInfo;
             mGetRepositorySpec = getRepositorySpec;
+            mRepaint = repaint;
 
-            mParentWindow = parentWindow;
-            mGuiMessage = new UnityPlasticGuiMessage();
-            mEmptyStatePanel = new EmptyStatePanel(parentWindow.Repaint);
+            mProgressControls = new ProgressControlsForViews();
 
             BuildComponents();
 
-            mProgressControls = new ProgressControlsForViews();
+            ShowEmptyState();
         }
 
         internal void ClearInfo()
         {
-            ClearBrowseRepositoryView(mBrowseRepositoryTreeView);
+            mSelectedLabelInfo = null;
 
-            mParentWindow.Repaint();
+            ShowEmptyState();
         }
 
         internal void UpdateInfo(MarkerExtendedInfo selectedLabelInfo)
@@ -53,165 +53,126 @@ namespace Unity.PlasticSCM.Editor.Views.BrowseRepository
                 selectedLabelInfo.Changeset,
                 this,
                 mProgressControls);
-
-            mParentWindow.Repaint();
         }
 
-        internal void OnEnable() { }
+        internal void OnEnable()
+        {
+            mTree.OnEnable();
+        }
 
         internal void OnDisable()
         {
-            TreeHeaderSettings.Save(
-                mBrowseRepositoryTreeView.multiColumnHeader.state,
-                UnityConstants.BROWSE_REPOSITORY_TABLE_SETTINGS_NAME);
+            mTree.OnDisable();
         }
 
         internal void Update()
         {
-            mProgressControls.UpdateProgress(mParentWindow);
-        }
+            mProgressControls.UpdateProgress(mRepaint);
 
-        internal void OnGUI(float maxWidth = 10000, float maxHeight = 10000)
-        {
-            EditorGUILayout.BeginVertical();
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            DoActionsToolbar(
-                mBrowseRepositoryTreeView,
-                mProgressControls);
-
-            DoBrowseRepositoryViewArea(
-                mBrowseRepositoryTreeView,
-                mEmptyStatePanel,
-                mProgressControls.IsOperationRunning(),
-                maxWidth,
-                maxHeight);
-
-            if (mProgressControls.HasNotification())
-            {
-                DrawProgressForViews.ForNotificationArea(
-                    mProgressControls.ProgressData);
-            }
-
-            EditorGUILayout.EndVertical();
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+            UpdateProgressOverlay();
         }
 
         void FillBrowseRepositoryView.IUpdateView.UpdateTree(
             TreeContent treeContent, BrowseRepositoryTree browseRepositoryTree)
         {
-            if (mSelectedLabelInfo.Changeset != treeContent.ChangesetId)
+            if (mSelectedLabelInfo == null ||
+                mSelectedLabelInfo.Changeset != treeContent.ChangesetId)
                 return;
 
-            ClearBrowseRepositoryView(mBrowseRepositoryTreeView);
+            mTree.FillItemsAndSelectRows(browseRepositoryTree, null, null);
 
-            UpdateBrowseRepositoryView(browseRepositoryTree, mBrowseRepositoryTreeView);
+            ShowTree();
+
+            mFillBrowseRepositoryView.LoadQueuedBranches(this);
         }
 
         void FillBrowseRepositoryView.IUpdateView.UpdateBranches()
         {
-            mBrowseRepositoryTreeView.Repaint();
+            mTree.TreeView.RefreshItems();
         }
 
-        static void ClearBrowseRepositoryView(
-            BrowseRepositoryTreeView browseRepositoryTreeView)
+        void ShowEmptyState()
         {
-            browseRepositoryTreeView.ClearModel();
+            mEmptyStatePanel.UpdateContent(
+                PlasticLocalization.Name.NoContentToBrowseExplanation.GetString());
+            mEmptyStatePanel.SetVisible(true);
+            mTree.SetVisible(false);
         }
 
-        static void UpdateBrowseRepositoryView(
-            BrowseRepositoryTree browseRepositoryTree,
-            BrowseRepositoryTreeView browseRepositoryTreeView)
+        void ShowTree()
         {
-            browseRepositoryTreeView.BuildModel(browseRepositoryTree);
-
-            browseRepositoryTreeView.Reload();
-
-            browseRepositoryTreeView.SetExpanded(1, true);
+            mEmptyStatePanel.UpdateContent(string.Empty);
+            mEmptyStatePanel.SetVisible(false);
+            mTree.SetVisible(true);
         }
 
-        void DoActionsToolbar(
-            BrowseRepositoryTreeView browseRepositoryTreeView,
-            ProgressControlsForViews progressControls)
+        void UpdateProgressOverlay()
         {
-            //EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
 
-            //GUILayout.FlexibleSpace();
+            mTree.SetEnabled(!bIsOperationRunning);
 
-            // TODO: search bar
-
-            //EditorGUILayout.EndHorizontal();
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
         }
 
-        static void DoBrowseRepositoryViewArea(
-            BrowseRepositoryTreeView browseRepositoryTreeView,
-            EmptyStatePanel emptyStatePanel,
-            bool isOperationRunning,
-            float maxWidth,
-            float maxHeight)
+        void OnExpandedChanged(IPlasticTreeNode node, bool bIsExpanded)
         {
-            GUI.enabled = !isOperationRunning;
+            string relativePath = ((BrowseRepositoryTreeNode)node).RelativePath;
 
-            Rect rect = GUILayoutUtility.GetRect(0, maxWidth, 0, maxHeight);
-
-            if (Event.current.type == EventType.Layout)
-                emptyStatePanel.UpdateContent(GetEmptyStateMessage(browseRepositoryTreeView));
-
-            if (emptyStatePanel.IsEmpty())
+            if (bIsExpanded)
             {
-                browseRepositoryTreeView.OnGUI(rect);
-            }
-            else
-            {
-                emptyStatePanel.OnGUI(rect);
+                mExpandedPathsCache.AddExpandedPath(relativePath);
+                return;
             }
 
-            GUI.enabled = true;
-        }
-
-        static string GetEmptyStateMessage(BrowseRepositoryTreeView browseRepositoryTreeView)
-        {
-            if (browseRepositoryTreeView.GetRows().Count > 0)
-                return string.Empty;
-
-            return PlasticLocalization.Name.NoContentToBrowseExplanation.GetString();
+            mExpandedPathsCache.RemoveExpandedPath(relativePath);
         }
 
         void BuildComponents()
         {
-            BrowseRepositoryHeaderState headerState =
-                BrowseRepositoryHeaderState.GetDefault();
+            mTree = new PlasticTree(
+                BrowseRepositoryTreeDefinition.BuildColumns(),
+                BrowseRepositoryTreeDefinition.BuildCellRenderFunction(
+                    () => mTree.TreeView.RefreshItems()),
+                BrowseRepositoryTreeDefinition.BuildExpandRootFunction(mExpandedPathsCache),
+                SelectionType.Multiple,
+                UnityConstants.BROWSE_REPOSITORY_TREE_NAME,
+                legacySettingsName: UnityConstants.BROWSE_REPOSITORY_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    BrowseRepositoryTreeDefinition.LEGACY_COLUMN_NAMES_BY_INDEX,
+                defaultSortColumnName: BrowseRepositoryTreeDefinition.ITEM_COLUMN_NAME,
+                afterExpandChangedAction: OnExpandedChanged);
 
-            TreeHeaderSettings.Load(
-                headerState,
-                UnityConstants.BROWSE_REPOSITORY_TABLE_SETTINGS_NAME,
-                (int)BrowseRepositoryColumn.Item,
-                true);
+            mEmptyStatePanel = new EmptyStateMessagePanel();
 
-            mBrowseRepositoryTreeView = new BrowseRepositoryTreeView(
-                () => mFillBrowseRepositoryView.LoadQueuedBranches(this),
-                headerState);
+            mProgressOverlay = new ViewProgressOverlay();
 
-            mBrowseRepositoryTreeView.Reload();
+            VisualElement treeArea = new VisualElement();
+            treeArea.style.flexGrow = 1;
+            treeArea.Add(mTree);
+            treeArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                treeArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            style.flexGrow = 1;
+            style.flexBasis = 0;
+            Add(content);
         }
 
         MarkerExtendedInfo mSelectedLabelInfo;
-        BrowseRepositoryTreeView mBrowseRepositoryTreeView;
+        PlasticTree mTree;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
 
-        readonly FillBrowseRepositoryView mFillBrowseRepositoryView = new FillBrowseRepositoryView();
-        readonly EmptyStatePanel mEmptyStatePanel;
+        readonly FillBrowseRepositoryView mFillBrowseRepositoryView =
+            new FillBrowseRepositoryView();
+        readonly ExpandedPathsCache mExpandedPathsCache = new ExpandedPathsCache();
         readonly ProgressControlsForViews mProgressControls;
-        readonly GuiMessage.IGuiMessage mGuiMessage;
-        readonly EditorWindow mParentWindow;
         readonly WorkspaceInfo mWkInfo;
         readonly IGetRepositorySpec mGetRepositorySpec;
+        readonly Action mRepaint;
     }
 }

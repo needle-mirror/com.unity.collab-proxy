@@ -1,47 +1,38 @@
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui.Gluon;
 using PlasticGui.Gluon.WorkspaceWindow;
 using Unity.PlasticSCM.Editor.Topbar;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Gluon
 {
     internal class IncomingChangesNotification : NotificationsArea.IIncomingChangesNotification
     {
+        internal Image Icon { get { return mIcon; } }
+        internal Label InfoLabel { get { return mInfoLabel; } }
+        internal Button ActionButton { get { return mActionButton; } }
+
         internal IncomingChangesNotification(
             WorkspaceInfo wkInfo,
             IGluonViewSwitcher gluonViewSwitcher)
         {
             mWkInfo = wkInfo;
             mGluonViewSwitcher = gluonViewSwitcher;
+
+            BuildComponents();
+        }
+
+        VisualElement NotificationsArea.IIncomingChangesNotification.Root
+        {
+            get { return mRoot; }
         }
 
         bool NotificationsArea.IIncomingChangesNotification.HasNotification
         {
-            get { return mHasNotification; }
-        }
-
-        void NotificationsArea.IIncomingChangesNotification.OnGUI()
-        {
-            Texture2D icon = mData.Status == UVCSNotificationStatus.IncomingChangesStatus.Conflicts ?
-                Images.GetConflictedIcon() :
-                Images.GetOutOfSyncIcon();
-
-            NotificationsArea.DrawIcon(
-                icon,
-                UnityConstants.INCOMING_CHANGES_NOTIFICATION_ICON_SIZE);
-
-            NotificationsArea.DrawNotification(new GUIContentNotification(
-                new GUIContent(mData.InfoText)));
-
-            GUILayout.Space(3);
-
-            if (NotificationsArea.DrawButton(new GUIContent(mData.ActionText, mData.TooltipText)))
-            {
-                ShowIncomingChanges.FromNotificationBar(mWkInfo, mGluonViewSwitcher);
-            }
+            get { return mbHasNotification; }
         }
 
         void NotificationsArea.IIncomingChangesNotification.Show(
@@ -51,25 +42,42 @@ namespace Unity.PlasticSCM.Editor.Gluon
             bool hasUpdateAction,
             UVCSNotificationStatus.IncomingChangesStatus status)
         {
-            mData.UpdateData(
-                infoText,
-                actionText,
-                tooltipText,
-                hasUpdateAction,
-                status);
+            mIcon.image = status == UVCSNotificationStatus.IncomingChangesStatus.Conflicts ?
+                Images.GetConflictedIcon() :
+                Images.GetOutOfSyncIcon();
 
-            mHasNotification = true;
+            mInfoLabel.text = infoText;
+            mActionButton.text = actionText;
+            mActionButton.tooltip = tooltipText;
+
+            mbHasNotification = true;
+
+            mRoot.SetVisible(true);
         }
 
         void NotificationsArea.IIncomingChangesNotification.Hide()
         {
-            mData.Clear();
+            mbHasNotification = false;
 
-            mHasNotification = false;
+            mRoot.SetVisible(false);
         }
 
-        bool mHasNotification;
-        NotificationsArea.IncomingChangesNotificationData mData = new NotificationsArea.IncomingChangesNotificationData();
+        void BuildComponents()
+        {
+            mRoot = NotificationsArea.CreateIncomingPanel(
+                ActionButton_OnClick, out mIcon, out mInfoLabel, out mActionButton);
+        }
+
+        void ActionButton_OnClick()
+        {
+            ShowIncomingChanges.FromNotificationBar(mWkInfo, mGluonViewSwitcher);
+        }
+
+        bool mbHasNotification;
+        VisualElement mRoot;
+        Image mIcon;
+        Label mInfoLabel;
+        Button mActionButton;
 
         readonly IGluonViewSwitcher mGluonViewSwitcher;
         readonly WorkspaceInfo mWkInfo;

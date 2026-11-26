@@ -12,12 +12,21 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         internal static void Build(
             Dictionary<long, UnityEngine.Object> srcById,
             Dictionary<long, UnityEngine.Object> dstById,
-            Dictionary<long, long> srcBlockHashes,
-            Dictionary<long, long> dstBlockHashes,
+            FileIdInfo srcFileIdInfo,
+            FileIdInfo dstFileIdInfo,
             Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
             Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss,
             List<ObjectDiffPair> pairs)
         {
+            Dictionary<long, long> srcBlockHashes = srcFileIdInfo.HashByFileId;
+            Dictionary<long, long> dstBlockHashes = dstFileIdInfo.HashByFileId;
+
+            HashSet<long> ownersOfUnloadedChanges = FindOwnersOfUnloadedChanges(
+                srcFileIdInfo, dstFileIdInfo, srcById, dstById);
+
+            ClearMissingScriptsThatHideNoChanges(
+                srcById, dstById, ownersOfUnloadedChanges, srcDataLoss, dstDataLoss);
+
             HashSet<long> matchedDstIds = new HashSet<long>();
 
             foreach (KeyValuePair<long, UnityEngine.Object> kvp in srcById)
@@ -30,7 +39,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 
                 matchedDstIds.Add(kvp.Key);
 
-                if (IsBlockUnchanged(kvp.Key, srcBlockHashes, dstBlockHashes))
+                if (IsBlockUnchanged(kvp.Key, srcBlockHashes, dstBlockHashes)
+                    && !ownersOfUnloadedChanges.Contains(kvp.Key))
                     continue;
 
                 AddModifiedDiff(
@@ -47,7 +57,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
         internal static Dictionary<long, UnityEngine.Object> BuildFileIdMap(
             UnityEngine.Object[] objects)
         {
-            // LoadSerializedFileAndForget returns objects in an order that does not
+            // SerializedFileObjects returns objects in an order that does not
             // match the YAML block order, so we cannot zip by index. Read each
             // object's actual local file ID from its serialized state instead.
             Dictionary<long, UnityEngine.Object> map =
@@ -184,6 +194,77 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             return srcBlockHashes.TryGetValue(fileId, out long srcHash)
                 && dstBlockHashes.TryGetValue(fileId, out long dstHash)
                 && srcHash == dstHash;
+        }
+
+        // A changed object the loader did not return (a preview scene skips components whose
+        // script cannot be resolved) has no diff of its own: its GameObject is compared instead,
+        // so the data loss DataLossDetection flagged on it reaches the diff.
+        static HashSet<long> FindOwnersOfUnloadedChanges(
+            FileIdInfo srcFileIdInfo,
+            FileIdInfo dstFileIdInfo,
+            Dictionary<long, UnityEngine.Object> srcById,
+            Dictionary<long, UnityEngine.Object> dstById)
+        {
+            HashSet<long> result = new HashSet<long>();
+
+            AddOwnersOfUnloadedChanges(srcFileIdInfo, dstFileIdInfo, srcById, result);
+            AddOwnersOfUnloadedChanges(dstFileIdInfo, srcFileIdInfo, dstById, result);
+
+            return result;
+        }
+
+        static void AddOwnersOfUnloadedChanges(
+            FileIdInfo fileIdInfo,
+            FileIdInfo otherFileIdInfo,
+            Dictionary<long, UnityEngine.Object> loadedById,
+            HashSet<long> result)
+        {
+            foreach (KeyValuePair<long, long> block in fileIdInfo.HashByFileId)
+            {
+                if (loadedById.ContainsKey(block.Key))
+                    continue;
+
+                if (otherFileIdInfo.HashByFileId.TryGetValue(block.Key, out long otherHash)
+                    && otherHash == block.Value)
+                    continue;
+
+                if (fileIdInfo.OwnerGameObjectByFileId.TryGetValue(block.Key, out long owner))
+                    result.Add(owner);
+            }
+        }
+
+        // A GameObject on both sides whose missing-script components did not change hides
+        // nothing, even when the GameObject itself changed. Added and removed GameObjects keep
+        // the flag: their missing-script components are added or removed with them.
+        static void ClearMissingScriptsThatHideNoChanges(
+            Dictionary<long, UnityEngine.Object> srcById,
+            Dictionary<long, UnityEngine.Object> dstById,
+            HashSet<long> ownersOfUnloadedChanges,
+            Dictionary<UnityEngine.Object, DataLossKind> srcDataLoss,
+            Dictionary<UnityEngine.Object, DataLossKind> dstDataLoss)
+        {
+            foreach (KeyValuePair<long, UnityEngine.Object> kvp in srcById)
+            {
+                if (ownersOfUnloadedChanges.Contains(kvp.Key))
+                    continue;
+
+                if (!dstById.TryGetValue(kvp.Key, out UnityEngine.Object dstObj))
+                    continue;
+
+                RemoveMissingScriptComponents(srcDataLoss, kvp.Value);
+                RemoveMissingScriptComponents(dstDataLoss, dstObj);
+            }
+        }
+
+        static void RemoveMissingScriptComponents(
+            Dictionary<UnityEngine.Object, DataLossKind> dataLoss,
+            UnityEngine.Object obj)
+        {
+            if (DataLossDetection.LookupOrNone(dataLoss, obj)
+                    != DataLossKind.MissingScriptComponents)
+                return;
+
+            dataLoss.Remove(obj);
         }
     }
 }

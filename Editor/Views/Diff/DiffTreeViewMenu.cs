@@ -1,14 +1,17 @@
 ﻿using Codice.Utils;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Diff;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.Diff
 {
-    internal class DiffTreeViewMenu
+    internal class DiffTreeViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -31,11 +34,16 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
             BuildComponents();
         }
 
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
+        {
+            mMenu = BuildMenu();
+
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
+        }
+
         internal void Popup()
         {
-            mMenu = new GenericMenu();
-
-            UpdateMenuItems(mMenu);
+            mMenu = BuildMenu();
 
             mMenu.ShowAsContext();
         }
@@ -118,6 +126,15 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
         void CopyRelativeFilePathMenuItem_Click()
         {
             mOperations.CopyFilePath(relativePath: true);
+        }
+
+        GenericMenu BuildMenu()
+        {
+            GenericMenu menu = new GenericMenu();
+
+            UpdateMenuItems(menu);
+
+            return menu;
         }
 
         void UpdateMenuItems(GenericMenu menu)

@@ -73,6 +73,12 @@ namespace Unity.PlasticSCM.Editor.UI.UndoRedo
             }
         }
 
+        internal void Clear()
+        {
+            mStates.Clear();
+            mCurrentNode = null;
+        }
+
         bool IsInLastState
         {
             get { return mCurrentNode != null && mCurrentNode.Next == null; }

@@ -4,6 +4,7 @@ using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.Views.Branches.Dialogs;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 namespace Unity.PlasticSCM.Editor.Views.Changesets
 {
@@ -32,8 +33,9 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
         void SwitchToChangesetForDeveloper()
         {
             mChangesetOperations.SwitchToChangeset(
-                ChangesetsSelection.GetSelectedRepository(mChangesetsListView),
-                ChangesetsSelection.GetSelectedChangeset(mChangesetsListView),
+                QueryViewTableSelection.GetSelectedRepository(
+                    mChangesetsTable, mFillChangesetsView),
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable),
                 RefreshAsset.BeforeLongAssetOperation,
                 items => RefreshAsset.AfterLongAssetOperation(
                     mAssetStatusCache,
@@ -42,7 +44,8 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         void SwitchToChangesetForGluon()
         {
-            ChangesetExtendedInfo csetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+            ChangesetExtendedInfo csetInfo =
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable);
 
             new SwitchToUIOperation().SwitchToChangeset(
                 mWkInfo,
@@ -79,8 +82,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         void CreateBranchForDeveloper()
         {
-            RepositorySpec repSpec = ChangesetsSelection.GetSelectedRepository(mChangesetsListView);
-            ChangesetExtendedInfo csetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+            RepositorySpec repSpec = QueryViewTableSelection.GetSelectedRepository(
+                mChangesetsTable, mFillChangesetsView);
+            ChangesetExtendedInfo csetInfo =
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromChangeset(
                 mParentWindow.Get(),
@@ -98,8 +103,10 @@ namespace Unity.PlasticSCM.Editor.Views.Changesets
 
         void CreateBranchForGluon()
         {
-            RepositorySpec repSpec = ChangesetsSelection.GetSelectedRepository(mChangesetsListView);
-            ChangesetExtendedInfo csetInfo = ChangesetsSelection.GetSelectedChangeset(mChangesetsListView);
+            RepositorySpec repSpec = QueryViewTableSelection.GetSelectedRepository(
+                mChangesetsTable, mFillChangesetsView);
+            ChangesetExtendedInfo csetInfo =
+                QueryViewTableSelection.GetSelectedInfo<ChangesetExtendedInfo>(mChangesetsTable);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromChangeset(
                 mParentWindow.Get(),

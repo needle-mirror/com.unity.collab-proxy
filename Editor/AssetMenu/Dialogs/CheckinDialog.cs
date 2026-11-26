@@ -3,6 +3,7 @@ using System.IO;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
@@ -16,32 +17,56 @@ using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
-#if !UNITY_6000_3_OR_NEWER
-using EditorGUI = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.EditorGUI;
-#endif
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
+using PlasticTableCell = Unity.PlasticSCM.Editor.UI.UIElements.DataGrid.PlasticTableCell;
 
 namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
 {
     internal class CheckinDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 700, 450);
-            }
-        }
-
-        protected override string GetTitle()
-        {
-            return PlasticLocalization.GetString(
-                PlasticLocalization.Name.CheckinChanges);
-        }
+        internal Label CommentTitleLabel { get { return mCommentTitleLabel; } }
+        internal TextField CommentField { get { return mCommentField; } }
+        internal Label FilesTitleLabel { get { return mFilesTitleLabel; } }
+        internal ListView FileList { get { return mFileList; } }
+        internal Button CheckinButton { get { return mCheckinButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static bool CheckinPaths(
+            WorkspaceInfo wkInfo,
+            List<string> paths,
+            IAssetStatusCache assetStatusCache,
+            bool isGluonMode,
+            IWorkspaceWindow workspaceWindow,
+            ViewHost viewHost,
+            WorkspaceOperationsMonitor workspaceOperationsMonitor,
+            IPendingChangesUpdater pendingChangesUpdater,
+            ISaveAssets saveAssets,
+            GuiMessage.IGuiMessage guiMessage,
+            IMergeViewLauncher mergeViewLauncher,
+            IGluonViewSwitcher gluonViewSwitcher)
+        {
+            CheckinDialog dialog = Create(
+                wkInfo,
+                paths,
+                assetStatusCache,
+                isGluonMode,
+                workspaceWindow,
+                viewHost,
+                workspaceOperationsMonitor,
+                pendingChangesUpdater,
+                saveAssets,
+                guiMessage,
+                mergeViewLauncher,
+                gluonViewSwitcher);
+
+            return dialog.ShowModal(focusedWindow) == ResponseType.Ok;
+        }
+
+        internal static CheckinDialog Create(
             WorkspaceInfo wkInfo,
             List<string> paths,
             IAssetStatusCache assetStatusCache,
@@ -58,116 +83,117 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             MetaCache metaCache = new MetaCache();
             metaCache.Build(paths);
 
-            CheckinDialog dialog = Create(
-                wkInfo,
-                paths,
-                assetStatusCache,
-                metaCache,
-                isGluonMode,
-                workspaceWindow,
-                viewHost,
-                workspaceOperationsMonitor,
-                pendingChangesUpdater,
-                saveAssets,
-                guiMessage,
-                mergeViewLauncher,
-                gluonViewSwitcher);
-
-            return dialog.RunModal(focusedWindow) == ResponseType.Ok;
+            CheckinDialog dialog = CreateInstance<CheckinDialog>();
+            dialog.mWkInfo = wkInfo;
+            dialog.mPaths = paths;
+            dialog.mAssetStatusCache = assetStatusCache;
+            dialog.mMetaCache = metaCache;
+            dialog.mbIsGluonMode = isGluonMode;
+            dialog.mWorkspaceWindow = workspaceWindow;
+            dialog.mViewHost = viewHost;
+            dialog.mWorkspaceOperationsMonitor = workspaceOperationsMonitor;
+            dialog.mPendingChangesUpdater = pendingChangesUpdater;
+            dialog.mSaveAssets = saveAssets;
+            dialog.mGuiMessage = guiMessage;
+            dialog.mMergeViewLauncher = mergeViewLauncher;
+            dialog.mGluonViewSwitcher = gluonViewSwitcher;
+            return dialog;
         }
 
-        protected override void DoComponentsArea()
+        internal override void CancelButtonAction()
         {
-            Title(PlasticLocalization.GetString(PlasticLocalization.Name.CheckinOnlyComment));
-
-            Rect commentRect = GUILayoutUtility.GetRect(
-                new GUIContent(string.Empty),
-                EditorStyles.textArea,
-                GUILayout.MinHeight(120),
-                GUILayout.ExpandWidth(true));
-
-            GUI.SetNextControlName(CHECKIN_TEXTAREA_NAME);
-
-            mComment = EditorGUI.ScrollableTextAreaInternal(
-                commentRect,
-                mComment,
-                ref mScrollPosition,
-                EditorStyles.textArea);
-
-            FocusTextAreaIfNeeded(CHECKIN_TEXTAREA_NAME);
-
-            Title(PlasticLocalization.GetString(PlasticLocalization.Name.Files));
-
-            DoFileList(
-                mWkInfo,
-                mPaths,
-                mAssetStatusCache,
-                mMetaCache);
-        }
-
-        void DoFileList(
-            WorkspaceInfo wkInfo,
-            List<string> paths,
-            IAssetStatusCache assetStatusCache,
-            MetaCache metaCache)
-        {
-            mFileListScrollPosition = GUILayout.BeginScrollView(
-                mFileListScrollPosition,
-                EditorStyles.helpBox,
-                GUILayout.ExpandHeight(true));
-
-            foreach (string path in paths)
+            if (!mbIsCancelTrackEventSent)
             {
-                if (MetaPath.IsMetaPath(path))
-                    continue;
+                TrackFeatureUseEvent.For(
+                    PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
+                    TrackFeatureUseEvent.Features.UnityPackage.ContextMenuCheckinDialogCancel);
 
-                Texture fileIcon = Directory.Exists(path) ?
-                    Images.GetFolderIcon() :
-                    Images.GetFileIcon(path);
-
-                string label = WorkspacePath.GetWorkspaceRelativePath(
-                    wkInfo.ClientPath, path);
-
-                if (metaCache.HasMeta(path))
-                    label = string.Concat(label, UnityConstants.TREEVIEW_META_LABEL);
-
-                AssetsOverlays.AssetStatus assetStatus =
-                    assetStatusCache.GetStatus(path);
-
-                Rect selectionRect = EditorGUILayout.GetControlRect(
-                    true,
-                    UnityConstants.TREEVIEW_ROW_HEIGHT);
-
-                DoListViewItem(selectionRect, fileIcon, label, assetStatus);
+                mbIsCancelTrackEventSent = true;
             }
 
-            GUILayout.EndScrollView();
+            base.CancelButtonAction();
         }
 
-        void DoListViewItem(
-            Rect itemRect,
-            Texture fileIcon,
-            string label,
-            AssetsOverlays.AssetStatus statusToDraw)
+        protected override bool IsResizable
         {
-            int iconPadding = 2;
-
-            Texture overlayIcon = DrawAssetOverlayIcon.GetOverlayIcon(statusToDraw);
-
-            itemRect = DrawTreeViewItem.DrawIconLeft(
-                itemRect,
-                itemRect.height - 2 * iconPadding,
-                fileIcon,
-                null,
-                overlayIcon);
-
-            GUI.Label(itemRect, label);
+            get { return true; }
         }
 
-        internal override void OkButtonAction()
+        protected override Vector2 InitialSize
         {
-            if (!IsCheckinButtonEnabled())
+            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+        }
+
+        protected override Vector2 MinimumSize
+        {
+            get { return new Vector2(DIALOG_MIN_WIDTH, DIALOG_MIN_HEIGHT); }
+        }
+
+        protected override string GetTitle()
+        {
+            return PlasticLocalization.Name.CheckinChanges.GetString();
+        }
+
+        protected override void BuildComponents()
+        {
+            mCommentTitleLabel = CreateTitle(
+                PlasticLocalization.Name.CheckinOnlyComment.GetString());
+            mFilesTitleLabel = CreateTitle(PlasticLocalization.Name.Files.GetString());
+            mFilesTitleLabel.style.marginTop = ControlBuilder.Margin.DEFAULT;
+
+            AddComponents(
+                mCommentTitleLabel,
+                CreateCommentField(),
+                mFilesTitleLabel,
+                CreateFileListBox());
+
+            mCheckinButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CheckinButton.GetString(), CheckinButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mCheckinButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mCheckinButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddLeftPanelInButtonsArea(mProgressControls);
+
+            AddControlConsumingEnterKey(mCommentField);
+
+            UpdateCheckinButtonEnabled();
+
+            mCommentField.RegisterValueChangedCallback(CommentField_ValueChanged);
+
+            mCommentField.schedule.Execute(() => mCommentField.Focus());
+        }
+
+        void OnDisable()
+        {
+            if (mCommentField == null)
                 return;
+
+            mCommentField.UnregisterValueChangedCallback(CommentField_ValueChanged);
+        }
+
+        void CommentField_ValueChanged(ChangeEvent<string> e)
+        {
+            UpdateCheckinButtonEnabled();
+        }
+
+        void CheckinButtonAction()
+        {
+            if (!mbIsCheckinTrackEventSent)
+            {
+                TrackFeatureUseEvent.For(
+                    PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
+                    TrackFeatureUseEvent.Features.UnityPackage.ContextMenuCheckinDialogCheckin);
+
+                mbIsCheckinTrackEventSent = true;
+            }
 
             bool isCancelled;
             mSaveAssets.ForPathsWithConfirmation(
@@ -178,16 +204,17 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             if (isCancelled)
                 return;
 
-            mIsRunningCheckin = true;
+            mbIsRunningCheckin = true;
+            UpdateCheckinButtonEnabled();
 
             mPaths.AddRange(mMetaCache.GetExistingMeta(mPaths));
 
-            if (mIsGluonMode)
+            if (mbIsGluonMode)
             {
                 CheckinDialogOperations.CheckinPathsPartial(
                     mWkInfo,
                     mPaths,
-                    mComment,
+                    mCommentField.value,
                     mViewHost,
                     this,
                     mGuiMessage,
@@ -200,7 +227,7 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
             CheckinDialogOperations.CheckinPaths(
                 mWkInfo,
                 mPaths,
-                mComment,
+                mCommentField.value,
                 mWorkspaceWindow,
                 this,
                 mGuiMessage,
@@ -209,179 +236,150 @@ namespace Unity.PlasticSCM.Editor.AssetMenu.Dialogs
                 mPendingChangesUpdater);
         }
 
-        protected override void DoOkButton()
+        void UpdateCheckinButtonEnabled()
         {
-            GUI.enabled = IsCheckinButtonEnabled();
-
-            try
-            {
-                if (!NormalButton(PlasticLocalization.GetString(
-                        PlasticLocalization.Name.CheckinButton)))
-                    return;
-            }
-            finally
-            {
-                if (!mSentCheckinTrackEvent)
-                {
-                    TrackFeatureUseEvent.For(
-                        PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
-                        TrackFeatureUseEvent.Features.UnityPackage.ContextMenuCheckinDialogCheckin);
-
-                    mSentCheckinTrackEvent = true;
-                }
-
-                GUI.enabled = true;
-            }
-
-            OkButtonAction();
+            mCheckinButton.SetEnabled(
+                !string.IsNullOrEmpty(mCommentField.value) && !mbIsRunningCheckin);
         }
 
-        internal override void CancelButtonAction()
+        TextField CreateCommentField()
         {
-            if (!mSentCancelTrackEvent)
-            {
-                TrackFeatureUseEvent.For(
-                    PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
-                    TrackFeatureUseEvent.Features.UnityPackage.ContextMenuCheckinDialogCancel);
+            mCommentField = ControlBuilder.TextField.CreateTextFieldMultiline();
+            mCommentField.style.height = COMMENT_HEIGHT;
+            mCommentField.style.flexShrink = 0;
+            mCommentField.style.marginLeft = 0;
+            mCommentField.style.marginRight = 0;
 
-                mSentCancelTrackEvent = true;
-            }
-
-            base.CancelButtonAction();
+            return mCommentField;
         }
 
-        bool IsCheckinButtonEnabled()
+        VisualElement CreateFileListBox()
         {
-            return !string.IsNullOrEmpty(mComment) && !mIsRunningCheckin;
+            mFileListCells = BuildFileListCells(mWkInfo, mPaths, mAssetStatusCache, mMetaCache);
+
+            mFileList = new ListView(
+                mFileListCells,
+                UnityConstants.TREEVIEW_ROW_HEIGHT + EditorGUIUtility.standardVerticalSpacing,
+                MakeFileRow,
+                BindFileRow);
+            mFileList.selectionType = SelectionType.None;
+            mFileList.makeNoneElement = () => new VisualElement();
+            mFileList.style.flexGrow = 1;
+
+            VisualElement result = new VisualElement();
+            result.AddToClassList(HelpBox.ussClassName);
+            result.style.alignItems = Align.Stretch;
+            result.style.flexGrow = 1;
+            result.style.flexBasis = 0;
+            result.style.marginLeft = 0;
+            result.style.marginRight = 0;
+            result.style.marginBottom = 0;
+            result.Add(mFileList);
+
+            return result;
         }
 
-        static CheckinDialog Create(
+        void BindFileRow(VisualElement row, int index)
+        {
+            PlasticTableCell cell = mFileListCells[index];
+
+            PlasticTableCellBuilder.BindCellIcon(row, cell);
+            row.Q<Label>().text = cell.MainText;
+        }
+
+        static VisualElement MakeFileRow()
+        {
+            VisualElement row = PlasticTableCellBuilder.MakeCellContainer();
+            row.style.alignItems = Align.Center;
+            row.Add(PlasticTableCellBuilder.MakeCellIcon());
+
+            Label label = new Label();
+            label.style.flexShrink = 1;
+            label.style.minWidth = 0;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
+            label.style.overflow = Overflow.Hidden;
+            label.style.unityTextAlign = TextAnchor.MiddleLeft;
+            label.style.color = UnityStyles.Colors.TreeLabel;
+            row.Add(label);
+
+            return row;
+        }
+
+        static List<PlasticTableCell> BuildFileListCells(
             WorkspaceInfo wkInfo,
             List<string> paths,
             IAssetStatusCache assetStatusCache,
-            MetaCache metaCache,
-            bool isGluonMode,
-            IWorkspaceWindow workspaceWindow,
-            ViewHost viewHost,
-            WorkspaceOperationsMonitor workspaceOperationsMonitor,
-            IPendingChangesUpdater pendingChangesUpdater,
-            ISaveAssets saveAssets,
-            GuiMessage.IGuiMessage guiMessage,
-            IMergeViewLauncher mergeViewLauncher,
-            IGluonViewSwitcher gluonViewSwitcher)
+            MetaCache metaCache)
         {
-            var instance = CreateInstance<CheckinDialog>();
-            instance.IsResizable = true;
-            instance.minSize = new Vector2(520, 370);
-            instance.mWkInfo = wkInfo;
-            instance.mPaths = paths;
-            instance.mAssetStatusCache = assetStatusCache;
-            instance.mMetaCache = metaCache;
-            instance.mIsGluonMode = isGluonMode;
-            instance.mWorkspaceWindow = workspaceWindow;
-            instance.mViewHost = viewHost;
-            instance.mWorkspaceOperationsMonitor = workspaceOperationsMonitor;
-            instance.mPendingChangesUpdater = pendingChangesUpdater;
-            instance.mSaveAssets = saveAssets;
-            instance.mGuiMessage = guiMessage;
-            instance.mMergeViewLauncher = mergeViewLauncher;
-            instance.mGluonViewSwitcher = gluonViewSwitcher;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.AddControlConsumingEnterKey(CHECKIN_TEXTAREA_NAME);
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
+            List<PlasticTableCell> result = new List<PlasticTableCell>();
+
+            foreach (string path in paths)
+            {
+                if (MetaPath.IsMetaPath(path))
+                    continue;
+
+                string label = WorkspacePath.GetWorkspaceRelativePath(wkInfo.ClientPath, path);
+
+                if (metaCache.HasMeta(path))
+                    label = string.Concat(label, UnityConstants.TREEVIEW_META_LABEL);
+
+                result.Add(new PlasticTableCell()
+                {
+                    MainText = label,
+                    Icon = Directory.Exists(path) ?
+                        Images.GetFolderIcon() :
+                        Images.GetFileIcon(path),
+                    OverlayIcon = DrawAssetOverlayIcon.GetOverlayIcon(
+                        assetStatusCache.GetStatus(path))
+                });
+            }
+
+            return result;
         }
+
+        static Label CreateTitle(string text)
+        {
+            Label result = new Label(text);
+            result.style.unityFontStyleAndWeight = FontStyle.Bold;
+            result.style.fontSize = UnityStyles.MODAL_FONT_SIZE;
+            result.style.color = UnityStyles.Colors.TreeLabel;
+            result.style.marginBottom = ControlBuilder.Margin.DEFAULT;
+
+            return result;
+        }
+
+        Label mCommentTitleLabel;
+        TextField mCommentField;
+        Label mFilesTitleLabel;
+        ListView mFileList;
+        Button mCheckinButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
+
+        List<PlasticTableCell> mFileListCells;
+
+        bool mbIsRunningCheckin;
+        bool mbIsCheckinTrackEventSent;
+        bool mbIsCancelTrackEventSent;
 
         WorkspaceInfo mWkInfo;
         List<string> mPaths;
         IAssetStatusCache mAssetStatusCache;
         MetaCache mMetaCache;
-        bool mIsGluonMode;
-        string mComment;
-
-        bool mIsRunningCheckin;
-        Vector2 mFileListScrollPosition;
-
-        // IMGUI evaluates every frame, need to make sure feature tracks get sent only once
-        bool mSentCheckinTrackEvent = false;
-        bool mSentCancelTrackEvent = false;
-
+        bool mbIsGluonMode;
         IWorkspaceWindow mWorkspaceWindow;
+        ViewHost mViewHost;
         WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;
         IPendingChangesUpdater mPendingChangesUpdater;
         ISaveAssets mSaveAssets;
-        ViewHost mViewHost;
+        GuiMessage.IGuiMessage mGuiMessage;
         IMergeViewLauncher mMergeViewLauncher;
         IGluonViewSwitcher mGluonViewSwitcher;
-        GuiMessage.IGuiMessage mGuiMessage;
 
-        const string CHECKIN_TEXTAREA_NAME = "checkin_textarea";
-
-        Vector2 mScrollPosition;
-
-        class MetaCache
-        {
-            internal bool HasMeta(string path)
-            {
-                return mCache.Contains(MetaPath.GetMetaPath(path));
-            }
-
-            internal List<string> GetExistingMeta(List<string> paths)
-            {
-                List<string> result = new List<string>();
-
-                foreach (string path in paths)
-                {
-                    string metaPath = MetaPath.GetMetaPath(path);
-
-                    if (!mCache.Contains(metaPath))
-                        continue;
-
-                    result.Add(metaPath);
-                }
-
-                return result;
-            }
-
-            internal void Build(List<string> paths)
-            {
-                HashSet<string> indexedKeys = BuildIndexedKeys(paths);
-
-                for (int i = paths.Count - 1; i >= 0; i--)
-                {
-                    string currentPath = paths[i];
-
-                    if (!MetaPath.IsMetaPath(currentPath))
-                        continue;
-
-                    string realPath = MetaPath.GetPathFromMetaPath(currentPath);
-
-                    if (!indexedKeys.Contains(realPath))
-                        continue;
-
-                    // found foo.c and foo.c.meta
-                    // with the same chage types - move .meta to cache
-                    mCache.Add(currentPath);
-                    paths.RemoveAt(i);
-                }
-            }
-
-            static HashSet<string> BuildIndexedKeys(List<string> paths)
-            {
-                HashSet<string> result = new HashSet<string>();
-
-                foreach (string path in paths)
-                {
-                    if (MetaPath.IsMetaPath(path))
-                        continue;
-
-                    result.Add(path);
-                }
-
-                return result;
-            }
-
-            HashSet<string> mCache = new HashSet<string>();
-        }
+        const float DIALOG_WIDTH = 700f;
+        const float DIALOG_HEIGHT = 450f;
+        const float DIALOG_MIN_WIDTH = 520f;
+        const float DIALOG_MIN_HEIGHT = 370f;
+        const float COMMENT_HEIGHT = 120f;
     }
 }

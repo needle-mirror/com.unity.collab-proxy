@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
+using Codice.Client.Common;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.Help.Actions;
@@ -14,17 +17,32 @@ using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
 
 namespace Unity.PlasticSCM.Editor.Views.Locks
 {
     internal sealed class LocksTab :
         IRefreshableView,
+        FillLocksTable.IShowContentView,
+        FillLocksTable.ILocksList,
         ILockMenuOperations,
         IGetFilter
     {
-        internal LocksListView Table { get { return mLocksListView; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
+        internal PlasticTable<LockInfo> Table { get { return mTable; } }
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarButton ReleaseButton { get { return mReleaseButton; } }
+        internal ToolbarButton RemoveButton { get { return mRemoveButton; } }
+        internal ToolbarButton ConfigureLockRulesButton
+        {
+            get { return mConfigureLockRulesButton; }
+        }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
 
-        internal ILockMenuOperations Operations { get { return this; } }
+        internal VisualElement Root { get { return mRoot; } }
 
         internal LocksTab(
             WorkspaceInfo wkInfo,
@@ -39,78 +57,95 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
             mParentWindow = parentWindow;
             mProgressControls = new ProgressControlsForViews();
 
-            BuildComponents(wkInfo, mRepSpec);
+            mMenu = new LocksViewMenu(this);
 
-            mFillLocksTable = new FillLocksTable(this, mLocksListView);
+            BuildComponents(wkInfo.ClientPath, mRepSpec);
 
-            ((IRefreshableView) this).Refresh();
+            mFillLocksTable = new FillLocksTable(this, this);
+
+            Refresh();
         }
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mTable.OnDisable();
 
-            mLocksListView.OnDisable();
+            UnRegisterEvents();
         }
 
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
 
-            if (mConfigureLockRulesButtonClicked)
-            {
-                OpenConfigureLockRulesPage.Run(mRepSpec.Server);
-                mConfigureLockRulesButtonClicked = false;
-            }
+            UpdateProgressOverlay();
         }
 
-        internal void OnGUI()
+        internal void SetOpenConfigureLockRulesPageForTesting(
+            Action<string> openConfigureLockRulesPage)
         {
-            DoActionsToolbar(
-                mProgressControls,
-                mSearchField,
-                mLocksListView,
-                this,
-                mIsReleaseLocksButtonEnabled,
-                mIsRemoveLocksButtonEnabled,
-                this);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            DoLocksArea(
-                mLocksListView,
-                mProgressControls.IsOperationRunning());
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+            mOpenConfigureLockRulesPage = openConfigureLockRulesPage;
         }
 
         void IRefreshableView.Refresh()
         {
-            mFillLocksTable.FillTable(
-                mRepSpec,
-                mLocksListView,
-                mProgressControls);
+            Refresh();
+        }
 
-            if (mAssetStatusCache != null)
-                mAssetStatusCache.ClearLocks();
+        void FillLocksTable.ILocksList.Fill(LockInfoList lockInfoList, Filter filter)
+        {
+            mbIsShowingLoadError = false;
+
+            ((IPlasticTable<LockInfo>)mTable).FillEntriesAndSelectRows(
+                lockInfoList.GetLocks(), null, filter.FilterString);
+
+            lockInfoList.Filter(filter);
+        }
+
+        void FillLocksTable.IShowContentView.ShowContentPanel()
+        {
+            mEmptyStatePanel.UpdateContent(string.Empty);
+
+            UpdateContentVisibility();
+        }
+
+        void FillLocksTable.IShowContentView.ShowEmptyStatePanel(string explanationText)
+        {
+            mEmptyStatePanel.UpdateContent(
+                explanationText,
+                multiLinkLabelData: string.IsNullOrEmpty(mFilterEntry.GetText()) ?
+                    BuildTutorialLink() : null);
+
+            UpdateContentVisibility();
+        }
+
+        void FillLocksTable.IShowContentView.ShowErrorPanel(string errorText)
+        {
+            Debug.LogErrorFormat(
+                PlasticLocalization.Name.LoadLocksErrorExplanation.GetString(),
+                errorText);
+
+            mbIsShowingLoadError = true;
+
+            ((IPlasticTable<LockInfo>)mTable).FillEntriesAndSelectRows(
+                new List<LockInfo>(), null, mFilterEntry.GetText());
+
+            mEmptyStatePanel.UpdateContent(
+                PlasticLocalization.Name.LoadLocksError.GetString(),
+                multiLinkLabelData: BuildTutorialLink());
+
+            UpdateContentVisibility();
         }
 
         List<LockInfo.LockStatus> ILockMenuOperations.GetSelectedLocksStatus()
         {
-            return mLocksListView.GetSelectedLocks().
+            return mTable.GetSelectedRows().
                 Select(lockInfo => lockInfo.Status).ToList();
         }
 
@@ -118,7 +153,7 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
         {
             LockOperations.ReleaseLocks(
                 mRepSpec,
-                mLocksListView.GetSelectedLocks(),
+                mTable.GetSelectedRows(),
                 this,
                 mRefreshView,
                 mProgressControls,
@@ -129,7 +164,7 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
         {
             LockOperations.RemoveLocks(
                 mRepSpec,
-                mLocksListView.GetSelectedLocks(),
+                mTable.GetSelectedRows(),
                 this,
                 mRefreshView,
                 mProgressControls,
@@ -138,164 +173,219 @@ namespace Unity.PlasticSCM.Editor.Views.Locks
 
         Filter IGetFilter.Get()
         {
-            return new Filter(mLocksListView.searchString);
+            return new Filter(mFilterEntry.GetText());
         }
 
         void IGetFilter.Clear()
         {
-            // Not used by the Plugin, needed for the Reset filters button
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
+        void Refresh()
         {
-            mLocksListView.SetFocusAndEnsureSelectedItem();
+            mFillLocksTable.FillTable(mRepSpec, this, mProgressControls);
+
+            if (mAssetStatusCache != null)
+                mAssetStatusCache.ClearLocks();
         }
 
-        void OnSelectionChanged()
+        void RegisterEvents()
+        {
+            mTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+
+            mFilterEntry.RegisterEvents();
+        }
+
+        void UnRegisterEvents()
+        {
+            mTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+
+            mFilterEntry.UnRegisterEvents();
+        }
+
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
+        {
+            UpdateButtonsState();
+        }
+
+        void OnTableItemsChanged(IEnumerable<LockInfo> rows)
+        {
+            if (!mbIsShowingLoadError)
+                mFillLocksTable.ShowContentOrEmptyStatePanel(rows);
+
+            UpdateButtonsState();
+        }
+
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            if (mTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            if (mTable.GetSelectedRowsCount() == 0)
+                return;
+
+            ProcessDataGridEvent.ContextRequested(mTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void UpdateButtonsState()
         {
             LockMenuOperations operations = LockMenuUpdater.GetAvailableMenuOperations(
                 ((ILockMenuOperations)this).GetSelectedLocksStatus());
 
-            mIsReleaseLocksButtonEnabled = operations.HasFlag(
-                LockMenuOperations.Release);
-            mIsRemoveLocksButtonEnabled = operations.HasFlag(
-                LockMenuOperations.Remove);
+            mReleaseButton.SetEnabled(operations.HasFlag(LockMenuOperations.Release));
+            mRemoveButton.SetEnabled(operations.HasFlag(LockMenuOperations.Remove));
         }
 
-        void OnItemsChanged(IEnumerable<LockInfo> items)
+        void UpdateContentVisibility()
         {
-            mFillLocksTable.ShowContentOrEmptyStatePanel(items);
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
         }
 
-        void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            SearchField searchField,
-            LocksListView locksListView,
-            ILockMenuOperations lockMenuOperations,
-            bool isReleaseLocksButtonEnabled,
-            bool isRemoveLocksButtonEnabled,
-            IRefreshableView view)
+        void UpdateProgressOverlay()
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
 
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
+            mTable.SetEnabled(!bIsOperationRunning);
 
-            DoReleaseLocksButton(
-                lockMenuOperations,
-                isReleaseLocksButtonEnabled);
-
-            DoRemoveLocksButton(
-                lockMenuOperations,
-                isRemoveLocksButtonEnabled);
-
-            GUILayout.FlexibleSpace();
-
-            mConfigureLockRulesButtonClicked = DoConfigureLockRulesButton();
-
-            GUILayout.Space(2);
-
-            DrawSearchField.For(
-                searchField,
-                locksListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            EditorGUILayout.EndHorizontal();
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
         }
 
-        static void DoLocksArea(
-            LocksListView locksListView,
-            bool isOperationRunning)
+        void BuildComponents(string wkPath, RepositorySpec repSpec)
         {
-            GUI.enabled = !isOperationRunning;
+            mTable = new PlasticTable<LockInfo>(
+                LocksTableDefinition.BuildColumns(),
+                LocksTableDefinition.BuildCellRenderFunction(
+                    wkPath, repSpec, () => mTable.RefreshRows()),
+                LocksTableDefinition.GetRowKey,
+                LocksTableDefinition.BuildColumnComparers(repSpec),
+                LocksTableDefinition.BuildFilterFunction(repSpec),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: LocksTableDefinition.DATE_MODIFIED_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.LOCKS_TABLE_NAME,
+                legacySettingsName: UnityConstants.LOCKS_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    LocksTableDefinition.BuildLegacyColumnNamesByIndex(),
+                defaultSelectionFunc: row => true,
+                afterItemsChangedAction: OnTableItemsChanged);
 
-            var rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
 
-            locksListView.OnGUI(rect);
+            mProgressOverlay = new ViewProgressOverlay();
 
-            GUI.enabled = true;
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<LockInfo>(mTable, mRoot);
+
+            mRoot.Add(BuildToolbar());
+            mRoot.Add(content);
+
+            RegisterEvents();
         }
 
-        static void DoReleaseLocksButton(
-            ILockMenuOperations lockMenuOperations,
-            bool isEnabled)
+        VisualElement BuildToolbar()
         {
-            GUI.enabled = isEnabled;
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
 
-            if (GUILayout.Button(new GUIContent(
-                    PlasticLocalization.Name.ReleaseLocksButton.GetString(),
-                    PlasticLocalization.Name.ReleaseLocksButtonTooltip.GetString()),
-                    EditorStyles.toolbarButton))
-            {
-                lockMenuOperations.ReleaseLocks();
-            }
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                Refresh);
 
-            GUI.enabled = true;
+            mReleaseButton = ControlBuilder.Toolbar.CreateButton(
+                PlasticLocalization.Name.ReleaseLocksButton.GetString(),
+                ((ILockMenuOperations)this).ReleaseLocks);
+            mReleaseButton.tooltip =
+                PlasticLocalization.Name.ReleaseLocksButtonTooltip.GetString();
+            mReleaseButton.SetEnabled(false);
+
+            mRemoveButton = ControlBuilder.Toolbar.CreateButton(
+                PlasticLocalization.Name.RemoveLocksButton.GetString(),
+                ((ILockMenuOperations)this).RemoveLocks);
+            mRemoveButton.tooltip =
+                PlasticLocalization.Name.RemoveLocksButtonTooltip.GetString();
+            mRemoveButton.SetEnabled(false);
+
+            ToolbarSpacer flexibleSpacer = new ToolbarSpacer();
+            flexibleSpacer.style.flexGrow = 1;
+
+            mConfigureLockRulesButton = ControlBuilder.Toolbar.CreateButton(
+                PlasticLocalization.Name.ConfigureLockRules.GetString(),
+                () => mOpenConfigureLockRulesPage(mRepSpec.Server));
+
+            ToolbarSpacer searchFieldSpacer = new ToolbarSpacer();
+            searchFieldSpacer.style.width = SEARCH_FIELD_SPACING;
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mReleaseButton);
+            toolbar.Add(mRemoveButton);
+            toolbar.Add(flexibleSpacer);
+            toolbar.Add(mConfigureLockRulesButton);
+            toolbar.Add(searchFieldSpacer);
+            toolbar.Add(mFilterEntry.SearchField);
+
+            return toolbar;
         }
 
-        static void DoRemoveLocksButton(
-            ILockMenuOperations lockMenuOperations,
-            bool isEnabled)
+        static MultiLinkLabelData BuildTutorialLink()
         {
-            GUI.enabled = isEnabled;
-
-            if (GUILayout.Button(new GUIContent(
-                    PlasticLocalization.Name.RemoveLocksButton.GetString(),
-                    PlasticLocalization.Name.RemoveLocksButtonTooltip.GetString()),
-                    EditorStyles.toolbarButton))
-            {
-                lockMenuOperations.RemoveLocks();
-            }
-
-            GUI.enabled = true;
+            return new MultiLinkLabelData(
+                PlasticLocalization.Name.LocksTutorialLabel.GetString(),
+                new List<string> { PlasticLocalization.Name.LocksTutorialButton.GetString() },
+                new List<Action> { () => Codice.Utils.OpenBrowser.TryOpen(LOCKS_TUTORIAL_LINK) });
         }
 
-        bool DoConfigureLockRulesButton()
-        {
-            return GUILayout.Button(PlasticLocalization.Name.
-                    ConfigureLockRules.GetString(),
-                    EditorStyles.toolbarButton);
-        }
+        Action<string> mOpenConfigureLockRulesPage = OpenConfigureLockRulesPage.Run;
+        bool mbIsShowingLoadError;
+        PlasticTable<LockInfo> mTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        ToolbarButton mReleaseButton;
+        ToolbarButton mRemoveButton;
+        ToolbarButton mConfigureLockRulesButton;
+        FilterEntry<LockInfo> mFilterEntry;
 
-        void BuildComponents(
-            WorkspaceInfo wkInfo,
-            RepositorySpec repSpec)
-        {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
-
-            mLocksListView = new LocksListView(
-                wkInfo,
-                repSpec,
-                LocksListHeaderState.GetDefault(),
-                LocksListHeaderState.GetColumnNames(),
-                new LocksViewMenu(this),
-                OnSelectionChanged,
-                OnItemsChanged,
-                mParentWindow.Repaint);
-
-            mLocksListView.Reload();
-        }
-
-        bool mIsReleaseLocksButtonEnabled;
-        bool mIsRemoveLocksButtonEnabled;
-        bool mConfigureLockRulesButtonClicked;
-
-        SearchField mSearchField;
-        LocksListView mLocksListView;
-
-        readonly ProgressControlsForViews mProgressControls;
+        readonly LocksViewMenu mMenu;
         readonly FillLocksTable mFillLocksTable;
+        readonly ProgressControlsForViews mProgressControls;
         readonly IGetUVCSWindow mParentWindow;
         readonly IRefreshView mRefreshView;
         readonly RepositorySpec mRepSpec;
         readonly IAssetStatusCache mAssetStatusCache;
+
+        const int SEARCH_FIELD_SPACING = 2;
+        const string LOCKS_TUTORIAL_LINK =
+            "https://learn.unity.com/tutorial/6650a6abedbc2a2ccccb05a4";
     }
 }

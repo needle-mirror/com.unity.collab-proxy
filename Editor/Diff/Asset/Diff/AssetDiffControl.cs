@@ -10,6 +10,7 @@ using PlasticGui;
 using Unity.PlasticSCM.Editor.Diff.Asset.Diff.Meta;
 using Unity.PlasticSCM.Editor.Diff.Asset.Common.Property;
 using Unity.PlasticSCM.Editor.Diff.Asset.Diff.Property;
+using Unity.PlasticSCM.Editor.Diff.Asset.Diff.ScriptableSingletonFile;
 using Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject;
 using Unity.PlasticSCM.Editor.Diff.Asset.Diff.Filtering;
 using Unity.PlasticSCM.Editor.Diff.Asset.Diff.Search;
@@ -22,11 +23,14 @@ using UnityEngine.UIElements;
 using XDiffGui;
 
 using Unity.PlasticSCM.Editor.Diff.Asset.Common;
+using Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject;
 
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
 {
     internal class AssetDiffControl : VisualElement, IBigFilePanelListener
     {
+        internal IReadOnlyList<ObjectDiff> ObjectDiffs => mObjectDiffs;
+
         internal AssetDiffControl(
             IBigFileDownloader bigFileDownloader,
             IBigFileChecker bigFileChecker,
@@ -113,24 +117,23 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
                 ? SnapshotExpansionState()
                 : null;
 
-            bool isMetaDiff = MetaPath.IsMetaPath(leftFile);
+            SerializedFileKind fileKind = GetFileKind(
+                leftFile, rightFile, out string singletonClassName);
 
-            mObjectDiffs = isMetaDiff ?
-                    MetaFileDiffs.BuildDiffData(leftFile, rightFile) :
-                    UnityObjectDiffs.BuildDiffData(leftFile, rightFile);
+            mObjectDiffs = BuildObjectDiffs(leftFile, rightFile, fileKind, singletonClassName);
 
             UpdateDataLossBanner(mObjectDiffs);
 
             ApplyExpansionState(previousCache);
 
-            UpdateAvailableFilters(isMetaDiff);
+            UpdateAvailableFilters(fileKind != SerializedFileKind.UnityObject);
 
             RebuildVisibleRows();
         }
 
-        void UpdateAvailableFilters(bool isMetaDiff)
+        void UpdateAvailableFilters(bool isYamlDiff)
         {
-            if (isMetaDiff)
+            if (isYamlDiff)
             {
                 mDiffToolbarPanel.UpdateAvailableFilters(null, null, show: false);
                 return;
@@ -140,6 +143,39 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
                 ObjectDiffOptions.ExtractGameObjects(mObjectDiffs, GetGameObjectIcon),
                 ObjectDiffOptions.ExtractTypes(mObjectDiffs, GetIconForObject),
                 show: true);
+        }
+
+        static SerializedFileKind GetFileKind(
+            string leftFile, string rightFile, out string singletonClassName)
+        {
+            SerializedFileKind leftKind = SerializedFileType.GetKind(
+                leftFile, out singletonClassName);
+
+            if (leftKind != SerializedFileKind.UnityObject)
+                return leftKind;
+
+            return SerializedFileType.TryGetScriptableSingletonClassName(
+                    rightFile, out singletonClassName)
+                ? SerializedFileKind.ScriptableSingleton
+                : SerializedFileKind.UnityObject;
+        }
+
+        static List<ObjectDiff> BuildObjectDiffs(
+            string leftFile,
+            string rightFile,
+            SerializedFileKind fileKind,
+            string singletonClassName)
+        {
+            switch (fileKind)
+            {
+                case SerializedFileKind.Meta:
+                    return MetaFileDiffs.BuildDiffData(leftFile, rightFile);
+                case SerializedFileKind.ScriptableSingleton:
+                    return ScriptableSingletonDiffs.BuildDiffData(
+                        leftFile, rightFile, singletonClassName);
+                default:
+                    return UnityObjectDiffs.BuildDiffData(leftFile, rightFile);
+            }
         }
 
         static UnityEngine.Texture GetGameObjectIcon(ObjectDiff diff)

@@ -1,12 +1,14 @@
 using UnityEditor;
+using UnityEngine.UIElements;
 
 using PlasticGui.WorkspaceWindow.Merge;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 using Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts;
 using UnityEngine;
 
 namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 {
-    internal class MergeViewMenu
+    internal class MergeViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu
         {
@@ -32,7 +34,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             mIsShelvesetMerge = isShelvesetMerge;
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             SelectedMergeChangesGroupInfo selectedGroupInfo =
                 mMergeViewMenuOperations.GetSelectedMergeChangesGroupInfo();
@@ -42,11 +44,11 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 
             if (selectedGroupInfo.IsDirectoryConflictsSelection)
             {
-                GetMergeViewDirectoryConflictMenu().Popup();
+                GetMergeViewDirectoryConflictMenu().Populate(menu);
                 return;
             }
 
-            GetMergeViewFileConflictMenu().Popup();
+            GetMergeViewFileConflictMenu().Populate(menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)
@@ -60,10 +62,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             if (selectedGroupInfo.IsDirectoryConflictsSelection)
                 return false;
 
-            if (mMergeViewFileConflictMenu == null)
-                return false;
-
-            return mMergeViewFileConflictMenu.ProcessKeyActionIfNeeded(e);
+            return GetMergeViewFileConflictMenu().ProcessKeyActionIfNeeded(e);
         }
 
         MergeViewFileConflictMenu GetMergeViewFileConflictMenu()

@@ -1,144 +1,149 @@
 using System;
+using System.Collections.Generic;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
-using Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations;
 using Unity.PlasticSCM.Editor.UI;
 
 namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow
 {
     internal class UncontrolledPopupWindow : PopupWindowContent
     {
+        internal interface IOperations
+        {
+            void ShowUVCSWindow();
+            void HideUVCSToolbarButton();
+            void ShowUVCSSettings();
+            void OpenUVCSLandingPageInBrowser();
+        }
+
+        internal MenuItemPanel UseUnityVersionControlMenuItem
+        {
+            get { return mUseUnityVersionControlMenuItem; }
+        }
+        internal MenuItemPanel HideVersionControlToolbarMenuItem
+        {
+            get { return mHideVersionControlToolbarMenuItem; }
+        }
+        internal MenuItemPanel SettingsMenuItem
+        {
+            get { return mSettingsMenuItem; }
+        }
+        internal MenuItemPanel LearnMoreMenuItem
+        {
+            get { return mLearnMoreMenuItem; }
+        }
+
         internal UncontrolledPopupWindow(
-            UncontrolledPopupOperations operations,
-            Action repaintToolbar,
-            Vector2 size)
+            IOperations operations,
+            Action repaintToolbar)
         {
             mOperations = operations;
             mRepaintToolbar = repaintToolbar;
-            mSize = size;
+
+            BuildComponents(
+                out mContent,
+                out mUseUnityVersionControlMenuItem,
+                out mHideVersionControlToolbarMenuItem,
+                out mSettingsMenuItem,
+                out mLearnMoreMenuItem);
+
+            mMenuItems = new List<MenuItemPanel>
+            {
+                mUseUnityVersionControlMenuItem,
+                mHideVersionControlToolbarMenuItem,
+                mSettingsMenuItem,
+                mLearnMoreMenuItem,
+            };
         }
 
         public override Vector2 GetWindowSize()
         {
-            return mSize;
+            return new Vector2(
+                POPUP_WIDTH,
+                TOP_PADDING +
+                MenuItemPanel.HEIGHT * mMenuItems.Count +
+                DelimiterPanel.HEIGHT * DELIMITERS_COUNT);
+        }
+
+        public override void OnOpen()
+        {
+            mContent.RegisterCallback<AttachToPanelEvent>(Content_AttachedToPanel);
+
+            editorWindow.rootVisualElement.Add(mContent);
+
+            foreach (MenuItemPanel menuItem in mMenuItems)
+                menuItem.RegisterEvents();
         }
 
         public override void OnClose()
         {
-            RepaintToolbar();
-        }
+            mContent.UnregisterCallback<AttachToPanelEvent>(Content_AttachedToPanel);
 
-        void RepaintToolbar()
-        {
-            if (mRepaintToolbar == null)
-                return;
+            if (mKeyDownTarget != null)
+            {
+                mKeyDownTarget.UnregisterCallback<KeyDownEvent>(
+                    OnKeyDown, TrickleDown.TrickleDown);
+                mKeyDownTarget = null;
+            }
+
+            foreach (MenuItemPanel menuItem in mMenuItems)
+                menuItem.UnRegisterEvents();
+
+            mContent.RemoveFromHierarchy();
 
             mRepaintToolbar();
         }
 
         public override void OnGUI(Rect rect)
         {
-            if (Keyboard.IsKeyPressed(Event.current, KeyCode.Escape))
-            {
-                editorWindow.Close();
-                return;
-            }
-
 #if UNITY_EDITOR_WIN && !UNITY_6000_3_OR_NEWER
-            // Workaround for Unity 6.0-6.2 on Windows: close popup if mouse goes above toolbar
             if (ToolbarMouseBoundary.IsAboveToolbar(rect, Event.current.mousePosition))
             {
                 editorWindow.Close();
                 return;
             }
+
+            editorWindow.Repaint();
 #endif
+        }
 
-            GUILayout.Space(1);
+        void Content_AttachedToPanel(AttachToPanelEvent e)
+        {
+            mKeyDownTarget = e.destinationPanel.visualTree;
+            mKeyDownTarget.RegisterCallback<KeyDownEvent>(
+                OnKeyDown, TrickleDown.TrickleDown);
+        }
 
-            Rect useVersionControlRect;
-
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.UseUnityVersionControl.GetString(),
-                    null,
-                    null,
-                    out useVersionControlRect))
-            {
-                ExecuteAndClosePopup(mOperations.ShowUVCSWindow);
+        void OnKeyDown(KeyDownEvent e)
+        {
+            if (e.keyCode != KeyCode.Escape)
                 return;
-            }
 
-            Rect hideVersionControlRect;
+            editorWindow.Close();
+        }
 
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.HideVersionControlToolbar.GetString(),
-                    Images.GetHideVersionControlIcon(),
-                    null,
-                    out hideVersionControlRect))
-            {
-                ExecuteAndClosePopup(mOperations.HideUVCSToolbarButton);
-                return;
-            }
+        void ShowUVCSWindow()
+        {
+            ExecuteAndClosePopup(mOperations.ShowUVCSWindow);
+        }
 
-            Rect delimiterRect = new Rect(
-                hideVersionControlRect.x,
-                hideVersionControlRect.y + hideVersionControlRect.height,
-                hideVersionControlRect.width,
-                PopupWindowDrawing.DELIMITER_HEIGHT);
+        void HideUVCSToolbarButton()
+        {
+            ExecuteAndClosePopup(mOperations.HideUVCSToolbarButton);
+        }
 
-            PopupWindowDrawing.DrawDelimiterRect(
-                delimiterRect,
-                UnityStyles.Colors.SplitLineColor);
+        void ShowUVCSSettings()
+        {
+            ExecuteAndClosePopup(mOperations.ShowUVCSSettings);
+        }
 
-            Rect settingsRect;
-
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.Settings.GetString(),
-                    Images.GetSettingsIcon(),
-                    null,
-                    out settingsRect))
-            {
-                ExecuteAndClosePopup(mOperations.ShowUVCSSettings);
-                return;
-            }
-
-            Rect settingsDelimiteRect = new Rect(
-                settingsRect.x,
-                settingsRect.y + settingsRect.height,
-                settingsRect.width,
-                PopupWindowDrawing.DELIMITER_HEIGHT);
-
-            PopupWindowDrawing.DrawDelimiterRect(
-                settingsDelimiteRect,
-                UnityStyles.Colors.SplitLineColor);
-
-            Rect learnMoreRect;
-
-            if (PopupWindowDrawing.DrawMenuItem(
-                    PlasticLocalization.Name.LearnMoreAboutUnityVersionControl.GetString(),
-                    null,
-                    null,
-                    out learnMoreRect))
-            {
-                ExecuteAndClosePopup(mOperations.OpenUVCSLandingPageInBrowser);
-                return;
-            }
-
-            mLastHoveredIndex = PopupWindowDrawing.RepaintWhenHoveredMenuItemChanged(
-                Repaint,
-                mLastHoveredIndex,
-                useVersionControlRect,
-                hideVersionControlRect,
-                settingsRect,
-                learnMoreRect);
-
-#if UNITY_EDITOR_WIN && !UNITY_6000_3_OR_NEWER
-            // Request continuous repaint to track mouse position even outside popup rect
-            if (editorWindow != null)
-                editorWindow.Repaint();
-#endif
+        void OpenUVCSLandingPageInBrowser()
+        {
+            ExecuteAndClosePopup(mOperations.OpenUVCSLandingPageInBrowser);
         }
 
         void ExecuteAndClosePopup(Action action)
@@ -147,18 +152,62 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow
             EditorDispatcher.Dispatch(action);
         }
 
-        void Repaint()
+        void BuildComponents(
+            out VisualElement content,
+            out MenuItemPanel useUnityVersionControlMenuItem,
+            out MenuItemPanel hideVersionControlToolbarMenuItem,
+            out MenuItemPanel settingsMenuItem,
+            out MenuItemPanel learnMoreMenuItem)
         {
-            if (editorWindow == null)
-                return;
+            useUnityVersionControlMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.UseUnityVersionControl.GetString(),
+                null,
+                null,
+                ShowUVCSWindow);
 
-            editorWindow.Repaint();
+            hideVersionControlToolbarMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.HideVersionControlToolbar.GetString(),
+                Images.GetHideVersionControlIcon(),
+                null,
+                HideUVCSToolbarButton);
+
+            settingsMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.Settings.GetString(),
+                Images.GetSettingsIcon(),
+                null,
+                ShowUVCSSettings);
+
+            learnMoreMenuItem = new MenuItemPanel(
+                PlasticLocalization.Name.LearnMoreAboutUnityVersionControl.GetString(),
+                null,
+                null,
+                OpenUVCSLandingPageInBrowser);
+
+            content = new VisualElement();
+            content.style.flexGrow = 1;
+            content.style.paddingTop = TOP_PADDING;
+            content.Add(useUnityVersionControlMenuItem);
+            content.Add(hideVersionControlToolbarMenuItem);
+            content.Add(new DelimiterPanel());
+            content.Add(settingsMenuItem);
+            content.Add(new DelimiterPanel());
+            content.Add(learnMoreMenuItem);
         }
 
-        readonly Action mRepaintToolbar;
-        readonly UncontrolledPopupOperations mOperations;
-        readonly Vector2 mSize;
+        VisualElement mKeyDownTarget;
 
-        int mLastHoveredIndex = -1;
+        readonly VisualElement mContent;
+        readonly MenuItemPanel mUseUnityVersionControlMenuItem;
+        readonly MenuItemPanel mHideVersionControlToolbarMenuItem;
+        readonly MenuItemPanel mSettingsMenuItem;
+        readonly MenuItemPanel mLearnMoreMenuItem;
+        readonly List<MenuItemPanel> mMenuItems;
+
+        readonly IOperations mOperations;
+        readonly Action mRepaintToolbar;
+
+        const float POPUP_WIDTH = 285;
+        const int DELIMITERS_COUNT = 2;
+        const int TOP_PADDING = 1;
     }
 }

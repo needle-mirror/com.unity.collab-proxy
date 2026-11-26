@@ -12,6 +12,8 @@ namespace Unity.PlasticSCM.Editor.Views.Diff
 {
     internal class UnityDiffTree
     {
+        internal IPlasticTree InnerTree { get { return mInnerTree; } }
+
         internal UnityDiffTree()
         {
             mInnerTree = new DiffTree();

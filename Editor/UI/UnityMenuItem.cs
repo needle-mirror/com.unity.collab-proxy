@@ -1,4 +1,6 @@
-﻿namespace Unity.PlasticSCM.Editor.UI
+﻿using Codice.Utils;
+
+namespace Unity.PlasticSCM.Editor.UI
 {
     internal static class UnityMenuItem
     {
@@ -15,7 +17,17 @@
             return menuName.Replace(SEPARATOR, ESCAPED_SEPARATOR);
         }
 
+        internal static string EscapedAmpersand(string menuName)
+        {
+            if (!PlatformIdentifier.IsWindows())
+                return menuName;
+
+            return menuName.Replace(AMPERSAND, ESCAPED_AMPERSAND);
+        }
+
         const string SEPARATOR = "/";
         const string ESCAPED_SEPARATOR = "\u200A\u2215\u200A";
+        const string AMPERSAND = "&";
+        const string ESCAPED_AMPERSAND = "&&";
     }
 }

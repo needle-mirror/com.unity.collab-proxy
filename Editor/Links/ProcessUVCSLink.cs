@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Threading.Tasks;
 
 using UnityEngine;
@@ -7,6 +6,7 @@ using UnityEngine;
 using Codice.CM.Common;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.Api;
+using Unity.PlasticSCM.Editor.AssetUtils;
 
 namespace Unity.PlasticSCM.Editor.Links
 {
@@ -111,7 +111,8 @@ namespace Unity.PlasticSCM.Editor.Links
                     LogIfFaulted(api.ShowShelvesView(wkInfo, shelveId));
                     return;
                 case ENTITY_HISTORY:
-                    LogIfFaulted(api.ShowFileHistory(wkInfo, GetFullPath(entityValue)));
+                    LogIfFaulted(api.ShowFileHistory(
+                        wkInfo, AssetsPath.GetFullPath.ForPath(entityValue)));
                     return;
                 default:
                     LogMalformedLink(linkPath);
@@ -200,13 +201,6 @@ namespace Unity.PlasticSCM.Editor.Links
         {
             return Enum.TryParse(value, out viewType)
                 && Enum.IsDefined(typeof(ViewType), viewType);
-        }
-
-        static string GetFullPath(string projectRelativePath)
-        {
-            string projectPath = Path.GetDirectoryName(ApplicationDataPath.Get());
-
-            return Path.GetFullPath(Path.Combine(projectPath, projectRelativePath));
         }
 
         static string[] SplitOnce(string value)

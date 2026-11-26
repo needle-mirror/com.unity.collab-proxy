@@ -27,7 +27,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
             MergeSolvedFileConflicts.CurrentConflict currentConflict,
             MergeChangeInfo changeInfo)
         {
-            if (changeInfo == null)
+            if (changeInfo == null || changeInfo.IsXLink())
                 return false;
 
             return currentConflict.MountId.Equals(changeInfo.GetMount().Id)

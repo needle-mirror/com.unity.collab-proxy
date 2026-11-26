@@ -14,6 +14,7 @@ namespace Unity.PlasticSCM.Editor.UI
         internal const float EXTRA_LARGE_BUTTON_WIDTH = 130f;
 
         internal const float SEARCH_FIELD_WIDTH = 350f;
+        internal const float TOOLBAR_SEARCH_FIELD_WIDTH = SEARCH_FIELD_WIDTH / 2f;
         internal const float DIFF_PANEL_MIN_WIDTH = SEARCH_FIELD_WIDTH / 2f + 8f;
 
         internal const string TREEVIEW_META_LABEL = " +meta";
@@ -39,10 +40,10 @@ namespace Unity.PlasticSCM.Editor.UI
         internal const float DROPDOWN_ICON_Y_OFFSET = 2f;
         internal const float TREEVIEW_FOLDOUT_Y_OFFSET = 0f;
         internal const float TREEVIEW_ROW_HEIGHT = 24f;
+        internal const float UI_TOOLKIT_ROW_HEIGHT = 24f;
         internal const float TREEVIEW_ICON_SIZE = 20f;
         internal const float TREEVIEW_HEADER_CHECKBOX_Y_OFFSET = 0f;
         internal const float TREEVIEW_CHECKBOX_Y_OFFSET = 0f;
-        internal static float DIR_CONFLICT_VALIDATION_WARNING_LABEL_HEIGHT = 21f;
 
         internal const float INSPECTOR_ACTIONS_BACK_RECTANGLE_TOP_MARGIN = -2f;
 
@@ -64,6 +65,7 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal const float UVCS_WINDOW_MIN_SIZE_WIDTH = 600f;
         internal const float UVCS_WINDOW_MIN_SIZE_HEIGHT = 350f;
+        internal const long UVCS_WINDOW_CONTENT_UPDATE_INTERVAL_MS = 250;
 
         internal const int ACTIVE_TAB_UNDERLINE_HEIGHT = 1;
         internal const int SPLITTER_INDICATOR_HEIGHT = 1;
@@ -82,33 +84,62 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal const string PENDING_CHANGES_TREE_NAME = "PendingChangesTree";
         internal const string DEPENDENCIES_TREE_NAME = "DependenciesTree";
+        internal const string BROWSE_REPOSITORY_TREE_NAME = "BrowseRepositoryTree";
+        internal const string DIFF_TREE_NAME = "DiffTree";
+        internal const string MERGE_REQUESTS_TABLE_NAME = "MergeRequestsTable";
+        internal const string PENDING_MERGE_LINKS_TABLE_NAME = "PendingMergeLinksTable";
+        internal const string LABELS_TABLE_NAME = "LabelsTable";
+        internal const string BRANCHES_TABLE_NAME = "BranchesTable";
+        internal const string CHANGESETS_TABLE_NAME = "ChangesetsTable";
+        internal const string CHANGESETS_EXPLORER_TABLE_NAME = "ChangesetsExplorerTable";
+        internal const string LOCKS_TABLE_NAME = "LocksTable";
+        internal const string HISTORY_TABLE_NAME = "HistoryTable";
+        internal const string SHELVES_TABLE_NAME = "ShelvesTable";
+        internal const string PENDING_CHANGES_ERRORS_TABLE_NAME = "PendingChangesErrorsTable";
+        internal const string ERRORS_DIALOG_TABLE_NAME = "ErrorsDialogTable";
+        internal const string MERGE_TREE_NAME = "MergeTree";
+        internal const string INCOMING_CHANGES_TREE_NAME = "IncomingChangesTree";
+        internal const string REPOSITORIES_EXPLORER_TABLE_NAME = "RepositoriesExplorerTable";
+        internal const string GLUON_UPDATE_REPORT_TABLE_NAME = "GluonUpdateReportTable";
+        internal const string DEVELOPER_UPDATE_REPORT_TABLE_NAME = "DeveloperUpdateReportTable";
         internal const string PENDING_CHANGES_LEGACY_TABLE_SETTINGS_NAME =
             "{0}_PendingChangesTreeV3_{1}";
-        internal const string PENDING_CHANGES_ERRORS_TABLE_SETTINGS_NAME = "{0}_PendingChangesErrorsList{1}";
+        internal const string PENDING_CHANGES_ERRORS_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_PendingChangesErrorsList{1}";
+        internal const string GLUON_UPDATE_REPORT_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_GluonUpdateReportListV2_{1}";
+        internal const string DEVELOPER_UPDATE_REPORT_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_DeveloperUpdateReportListV2_{1}";
         internal const string GLUON_INCOMING_CHANGES_TABLE_SETTINGS_NAME = "{0}_GluonIncomingChangesTreeV2_{1}";
         internal const string GLUON_INCOMING_ERRORS_TABLE_SETTINGS_NAME = "{0}_GluonIncomingErrorsListV2_{1}";
-        internal const string GLUON_UPDATE_REPORT_TABLE_SETTINGS_NAME = "{0}_GluonUpdateReportListV2_{1}";
         internal const string DEVELOPER_INCOMING_CHANGES_TABLE_SETTINGS_NAME = "{0}_DeveloperIncomingChangesTreeV3_{1}";
         internal const string DEVELOPER_MERGE_TABLE_SETTINGS_NAME = "{0}_DeveloperMergeTreeV3_{1}";
-        internal const string DEVELOPER_UPDATE_REPORT_TABLE_SETTINGS_NAME = "{0}_DeveloperUpdateReportListV2_{1}";
-        internal const string REPOSITORIES_TABLE_SETTINGS_NAME = "{0}_RepositoriesListV2_{1}";
-        internal const string CHANGESETS_TABLE_SETTINGS_NAME = "{0}_ChangesetsListV4_{1}";
+        internal const string REPOSITORIES_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_RepositoriesListV2_{1}";
+        internal const string CHANGESETS_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_ChangesetsListV4_{1}";
         internal const string CHANGESETS_DATE_FILTER_SETTING_NAME = "{0}_ChangesetsDateFilter_{1}";
         internal const string CHANGESETS_SHOW_CHANGES_SETTING_NAME = "{0}_ShowChanges_{1}";
-        internal const string HISTORY_TABLE_SETTINGS_NAME = "{0}_HistoryListV3_{1}";
-        internal const string BRANCHES_TABLE_SETTINGS_NAME = "{0}_BranchesListV3_{1}";
+        internal const string HISTORY_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_HistoryListV3_{1}";
+        internal const string BRANCHES_LEGACY_TABLE_SETTINGS_NAME = "{0}_BranchesListV3_{1}";
         internal const string BRANCHES_DATE_FILTER_SETTING_NAME = "{0}_BranchesDateFilter_{1}";
-        internal const string LOCKS_TABLE_SETTINGS_NAME = "{0}_LocksListV3_{1}";
-        internal const string SHELVES_TABLE_SETTINGS_NAME = "{0}_ShelvesListV2_{1}";
+        internal const string LOCKS_LEGACY_TABLE_SETTINGS_NAME = "{0}_LocksListV3_{1}";
+        internal const string SHELVES_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_ShelvesListV2_{1}";
         internal const string SHELVES_OWNER_FILTER_SETTING_NAME = "{0}_ShelvesOwnerFilter_{1}";
-        internal const string LABELS_TABLE_SETTINGS_NAME = "{0}_LabelsListV2_{1}";
+        internal const string LABELS_LEGACY_TABLE_SETTINGS_NAME = "{0}_LabelsListV2_{1}";
         internal const string LABELS_DATE_FILTER_SETTING_NAME = "{0}_LabelsDateFilter_{1}";
-        internal const string BROWSE_REPOSITORY_TABLE_SETTINGS_NAME = "{0}_BrowseRepositoryList_{1}";
+        internal const string MERGE_REQUESTS_PRESET_FILTER_SETTING_NAME =
+            "{0}_MergeRequestsPresetFilter_{1}";
+        internal const string BROWSE_REPOSITORY_LEGACY_TABLE_SETTINGS_NAME =
+            "{0}_BrowseRepositoryList_{1}";
 
         internal const string CLOUD_WORKSPACES_SPLITTER_SETTINGS_NAME = "{0}_CloudWorkspacesSplitter_{1}";
         internal const string DEVELOPER_UPDATE_REPORT_SPLITTER_SETTINGS_NAME = "{0}_DeveloperUpdateReportSplitter_{1}";
         internal const string GLUON_UPDATE_REPORT_SPLITTER_SETTINGS_NAME = "{0}_GluonUpdateReportSplitter_{1}";
         internal const string PENDING_CHANGES_ERRORS_PANEL_SPLITTER_SETTINGS_NAME = "{0}_PendingChangesErrorsPanelSplitter_{1}";
+        internal const string ERRORS_DIALOG_SPLITTER_SETTINGS_NAME = "{0}_ErrorsDialogSplitter_{1}";
         internal const string GLUON_INCOMING_ERRORS_PANEL_SPLITTER_SETTINGS_NAME = "{0}_GluonIncomnigErrorsPanelSplitter_{1}";
         internal const string DIFF_SPLITTER_SETTINGS_NAME = "{0}_DiffSplitter_v2{1}";
         internal const string PROPERTIES_SPLITTER_SETTINGS_NAME = "{0}_PropertiesSplitter_{1}";
@@ -136,6 +167,8 @@ namespace Unity.PlasticSCM.Editor.UI
 
         internal const float TOOLBAR_ICON_BUTTON_WIDTH = 26f;
         internal const float TOOLBAR_DATE_FILTER_COMBO_WIDTH = 105f;
+        internal const float TOOLBAR_OWNER_FILTER_COMBO_WIDTH = 105f;
+        internal const float TOOLBAR_MERGE_REQUESTS_PRESET_COMBO_WIDTH = 140f;
 
         internal const float SCROLLBAR_WIDTH = 13f;
 
@@ -169,6 +202,8 @@ namespace Unity.PlasticSCM.Editor.UI
             internal const float COMMENT_MIN_WIDTH = 100f;
             internal const float REPOSITORY_WIDTH = 180f;
             internal const float REPOSITORY_MIN_WIDTH = 90f;
+            internal const float MERGE_REQUEST_STATUS_WIDTH = 145f;
+            internal const float MERGE_REQUEST_STATUS_MIN_WIDTH = 100f;
         }
 
         internal static class LocksColumns
@@ -197,15 +232,11 @@ namespace Unity.PlasticSCM.Editor.UI
             internal const float CREATEDBY_MIN_WIDTH = 110f;
             internal const float COMMENT_WIDTH = 300f;
             internal const float COMMENT_MIN_WIDTH = 100f;
-            internal const float REPOSITORY_WIDTH = 180f;
-            internal const float REPOSITORY_MIN_WIDTH = 90f;
         }
 
         internal static class CloudDrive
         {
             internal const string WINDOW_TITLE = "Unity Cloud Drive";
-            internal const string ERRORS_DIALOG_TREE_SETTINGS_NAME = "{0}_CloudDriveErrorsDialog{1}";
-            internal const string ERRORS_DIALOG_SPLITTER_SETTINGS_NAME = "{0}_CloudDriveErrorsDialogSplitter_{1}";
             internal const string COLLABORATORS_TABLE_SETTINGS_NAME = "{0}_CollaboratorsList_{1}";
         }
 
@@ -225,6 +256,20 @@ namespace Unity.PlasticSCM.Editor.UI
             internal const float CHANGESET_NUMBER_MIN_WIDTH = 50f;
             internal const float BRANCH_WIDTH = 180f;
             internal const float BRANCH_MIN_WIDTH = 70f;
+        }
+
+        internal static class MergeRequestsColumns
+        {
+            internal const float TITLE_WIDTH = 600f;
+            internal const float TITLE_MIN_WIDTH = 200f;
+            internal const float MERGE_REQUEST_STATUS_WIDTH = 160f;
+            internal const float MERGE_REQUEST_STATUS_MIN_WIDTH = 80f;
+            internal const float REVIEW_STATUS_WIDTH = 130f;
+            internal const float REVIEW_STATUS_MIN_WIDTH = 80f;
+            internal const float LAST_ACTIVITY_WIDTH = 190f;
+            internal const float LAST_ACTIVITY_MIN_WIDTH = 80f;
+            internal const float CREATED_BY_WIDTH = 260f;
+            internal const float CREATED_BY_MIN_WIDTH = 80f;
         }
 
         internal static class BrowseRepositoryColumns

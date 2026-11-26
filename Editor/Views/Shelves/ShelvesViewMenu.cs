@@ -1,15 +1,18 @@
 using System;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews.Shelves;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.Shelves
 {
-    internal class ShelvesViewMenu
+    internal class ShelvesViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -28,13 +31,20 @@ namespace Unity.PlasticSCM.Editor.Views.Shelves
             BuildComponents();
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
-            mMenu = new GenericMenu();
+            mMenu = BuildMenu();
 
-            UpdateMenuItems(mMenu);
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
+        }
 
-            mMenu.ShowAsContext();
+        internal GenericMenu BuildMenu()
+        {
+            GenericMenu menu = new GenericMenu();
+
+            UpdateMenuItems(menu);
+
+            return menu;
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)

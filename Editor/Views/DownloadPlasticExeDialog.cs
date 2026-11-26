@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Threading;
 
 using UnityEngine;
@@ -7,29 +6,31 @@ using UnityEngine.UIElements;
 using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
 using Codice.CM.Common;
-using Codice.Utils;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.Tool;
-using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Welcome;
-
-using PlasticDialog = Unity.PlasticSCM.Editor.UI.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views
 {
     internal class DownloadPlasticExeDialog : PlasticDialog, DownloadAndInstallOperation.INotify
     {
-        internal bool IsPlasticInstalling { get { return mIsPlasticInstalling; } }
-
-        protected override Rect DefaultRect
+        internal interface IDownloadAndInstall
         {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, DIALOG_WIDTH, DIALOG_HEIGHT);
-            }
+            void Run(
+                Edition plasticEdition,
+                IProgressControls progressControls,
+                CancellationToken downloadCancellationToken,
+                DownloadAndInstallOperation.INotify notify);
         }
+
+        internal bool IsPlasticInstalling { get { return mIsPlasticInstalling; } }
+        internal Label HeadingLabel { get { return mHeadingLabel; } }
+        internal Label MessageLabel { get { return mMessageLabel; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
+        internal Label ProgressLabel { get { return mProgressLabel; } }
+        internal Button DownloadButton { get { return mDownloadButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
 
         internal static ProgressControlsForDialogs.Data Show(
             RepositorySpec repSpec,
@@ -47,84 +48,102 @@ namespace Unity.PlasticSCM.Editor.Views
             }
             else
             {
-                dialog = Create(repSpec, isGluonMode, installCloudFrom, installEnterpriseFrom, cancelInstallFrom, progressData);
+                dialog = Create(
+                    repSpec,
+                    isGluonMode,
+                    installCloudFrom,
+                    installEnterpriseFrom,
+                    cancelInstallFrom,
+                    progressData,
+                    EditionToken.IsCloudEdition(),
+                    new PlasticExeLauncher.CheckIsExeAvailable(),
+                    new DownloadAndInstall());
 
-                dialog.RunUtility(focusedWindow);
+                dialog.Show(focusedWindow);
             }
 
             return progressData != null ? progressData : dialog.mProgressControls.ProgressData;
         }
 
-        static DownloadPlasticExeDialog Create(
+        internal static DownloadPlasticExeDialog Create(
             RepositorySpec repSpec,
             bool isGluonMode,
             string installCloudFrom,
             string installEnterpriseFrom,
             string cancelInstallFrom,
-            ProgressControlsForDialogs.Data progressData)
+            ProgressControlsForDialogs.Data progressData,
+            bool bIsCloudEdition,
+            PlasticExeLauncher.ICheckIsExeAvailable checkIsExeAvailable,
+            IDownloadAndInstall downloadAndInstall)
         {
-            var instance = CreateInstance<DownloadPlasticExeDialog>();
-            instance.SetSizeToContent(SizeToContent.Manual);
-            instance.mRepSpec = repSpec;
-            instance.mInstallCloudFrom = installCloudFrom;
-            instance.mInstallEnterpriseFrom = installEnterpriseFrom;
-            instance.mCancelInstallFrom = cancelInstallFrom;
-            instance.mIsGluonMode = isGluonMode;
-            instance.mProgressData = progressData;
-            instance.mIsCloudEdition = EditionToken.IsCloudEdition();
-            instance.mTitle = PlasticLocalization.Name.UnityVersionControl.GetString();
-            instance.mOkButtonText = string.Empty;
-            instance.mCancelButtonText = string.Empty;
-            return instance;
+            DownloadPlasticExeDialog dialog = CreateInstance<DownloadPlasticExeDialog>();
+            dialog.mRepSpec = repSpec;
+            dialog.mIsGluonMode = isGluonMode;
+            dialog.mInstallCloudFrom = installCloudFrom;
+            dialog.mInstallEnterpriseFrom = installEnterpriseFrom;
+            dialog.mCancelInstallFrom = cancelInstallFrom;
+            dialog.mProgressData = progressData;
+            dialog.mIsCloudEdition = bIsCloudEdition;
+            dialog.mCheckIsExeAvailable = checkIsExeAvailable;
+            dialog.mDownloadAndInstall = downloadAndInstall;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
         {
-            return mTitle;
+            return PlasticLocalization.Name.UnityVersionControl.GetString();
         }
 
-        void OnEnable()
+        protected override void BuildComponents()
         {
-            BuildComponents();
-        }
+            mHeadingLabel = CreateParagraph(
+                PlasticLocalization.Name.InstallUnityVersionControl.GetString());
+            mHeadingLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
 
-        void OnDestroy()
-        {
-            Dispose();
-        }
+            mMessageLabel = CreateParagraph(
+                PlasticLocalization.Name.InstallConfirmationMessage.GetString());
+            mMessageLabel.style.marginTop = PARAGRAPH_SPACING;
 
-        protected override void DoComponentsArea()
-        {
-            if (InstallationFinished())
+            AddComponents(mHeadingLabel, mMessageLabel);
+
+            mDownloadButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.DownloadAndInstall.GetString(),
+                DownloadButton_Clicked);
+
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(),
+                CancelButton_Clicked);
+
+            AddButtons(mDownloadButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mDownloadButton });
+
+            if (mProgressData == null)
             {
-                mMessageLabel.text = PlasticLocalization.Name.UnityVersionControlInstalled.GetString();
-                mCancelButton.text = PlasticLocalization.Name.CloseButton.GetString();
-                mConfirmMessageLabel.Collapse();
-                mDownloadButton.Collapse();
-
-                maxSize = new Vector2(DIALOG_WIDTH, REDUCED_DIALOG_HEIGHT);
-                minSize = maxSize;
-
-                return;
+                AddFillPanelInButtonsArea(mProgressControls);
+            }
+            else
+            {
+                mProgressLabel = new Label();
+                AddFillPanelInButtonsArea(mProgressLabel);
             }
 
-            if (mProgressData != null)
-            {
-                if (mProgressControlsContainer.Children().OfType<ProgressControlsForDialogs>().Any())
-                {
-                    mProgressControlsContainer.RemoveAt(0);
-                    mProgressLabel = new Label(GetMessageFromProgressData(mProgressData));
-                    mProgressControlsContainer.Add(mProgressLabel);
-                }
+            mRefreshItem = rootVisualElement.schedule
+                .Execute(RefreshState)
+                .Every(REFRESH_INTERVAL_MS);
 
-                mProgressLabel.text = GetMessageFromProgressData(mProgressData);
-                UpdateButtonsStatuses();
-            }
+            RefreshState();
         }
 
         void CancelButton_Clicked()
         {
-            if (!IsExeAvailable.ForMode(mIsGluonMode))
+            if (!mCheckIsExeAvailable.ForMode(mIsGluonMode))
                 TrackFeatureUseEvent.For(mRepSpec, mCancelInstallFrom);
 
             if (mDownloadCancellationTokenSource != null)
@@ -134,7 +153,7 @@ namespace Unity.PlasticSCM.Editor.Views
                 return;
             }
 
-            Close();
+            CancelButtonAction();
         }
 
         void DownloadButton_Clicked()
@@ -145,7 +164,7 @@ namespace Unity.PlasticSCM.Editor.Views
             {
                 TrackFeatureUseEvent.For(mRepSpec, mInstallCloudFrom);
 
-                DownloadAndInstallOperation.Run(
+                mDownloadAndInstall.Run(
                     Edition.Cloud,
                     mProgressControls,
                     mDownloadCancellationTokenSource.Token,
@@ -155,7 +174,7 @@ namespace Unity.PlasticSCM.Editor.Views
             {
                 TrackFeatureUseEvent.For(mRepSpec, mInstallEnterpriseFrom);
 
-                DownloadAndInstallOperation.Run(
+                mDownloadAndInstall.Run(
                     Edition.Enterprise,
                     mProgressControls,
                     mDownloadCancellationTokenSource.Token,
@@ -181,11 +200,38 @@ namespace Unity.PlasticSCM.Editor.Views
 
         void DownloadAndInstallOperation.INotify.DownloadFinished()
         {
+            mDownloadCancellationTokenSource = null;
         }
 
-        bool InstallationFinished()
+        void RefreshState()
         {
-            return mCancelButton.enabledSelf && IsExeAvailable.ForMode(mIsGluonMode);
+            if (IsInstallationFinished())
+            {
+                ShowInstallationFinished();
+                return;
+            }
+
+            if (mProgressData == null)
+                return;
+
+            mProgressLabel.text = GetMessageFromProgressData(mProgressData);
+            UpdateButtonsStatuses();
+        }
+
+        bool IsInstallationFinished()
+        {
+            return mCancelButton.enabledSelf && mCheckIsExeAvailable.ForMode(mIsGluonMode);
+        }
+
+        void ShowInstallationFinished()
+        {
+            mRefreshItem.Pause();
+
+            mHeadingLabel.text = PlasticLocalization.Name.UnityVersionControlInstalled.GetString();
+            mCancelButton.text = PlasticLocalization.Name.CloseButton.GetString();
+            mMessageLabel.style.display = DisplayStyle.None;
+            mDownloadButton.style.display = DisplayStyle.None;
+            mDownloadButton.SetEnabled(false);
         }
 
         void UpdateButtonsStatuses()
@@ -194,11 +240,12 @@ namespace Unity.PlasticSCM.Editor.Views
             {
                 mCancelButton.SetEnabled(true);
                 mCancelButton.text = PlasticLocalization.Name.CloseButton.GetString();
-                mDownloadButton.Collapse();
+                mDownloadButton.style.display = DisplayStyle.None;
+                mDownloadButton.SetEnabled(false);
                 return;
             }
 
-            if (IsExeAvailable.ForMode(mIsGluonMode))
+            if (mCheckIsExeAvailable.ForMode(mIsGluonMode))
             {
                 mCancelButton.SetEnabled(true);
                 return;
@@ -211,91 +258,30 @@ namespace Unity.PlasticSCM.Editor.Views
         static string GetMessageFromProgressData(ProgressControlsForDialogs.Data data)
         {
             if (!string.IsNullOrEmpty(data.StatusMessage))
-            {
                 return data.StatusMessage;
-            }
-            else
-            {
-                if (data.ProgressPercent >= 0)
-                    return string.Format("{0} ({1}%)", data.ProgressMessage, (int)(data.ProgressPercent * 100));
-                else
-                    return data.ProgressMessage;
-            }
+
+            if (data.ProgressPercent >= 0)
+                return string.Format(
+                    "{0} ({1}%)", data.ProgressMessage, (int)(data.ProgressPercent * 100));
+
+            return data.ProgressMessage;
         }
 
-        void Dispose()
+        static Label CreateParagraph(string text)
         {
-            mDownloadButton.clicked -= DownloadButton_Clicked;
-            mCancelButton.clicked -= CancelButton_Clicked;
+            Label result = new Label(text);
+            result.style.whiteSpace = WhiteSpace.Normal;
+            result.style.fontSize = PARAGRAPH_FONT_SIZE;
+            return result;
         }
 
-        void BuildComponents()
-        {
-            VisualElement root = rootVisualElement;
-            root.Clear();
-
-            InitializeLayoutAndStyles();
-
-            mMessageLabel = root.Q<Label>("title");
-            mConfirmMessageLabel = root.Q<Label>("message");
-            mDownloadButton = root.Q<Button>("downloadButton");
-            mCancelButton = root.Q<Button>("cancelButton");
-            mProgressControlsContainer = root.Q<VisualElement>("progressControlsContainer");
-
-            mMessageLabel.text = PlasticLocalization.Name.InstallUnityVersionControl.GetString();
-            mConfirmMessageLabel.text = PlasticLocalization.Name.InstallConfirmationMessage.GetString();
-            mDownloadButton.text = PlasticLocalization.Name.DownloadAndInstall.GetString();
-            mDownloadButton.clicked += DownloadButton_Clicked;
-            mCancelButton.text = PlasticLocalization.Name.CancelButton.GetString();
-            mCancelButton.clicked += CancelButton_Clicked;
-
-            mProgressControls = new ProgressControlsForDialogs(
-                new VisualElement[] { mDownloadButton });
-
-            mProgressControlsContainer.Add(mProgressControls);
-
-            SwapButtonsOrderIfMacOS(
-                root,
-                mDownloadButton,
-                mCancelButton);
-        }
-
-        void InitializeLayoutAndStyles()
-        {
-            rootVisualElement.LoadLayout(typeof(DownloadPlasticExeDialog).Name);
-            rootVisualElement.LoadStyle(typeof(DownloadPlasticExeDialog).Name);
-        }
-
-        static void SwapButtonsOrderIfMacOS(
-            VisualElement root,
-            Button downloadButton,
-            Button cancelButton)
-        {
-            if (!PlatformIdentifier.IsMac())
-                return;
-
-            var footer = root.Q<VisualElement>("footer");
-
-            var cancelButtonIndex = footer.IndexOf(cancelButton);
-            var downloadButtonIndex = footer.IndexOf(downloadButton);
-
-            // Remove and re-insert in swapped order
-            footer.Remove(downloadButton);
-            footer.Remove(cancelButton);
-
-            footer.Insert(downloadButtonIndex, cancelButton);
-            footer.Insert(cancelButtonIndex, downloadButton);
-        }
-
-        string mTitle;
-
+        Label mHeadingLabel;
         Label mMessageLabel;
-        Label mConfirmMessageLabel;
         Label mProgressLabel;
         Button mDownloadButton;
         Button mCancelButton;
-        new ProgressControlsForDialogs mProgressControls;
-        VisualElement mProgressControlsContainer;
+        ProgressControlsForDialogs mProgressControls;
+        IVisualElementScheduledItem mRefreshItem;
 
         RepositorySpec mRepSpec;
         string mInstallCloudFrom;
@@ -307,8 +293,28 @@ namespace Unity.PlasticSCM.Editor.Views
         ProgressControlsForDialogs.Data mProgressData;
         CancellationTokenSource mDownloadCancellationTokenSource;
 
+        PlasticExeLauncher.ICheckIsExeAvailable mCheckIsExeAvailable;
+        IDownloadAndInstall mDownloadAndInstall;
+
         const float DIALOG_WIDTH = 500;
-        const float DIALOG_HEIGHT = 250;
-        const float REDUCED_DIALOG_HEIGHT = 125;
+        const float PARAGRAPH_FONT_SIZE = 13;
+        const float PARAGRAPH_SPACING = 20;
+        const long REFRESH_INTERVAL_MS = 500;
+
+        internal class DownloadAndInstall : IDownloadAndInstall
+        {
+            void IDownloadAndInstall.Run(
+                Edition plasticEdition,
+                IProgressControls progressControls,
+                CancellationToken downloadCancellationToken,
+                DownloadAndInstallOperation.INotify notify)
+            {
+                DownloadAndInstallOperation.Run(
+                    plasticEdition,
+                    progressControls,
+                    downloadCancellationToken,
+                    notify);
+            }
+        }
     }
 }

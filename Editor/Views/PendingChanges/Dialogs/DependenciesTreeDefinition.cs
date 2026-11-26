@@ -2,9 +2,8 @@ using System;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.PendingChanges;
-using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
 
-using PlasticTableCell = Unity.PlasticSCM.Editor.UI.UIElements.Tree.PlasticTableCell;
+using PlasticTableCell = Unity.PlasticSCM.Editor.UI.UIElements.DataGrid.PlasticTableCell;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
@@ -29,7 +28,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
             {
                 return new PlasticTableCell()
                 {
-                    Text = ChangeInfoView.GetPathDescription(
+                    MainText = ChangeInfoView.GetPathDescription(
                         wkPath, ((DependencyNode)node).ChangeInfo),
                     Trimming = PlasticTableCell.TextTrimming.Path
                 };

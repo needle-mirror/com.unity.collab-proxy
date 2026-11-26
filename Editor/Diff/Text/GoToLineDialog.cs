@@ -1,7 +1,6 @@
 using System;
 
 using UnityEditor;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 using PlasticGui;
@@ -59,9 +58,9 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
             base.OkButtonAction();
         }
 
-        protected override Vector2 DefaultSize
+        protected override float DefaultWidth
         {
-            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -118,6 +117,5 @@ namespace Unity.PlasticSCM.Editor.Diff.Text
         Button mCancelButton;
 
         const float DIALOG_WIDTH = 300f;
-        const float DIALOG_HEIGHT = 105f;
     }
 }

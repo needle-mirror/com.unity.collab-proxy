@@ -22,6 +22,9 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
         internal Vector2 DesiredSize  => mDesiredSize;
 
+        internal string TooltipForTesting => mTooltip;
+        internal MarkdownAttributeTooltip MarkdownTooltipForTesting => mMarkdownTooltip;
+
         internal AttributePanel(
             RepositorySpec repSpec,
             AttributeRealizationInfo attribute,
@@ -42,6 +45,7 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             mOutlineColor = new Color(solidColor.r, solidColor.g, solidColor.b, 0.5f);;
             mFillColor = new Color(solidColor.r, solidColor.g, solidColor.b, 0.1f);
 
+            UpdateTooltip();
             CalculateTextAndDesiredSize();
         }
 
@@ -111,8 +115,19 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
             GUI.Label(
                 boxRect,
-                new GUIContent(cutText, cutText != mRichText ? mRichText : string.Empty),
+                new GUIContent(cutText, mTooltip),
                 labelStyle);
+
+            if (mMarkdownTooltip != null)
+            {
+                Rect textRect = new Rect(
+                    boxRect.x,
+                    boxRect.y,
+                    textSize.x,
+                    boxRect.height);
+
+                mMarkdownTooltip.OnChipGUI(textRect);
+            }
 
             if (GUI.Button(
                     editButtonRect,
@@ -131,9 +146,15 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             }
         }
 
+        internal void Dispose()
+        {
+            mMarkdownTooltip?.Dispose();
+        }
+
         void AttributePanelOperations.IAttributePanel.DisableEditionMode()
         {
             mAttribute.Value = mEditAttributeValue;
+            UpdateTooltip();
             CalculateTextAndDesiredSize();
             PropertiesRefreshNotifier.Notify();
         }
@@ -146,6 +167,8 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
         void EditButton_Click()
         {
+            mMarkdownTooltip?.Dispose();
+
             ApplyAttributeData applyAttributeData = AttributeDataDialog.BuildForEditAttributeRealization(
                 mAttribute, mRepSpec, mWorkspaceWindow, mWindow);
 
@@ -171,12 +194,14 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             GUIStyle editButtonStyle = UnityStyles.AttributesPanel.AttributeLabelButton;
             GUIStyle removeButtonStyle = UnityStyles.AttributesPanel.AttributeLabelRightButton;
 
-            mPlainText = string.Format("{0}: {1}", mAttribute.AttributeName, mAttribute.Value);
+            string chipValue = CommentFormatter.GetFormattedComment(mAttribute.Value);
+
+            mPlainText = string.Format("{0}: {1}", mAttribute.AttributeName, chipValue);
             mRichText = string.Format(
                 "<b><color={0}>{1}:</color></b> {2}",
                 GetHexString(mNameForegroundColor),
                 mAttribute.AttributeName,
-                mAttribute.Value);
+                chipValue);
             Vector2 desiredTextSize = labelStyle.CalcSize(new GUIContent(mRichText));
 
             mDesiredSize =
@@ -189,6 +214,29 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
                     removeButtonStyle.margin.horizontal +
                     SEPARATOR_WIDTH + 2 * SEPARATOR_MARGIN,
                     labelStyle.margin.vertical);
+        }
+
+        void UpdateTooltip()
+        {
+            string value = mAttribute.Value;
+
+            if (!MarkdownDetector.IsMarkdown(value))
+            {
+                mTooltip = string.Format("{0}: {1}", mAttribute.AttributeName, value);
+                mMarkdownTooltip?.Dispose();
+                mMarkdownTooltip = null;
+                return;
+            }
+
+            mTooltip = string.Empty;
+
+            if (mMarkdownTooltip == null)
+            {
+                mMarkdownTooltip = new MarkdownAttributeTooltip(value);
+                return;
+            }
+
+            mMarkdownTooltip.UpdateValue(value);
         }
 
         static string CutText(
@@ -248,9 +296,11 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
 
         string mRichText;
         string mPlainText;
+        string mTooltip;
         Vector2 mDesiredSize;
         string mEditAttributeValue;
         bool mbEditButtonClicked;
+        MarkdownAttributeTooltip mMarkdownTooltip;
 
         readonly Color mNameForegroundColor;
         readonly Color mOutlineColor;

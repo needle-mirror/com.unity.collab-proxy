@@ -1,17 +1,11 @@
-using System.Diagnostics.CodeAnalysis;
 using Codice.CM.Client.Differences.Graphic;
-using UnityEditor;
 
 namespace Unity.PlasticSCM.Editor.Diff
 {
-    [InitializeOnLoad]
-    [ExcludeFromCodeCoverage]
     internal static class DiffMergeColorThemeSetter
     {
-        static DiffMergeColorThemeSetter()
+        internal static void SetColorTheme(bool isDarkTheme)
         {
-            bool isDarkTheme = EditorGUIUtility.isProSkin;
-
             SetDiffMergeColors(ColorConfiguration.Value, isDarkTheme);
         }
 

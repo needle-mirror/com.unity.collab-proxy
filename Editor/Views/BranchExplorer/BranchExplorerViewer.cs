@@ -28,6 +28,7 @@ using Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Colors;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Virtualization;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Zoom;
+using Unity.PlasticSCM.Editor.Views.MergeRequests;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
@@ -40,6 +41,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
     internal class BranchExplorerViewer : VisualElement,
         IBrExNavigate,
         BrExShape.IBrExShapeClickListener,
+        BranchCaptionShape.IMergeRequestTooltipHost,
         BranchExplorerSearch.IBrExNavigate
     {
         internal VirtualCanvas VirtualCanvas { get { return mVirtualCanvas; } }
@@ -53,6 +55,10 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         internal BrExLayout ExplorerLayout { get { return mExplorerLayout; } }
         internal BranchExplorerSelection Selection { get {return mSelectionHandler; } }
         internal BranchExplorerSearch Search { get { return mSearchHandler; } }
+        internal AsyncMergeRequestLoader MergeRequestLoaderForTesting
+        {
+            get { return mMergeRequestLoader; }
+        }
         internal BranchExplorerViewer(
             WorkspaceInfo wkInfo,
             RepositorySpec repSpec,
@@ -60,13 +66,18 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             BranchExplorerSelection selectionHandler,
             IVirtualCanvasUpdateVisualsListener loadedListener,
             IVirtualCanvasUpdateListener updatedListener,
+            AsyncMergeRequestLoader mergeRequestLoader,
             Action onOptionsClicked = null)
         {
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
             mIssueTracker = issueTracker;
             mSelectionHandler = selectionHandler;
+            mMergeRequestLoader = mergeRequestLoader;
             mOnOptionsClicked = onOptionsClicked;
+
+            if (mMergeRequestLoader != null)
+                mMergeRequestLoader.MergeRequestsLoaded += MergeRequestsLoadFinished;
 
             CreateGUI(loadedListener, updatedListener);
 
@@ -119,8 +130,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 
         internal void UpdateRepositorySpec(RepositorySpec repSpec)
         {
+            mRepSpec = repSpec;
+
             mBranchExplorerViewMenu?.UpdateRepositorySpec(repSpec);
             mTaskLoader?.UpdateRepositorySpec(repSpec);
+            mMergeRequestLoader?.UpdateRepositorySpec(repSpec);
             mUserNameResolver?.UpdateRepositorySpec(repSpec);
             mCommentResolver?.UpdateRepositorySpec(repSpec);
         }
@@ -232,6 +246,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         internal void UpdateLayout()
         {
             ResetTaskLoader();
+            ResetMergeRequestLoader();
             ResetUserNameResolver();
             ResetCommentResolver();
 
@@ -244,6 +259,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 mConfig,
                 mColorProvider,
                 mTaskLoader,
+                mMergeRequestLoader,
                 mUserNameResolver,
                 mCommentResolver);
 
@@ -257,6 +273,9 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         {
             if (mTaskLoader != null)
                 mTaskLoader.TasksLoaded -= TaskLoadFinished;
+
+            if (mMergeRequestLoader != null)
+                mMergeRequestLoader.MergeRequestsLoaded -= MergeRequestsLoadFinished;
 
             if (mUserNameResolver != null)
                 mUserNameResolver.UserNamesResolved -= UserNamesResolved;
@@ -336,6 +355,26 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
             mBranchExplorerViewMenu.ExecuteDefaultAction();
         }
 
+        void BrExShape.IBrExShapeClickListener.OnMergeRequestDoubleClicked(
+            ReviewInfo mergeRequest)
+        {
+            OpenMergeRequest(mergeRequest);
+        }
+
+        void OpenMergeRequest(ReviewInfo mergeRequest)
+        {
+            mBranchExplorerViewMenu.OpenMergeRequest(mergeRequest);
+        }
+
+        MergeRequestTooltipPopup BranchCaptionShape.IMergeRequestTooltipHost.CreateTooltipPopup()
+        {
+            return new MergeRequestTooltipPopup(
+                this,
+                mRepSpec,
+                TooltipPopup.PlacementMode.Pointer,
+                OpenMergeRequest);
+        }
+
         void IBrExNavigate.NavigateToShape(VirtualShape shape, bool animate)
         {
             NavigateToShape(
@@ -364,6 +403,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
                 mIssueTracker.GetWorkingMode());
 
             mTaskLoader.TasksLoaded += TaskLoadFinished;
+        }
+
+        void ResetMergeRequestLoader()
+        {
+            mMergeRequestLoader?.Clean();
         }
 
         void ResetUserNameResolver()
@@ -501,6 +545,11 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         }
 
         void TaskLoadFinished()
+        {
+            EditorDispatcher.Dispatch(Redraw);
+        }
+
+        void MergeRequestsLoadFinished()
         {
             EditorDispatcher.Dispatch(Redraw);
         }
@@ -736,11 +785,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
         BrExZoom mZoom;
         BrExPan mPan;
         BranchExplorerViewMenu mBranchExplorerViewMenu;
+        RepositorySpec mRepSpec;
         readonly BranchExplorerSearch mSearchHandler;
         readonly BranchExplorerSelection mSelectionHandler;
+        readonly AsyncMergeRequestLoader mMergeRequestLoader;
         readonly IIssueTrackerExtension mIssueTracker;
         readonly Action mOnOptionsClicked;
-        readonly RepositorySpec mRepSpec;
         readonly WorkspaceInfo mWkInfo;
 
         Label mStatusLabel;

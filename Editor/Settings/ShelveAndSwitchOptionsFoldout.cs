@@ -12,131 +12,59 @@ namespace Unity.PlasticSCM.Editor.Settings
 {
     class ShelveAndSwitchOptionsFoldout
     {
+        internal ShelveAndSwitchSettingsData SettingsForTesting { get { return mSettings; } }
+
         internal void OnActivate()
         {
-            PlasticGuiConfigData data = PlasticGuiConfig.Get().Configuration;
-
-            mUndoChangesAfterShelve = data.ShelvingUndoBehavior == UndoShelveBehavior.UndoChanges;
-            mKeepChangesAfterShelve = data.ShelvingUndoBehavior == UndoShelveBehavior.KeepChanges;
-            mAskAlwaysAfterShelve = data.ShelvingUndoBehavior == UndoShelveBehavior.Ask;
-
-            mSwitchActionShelveOption  = ClientConfig.Get().GetPendingChangesOnSwitchAction() == UserAction.Shelve;
-            mSwitchActionAllowOption = ClientConfig.Get().GetPendingChangesOnSwitchAction() == UserAction.None;
-            mSwitchActionWarnOption = ClientConfig.Get().GetPendingChangesOnSwitchAction() == UserAction.Warn;
-            mSwitchActionFailOption = ClientConfig.Get().GetPendingChangesOnSwitchAction() == UserAction.Fail ||
-                                      ClientConfig.Get().GetPendingChangesOnSwitchAction() == UserAction.NotDefined;
-        }
-
-        internal void Save()
-        {
-            PlasticGuiConfig plasticGuiConfig = PlasticGuiConfig.Get();
-            plasticGuiConfig.Configuration.ShelvingUndoBehavior = GetSelectedShelvingUndoBehavior();
-            plasticGuiConfig.Save();
-
-            ClientConfigData configData = ClientConfig.Get().GetClientConfigData();
-            configData.SetPendingChangesOnSwitchAction(GetSelectedSwitchBehavior());
-            ClientConfig.Get().Save(configData);
+            mSettings = ShelveAndSwitchSettings.Load();
         }
 
         internal void OnGUI()
         {
+            if (Event.current.type == EventType.Layout)
+                OnActivate();
+
             DrawSplitter.ForWidth(UnityConstants.SETTINGS_GUI_WIDTH);
 
             DrawSettingsSection(DoDiffAndMergePreferences);
-        }
-
-        internal void SelectShelvingUndoBehaviorForTesting(UndoShelveBehavior shelveBehavior)
-        {
-            mUndoChangesAfterShelve = shelveBehavior == UndoShelveBehavior.UndoChanges;
-            mKeepChangesAfterShelve = shelveBehavior == UndoShelveBehavior.KeepChanges;
-            mAskAlwaysAfterShelve = shelveBehavior == UndoShelveBehavior.Ask;
-        }
-
-        internal void SelectSwitchActionForTesting(UserAction switchAction)
-        {
-            mSwitchActionShelveOption  = switchAction == UserAction.Shelve;
-            mSwitchActionAllowOption = switchAction == UserAction.None;
-            mSwitchActionWarnOption = switchAction == UserAction.Warn;
-            mSwitchActionFailOption = switchAction == UserAction.Fail ||
-                                      switchAction == UserAction.NotDefined;
-        }
-
-        UndoShelveBehavior GetSelectedShelvingUndoBehavior()
-        {
-            if (mUndoChangesAfterShelve)
-                return UndoShelveBehavior.UndoChanges;
-
-            if (mKeepChangesAfterShelve)
-                return UndoShelveBehavior.KeepChanges;
-
-            return UndoShelveBehavior.Ask;
-        }
-
-        UserAction GetSelectedSwitchBehavior()
-        {
-            if (mSwitchActionAllowOption)
-                return UserAction.None;
-
-            if (mSwitchActionWarnOption)
-                return UserAction.Warn;
-
-            if (mSwitchActionFailOption)
-                return UserAction.Fail;
-
-            return UserAction.Shelve;
         }
 
         void DoDiffAndMergePreferences()
         {
             EditorGUI.BeginChangeCheck();
 
-            DoUndoAfterShelveBehaviorSettings();
+            UndoShelveBehavior undoBehavior = DoUndoAfterShelveBehaviorSettings(
+                mSettings.UndoBehavior);
 
-            DoSwitchActionSettings();
+            UserAction switchAction = DoSwitchActionSettings(
+                mSettings.SwitchAction);
 
-            if (EditorGUI.EndChangeCheck())
-                Save();
+            if (!EditorGUI.EndChangeCheck())
+                return;
+
+            mSettings = new ShelveAndSwitchSettingsData(undoBehavior, switchAction);
+            ShelveAndSwitchSettings.Save(mSettings);
         }
 
-        void DoUndoAfterShelveBehaviorSettings()
+        static UndoShelveBehavior DoUndoAfterShelveBehaviorSettings(
+            UndoShelveBehavior undoBehavior)
         {
             GUILayout.Label(
                 PlasticLocalization.Name.UndoChangesAfterShelveDefaultBehavior.GetString(),
                 UnityStyles.ProjectSettings.SectionTitle);
             EditorGUILayout.Space(2);
 
-            if (EditorGUILayout.Toggle(
-                    Styles.UndoChangesAfterShelve,
-                    mUndoChangesAfterShelve,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mUndoChangesAfterShelve = true;
-                mKeepChangesAfterShelve = false;
-                mAskAlwaysAfterShelve = false;
-            }
+            undoBehavior = DrawSettingsRadioButton.For(
+                Styles.UndoChangesAfterShelve, UndoShelveBehavior.UndoChanges, undoBehavior);
+            undoBehavior = DrawSettingsRadioButton.For(
+                Styles.KeepChangesAfterShelve, UndoShelveBehavior.KeepChanges, undoBehavior);
+            undoBehavior = DrawSettingsRadioButton.For(
+                Styles.AskAlwaysAfterShelve, UndoShelveBehavior.Ask, undoBehavior);
 
-            if (EditorGUILayout.Toggle(
-                    Styles.KeepChangesAfterShelve,
-                    mKeepChangesAfterShelve,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mUndoChangesAfterShelve = false;
-                mKeepChangesAfterShelve = true;
-                mAskAlwaysAfterShelve = false;
-            }
-
-            if (EditorGUILayout.Toggle(
-                    Styles.AskAlwaysAfterShelve,
-                    mAskAlwaysAfterShelve,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mUndoChangesAfterShelve = false;
-                mKeepChangesAfterShelve = false;
-                mAskAlwaysAfterShelve = true;
-            }
+            return undoBehavior;
         }
 
-        void DoSwitchActionSettings()
+        static UserAction DoSwitchActionSettings(UserAction switchAction)
         {
             EditorGUILayout.Space(10);
             GUILayout.Label(
@@ -144,49 +72,16 @@ namespace Unity.PlasticSCM.Editor.Settings
                 UnityStyles.ProjectSettings.SectionTitle);
             EditorGUILayout.Space(2);
 
-            if (EditorGUILayout.Toggle(
-                    Styles.SwitchActionShelve,
-                    mSwitchActionShelveOption,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mSwitchActionShelveOption = true;
-                mSwitchActionAllowOption = false;
-                mSwitchActionWarnOption = false;
-                mSwitchActionFailOption = false;
-            }
+            switchAction = DrawSettingsRadioButton.For(
+                Styles.SwitchActionShelve, UserAction.Shelve, switchAction);
+            switchAction = DrawSettingsRadioButton.For(
+                Styles.SwitchActionAllow, UserAction.None, switchAction);
+            switchAction = DrawSettingsRadioButton.For(
+                Styles.SwitchActionWarn, UserAction.Warn, switchAction);
+            switchAction = DrawSettingsRadioButton.For(
+                Styles.SwitchActionFail, UserAction.Fail, switchAction);
 
-            if (EditorGUILayout.Toggle(
-                    Styles.SwitchActionAllow,
-                    mSwitchActionAllowOption,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mSwitchActionShelveOption = false;
-                mSwitchActionAllowOption = true;
-                mSwitchActionWarnOption = false;
-                mSwitchActionFailOption = false;
-            }
-
-            if (EditorGUILayout.Toggle(
-                    Styles.SwitchActionWarn,
-                    mSwitchActionWarnOption,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mSwitchActionShelveOption = false;
-                mSwitchActionAllowOption = false;
-                mSwitchActionWarnOption = true;
-                mSwitchActionFailOption = false;
-            }
-
-            if (EditorGUILayout.Toggle(
-                    Styles.SwitchActionFail,
-                    mSwitchActionFailOption,
-                    new GUIStyle(EditorStyles.radioButton)))
-            {
-                mSwitchActionShelveOption = false;
-                mSwitchActionAllowOption = false;
-                mSwitchActionWarnOption = false;
-                mSwitchActionFailOption = true;
-            }
+            return switchAction;
         }
 
         static void DrawSettingsSection(Action drawSettings)
@@ -257,13 +152,6 @@ namespace Unity.PlasticSCM.Editor.Settings
                     PlasticLocalization.Name.SwitchActionFailExplanation.GetString());
         }
 
-        bool mUndoChangesAfterShelve;
-        bool mKeepChangesAfterShelve;
-        bool mAskAlwaysAfterShelve;
-
-        bool mSwitchActionShelveOption;
-        bool mSwitchActionAllowOption;
-        bool mSwitchActionWarnOption;
-        bool mSwitchActionFailOption;
+        ShelveAndSwitchSettingsData mSettings;
     }
 }

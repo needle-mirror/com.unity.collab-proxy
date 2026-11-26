@@ -90,6 +90,11 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
             mWorkspaceOperationsMonitor.AddAssetsProcessorPathsToCheckout(paths);
         }
 
+        internal void RequestReleaseOfUnchangedAutoCheckouts()
+        {
+            mWorkspaceOperationsMonitor.RequestReleaseOfUnchangedAutoCheckouts();
+        }
+
         void WorkspaceOperationsMonitor.IDisableAssetsProcessor.Disable()
         {
             mLastExceptionDateTime = DateTime.Now;

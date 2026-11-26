@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 
+using UnityEditor.SceneManagement;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
 {
@@ -9,22 +13,24 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
     {
         internal UnityEngine.Object[] Objects { get { return mObjects; } }
 
-        SerializedFileObjects(UnityEngine.Object[] objects)
+        SerializedFileObjects(UnityEngine.Object[] objects, Scene previewScene)
         {
             mObjects = objects;
+            mPreviewScene = previewScene;
         }
 
         internal static SerializedFileObjects Read(string file)
         {
+            if (IsSceneOrPrefab(file))
+                return ReadFromPreviewScene(file);
+
             UnityEngine.Object[] objects =
                 InternalEditorUtility.LoadSerializedFileAndForget(file);
 
             if (objects == null)
-                return new SerializedFileObjects(Array.Empty<UnityEngine.Object>());
+                return Empty();
 
-            DetachFromScenes(objects);
-
-            return new SerializedFileObjects(objects);
+            return new SerializedFileObjects(objects, default(Scene));
         }
 
         void IDisposable.Dispose()
@@ -35,29 +41,50 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
             UnityEngine.Object[] objects = mObjects;
             mObjects = null;
 
+            // Closing the preview scene destroys its hierarchy but not the assets the file
+            // embeds (a mesh serialized in the scene), so those go with the loops below
+            if (mPreviewScene.IsValid())
+                EditorSceneManager.ClosePreviewScene(mPreviewScene);
+
             DestroyGameObjects(objects);
             DestroyRemainingObjects(objects);
         }
 
-        // Unity registers every root Transform this produces as a root of the active scene,
-        // so a later save would write them into its SceneRoots, mark HideAndDontSave to avoid it
-        static void DetachFromScenes(UnityEngine.Object[] objects)
+        // LoadSerializedFileAndForget does not support scenes and prefabs: its consistency pass
+        // deletes the stripped prefab-instance objects but still returns them, which crashes the
+        // editor (UUM-155702). A preview scene loads them without touching the open scenes.
+        static SerializedFileObjects ReadFromPreviewScene(string file)
         {
-            foreach (UnityEngine.Object obj in objects)
+            if (!File.Exists(file))
+                return Empty();
+
+            // Taken before opening: what opening adds outside the hierarchy belongs to the file
+            HashSet<UnityEngine.Object> loadedBeforeOpening =
+                PreviewSceneObjects.GetLoadedObjectsOutsideHierarchy();
+
+            Scene previewScene = EditorSceneManager.OpenPreviewScene(file);
+
+            if (!previewScene.IsValid())
+                return Empty();
+
+            try
             {
-                if (obj == null)
-                    continue;
-
-                obj.hideFlags |= HideFlags.HideAndDontSave;
-
-                GameObject go = obj as GameObject;
-                if (go == null)
-                    continue;
-
-                Transform transform = go.transform;
-                if (transform != null)
-                    transform.hideFlags |= HideFlags.HideAndDontSave;
+                return new SerializedFileObjects(
+                    PreviewSceneObjects.CollectSerializedInFile(
+                        previewScene, loadedBeforeOpening),
+                    previewScene);
             }
+            catch
+            {
+                EditorSceneManager.ClosePreviewScene(previewScene);
+                throw;
+            }
+        }
+
+        static SerializedFileObjects Empty()
+        {
+            return new SerializedFileObjects(
+                Array.Empty<UnityEngine.Object>(), default(Scene));
         }
 
         static void DestroyGameObjects(UnityEngine.Object[] objects)
@@ -91,6 +118,15 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject
             }
         }
 
+        static bool IsSceneOrPrefab(string file)
+        {
+            string extension = Path.GetExtension(file);
+
+            return string.Equals(extension, ".unity", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".prefab", StringComparison.OrdinalIgnoreCase);
+        }
+
         UnityEngine.Object[] mObjects;
+        readonly Scene mPreviewScene;
     }
 }

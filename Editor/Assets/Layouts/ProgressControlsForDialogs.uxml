@@ -3,6 +3,7 @@
         <VisualElement name="UndefinedProgress" class="collapse" />
         <Label name="Progress" />
         <Label name="Status" />
+        <HelpBox name="StatusHelpBox" class="collapse" />
         <Label name="Percentage" />
     </VisualElement>
 </UXML>

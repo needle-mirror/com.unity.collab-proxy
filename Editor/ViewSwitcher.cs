@@ -1,7 +1,6 @@
 using System;
 
-using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
@@ -12,6 +11,8 @@ using PlasticGui;
 using PlasticGui.Gluon;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.Merge;
+using PlasticGui.WorkspaceWindow.MergeRequest;
+using PlasticGui.WorkspaceWindow.QueryViews.MergeRequests;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
@@ -19,6 +20,7 @@ using Unity.PlasticSCM.Editor.StatusBar;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.Toolbar;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Branches;
 using Unity.PlasticSCM.Editor.Views.Changesets;
 using Unity.PlasticSCM.Editor.Views.History;
@@ -27,11 +29,13 @@ using Unity.PlasticSCM.Editor.Views.Labels;
 using Unity.PlasticSCM.Editor.Views.Locks;
 using Unity.PlasticSCM.Editor.Views.Merge.Developer;
 using Unity.PlasticSCM.Editor.Views.Merge;
+using Unity.PlasticSCM.Editor.Views.MergeRequests;
 using Unity.PlasticSCM.Editor.Views.PendingChanges;
 using Unity.PlasticSCM.Editor.Views.Shelves;
 
 using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using GluonCheckIncomingChanges = PlasticGui.Gluon.WorkspaceWindow.CheckIncomingChanges;
+using GluonIncomingChangesViewLogic = PlasticGui.Gluon.WorkspaceWindow.Views.IncomingChanges.IncomingChangesViewLogic;
 using ObjectInfo = Codice.CM.Common.ObjectInfo;
 
 namespace Unity.PlasticSCM.Editor
@@ -65,7 +69,8 @@ namespace Unity.PlasticSCM.Editor
         IMergeViewLauncher,
         IGluonViewSwitcher,
         IHistoryViewLauncher,
-        MergeInProgress.IShowMergeView
+        MergeInProgress.IShowMergeView,
+        MergeRequestsTab.IPresetSelector
     {
         internal enum TabType
         {
@@ -79,6 +84,7 @@ namespace Unity.PlasticSCM.Editor
             Locks = 7,
             Merge = 8,
             History = 9,
+            MergeRequests = 10,
         }
 
         internal PendingChangesTab PendingChangesTab { get; private set; }
@@ -88,8 +94,10 @@ namespace Unity.PlasticSCM.Editor
         internal BranchesTab BranchesTab { get; private set; }
         internal LabelsTab LabelsTab { get; private set; }
         internal LocksTab LocksTab { get; private set; }
+        internal MergeRequestsTab MergeRequestsTab { get; private set; }
         internal MergeTab MergeTab { get; private set; }
         internal HistoryTab HistoryTab { get; private set; }
+        internal Sidebar SidebarForTesting { get { return mSidebar; } }
         internal SerializableViewSwitcherState State { get { return mState; } }
 
         internal ViewSwitcher(
@@ -109,7 +117,8 @@ namespace Unity.PlasticSCM.Editor
             PendingChangesUpdater pendingChangesUpdater,
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
-            CheckPendingChanges.IUpdatePendingChanges updatePendingChanges)
+            CheckPendingChanges.IUpdatePendingChanges updatePendingChanges,
+            AsyncMergeRequestLoader mergeRequestLoader)
         {
             mRepSpec = repSpec;
             mWkInfo = wkInfo;
@@ -128,8 +137,9 @@ namespace Unity.PlasticSCM.Editor
             mDeveloperIncomingChangesUpdater = developerIncomingChangesUpdater;
             mGluonIncomingChangesUpdater = gluonIncomingChangesUpdater;
             mUpdatePendingChanges = updatePendingChanges;
+            mMergeRequestLoader = mergeRequestLoader;
 
-            mSideBarTreeView = new SideBarTreeView(repSpec, isGluonMode, ShowView);
+            mSidebar = new Sidebar(isGluonMode, ShowView, ShowMergeRequestsPreset);
         }
 
         internal bool IsViewSelected(TabType tab)
@@ -148,6 +158,28 @@ namespace Unity.PlasticSCM.Editor
         internal void SetWorkspaceWindow(WorkspaceWindow workspaceWindow)
         {
             mWorkspaceWindow = workspaceWindow;
+        }
+
+        internal void SetViewContainer(
+            VisualElement sidebarContainer,
+            VisualElement viewContainer,
+            VisualElement imguiViewsContainer)
+        {
+            mSidebarContainer = sidebarContainer;
+            mSidebarContainer.ReplaceView(mSidebar);
+
+            mViewContainer = viewContainer;
+            mIMGUIViewsContainer = imguiViewsContainer;
+
+            ShowSelectedView();
+        }
+
+        internal void SetCurrentUser(ResolvedUser currentUser)
+        {
+            mCurrentUser = currentUser;
+
+            if (PendingChangesTab != null)
+                PendingChangesTab.SetCurrentUser(currentUser);
         }
 
         internal void InitializeFromState(SerializableViewSwitcherState state)
@@ -171,6 +203,9 @@ namespace Unity.PlasticSCM.Editor
                 BuildChangesetsViewFromState(mState.ChangesetsTabState);
 
             ShowInitialView(mState.SelectedTab);
+
+            if (MergeRequestsTab == null && mMergeRequestLoader != null)
+                MergeRequestsSidebarPresetOperations.RefreshCounts(mWkInfo, mSidebar);
         }
 
         internal void RefreshPendingChangesView(PendingChangesStatus pendingChangesStatus)
@@ -209,6 +244,13 @@ namespace Unity.PlasticSCM.Editor
                 return;
             }
 
+            if (viewType == ViewType.MergeRequestsView &&
+                mMergeRequestLoader != null)
+            {
+                MergeRequestsSidebarPresetOperations.RefreshCounts(mWkInfo, mSidebar);
+                return;
+            }
+
             if (viewType == ViewType.PendingChangesView)
             {
                 RefreshAsset.VersionControlCache(mAssetStatusCache);
@@ -233,6 +275,9 @@ namespace Unity.PlasticSCM.Editor
             if (ChangesetsTab != null)
                 ChangesetsTab.SetWorkingObjectInfo(workingObjectInfo.ChangesetInfo);
 
+            if (MergeRequestsTab != null)
+                MergeRequestsTab.SetWorkingObjectInfo(workingObjectInfo.BranchInfo);
+
             IWorkingObjectRefreshableView refreshable = GetWindowIfOpened.BranchExplorer()?.BranchExplorerView;
 
             if (refreshable != null)
@@ -241,6 +286,8 @@ namespace Unity.PlasticSCM.Editor
 
         internal void OnEnable()
         {
+            mSidebar.OnEnable();
+
             if (PendingChangesTab != null)
                 PendingChangesTab.OnEnable();
 
@@ -262,6 +309,9 @@ namespace Unity.PlasticSCM.Editor
             if (LocksTab != null)
                 LocksTab.OnEnable();
 
+            if (MergeRequestsTab != null)
+                MergeRequestsTab.OnEnable();
+
             if (MergeTab != null)
                 MergeTab.OnEnable();
 
@@ -271,6 +321,18 @@ namespace Unity.PlasticSCM.Editor
 
         internal void OnDisable()
         {
+            mSidebar.OnDisable();
+
+            if (mSidebarContainer != null)
+                mSidebarContainer.Clear();
+
+            if (mViewContainer != null)
+                mViewContainer.Clear();
+
+            mSidebarContainer = null;
+            mViewContainer = null;
+            mIMGUIViewsContainer = null;
+
             if (PendingChangesTab != null)
             {
                 PendingChangesTab.OnDisable();
@@ -306,6 +368,11 @@ namespace Unity.PlasticSCM.Editor
             if (LocksTab != null)
             {
                 LocksTab.OnDisable();
+            }
+
+            if (MergeRequestsTab != null)
+            {
+                MergeRequestsTab.OnDisable();
             }
 
             if (MergeTab != null)
@@ -365,6 +432,12 @@ namespace Unity.PlasticSCM.Editor
                 return;
             }
 
+            if (IsViewSelected(TabType.MergeRequests))
+            {
+                MergeRequestsTab.Update();
+                return;
+            }
+
             if (IsViewSelected(TabType.Merge))
             {
                 MergeTab.Update();
@@ -378,95 +451,14 @@ namespace Unity.PlasticSCM.Editor
             }
         }
 
-        internal void SetTabsHidden(bool bAreTabsHidden)
+        internal void SelectedViewGUI()
         {
-            if (mbAreTabsHidden == bAreTabsHidden)
-                return;
-
-            mbAreTabsHidden = bAreTabsHidden;
-
-            UpdateTabsVisibility();
-        }
-
-        internal void SidebarButtonsGUI()
-        {
-            GUILayout.BeginHorizontal();
-
-            Rect rect = GUILayoutUtility.GetRect(
-                mSideBarTreeView.GetTotalWidth(),
-                0,
-                GUILayout.ExpandWidth(true),
-                GUILayout.ExpandHeight(true));
-
-            mSideBarTreeView.SetHistoryVisible(HistoryTab != null);
-            mSideBarTreeView.SetMergeVisible(MergeTab != null);
-            mSideBarTreeView.OnGUI(rect);
-
-            Rect result = GUILayoutUtility.GetRect(
-                1,
-                rect.height,
-                GUILayout.ExpandHeight(true));
-            EditorGUI.DrawRect(result, UnityStyles.Colors.BarBorder);
-
-            GUILayout.EndHorizontal();
-        }
-
-        internal void SelectedViewGUI(ResolvedUser currentUser)
-        {
-            if (IsViewSelected(TabType.PendingChanges))
-            {
-                PendingChangesTab.OnGUI(currentUser);
-                return;
-            }
-
             if (IsViewSelected(TabType.IncomingChanges))
             {
-                IncomingChangesTab.OnGUI();
+                ((IncomingChangesTab)IncomingChangesTab).OnGUI();
                 return;
             }
-
-            if (IsViewSelected(TabType.Changesets))
-            {
-                ChangesetsTab.OnGUI();
-                return;
             }
-
-            if (IsViewSelected(TabType.Shelves))
-            {
-                ShelvesTab.OnGUI();
-                return;
-            }
-
-            if (IsViewSelected(TabType.Branches))
-            {
-                BranchesTab.OnGUI();
-                return;
-            }
-
-            if (IsViewSelected(TabType.Labels))
-            {
-                LabelsTab.OnGUI();
-                return;
-            }
-
-            if (IsViewSelected(TabType.Locks))
-            {
-                LocksTab.OnGUI();
-                return;
-            }
-
-            if (IsViewSelected(TabType.Merge))
-            {
-                MergeTab.OnGUI(CloseMergeTab);
-                return;
-            }
-
-            if (IsViewSelected(TabType.History))
-            {
-                HistoryTab.OnGUI(CloseHistoryTab);
-                return;
-            }
-        }
 
         internal void ShowPendingChangesView()
         {
@@ -522,11 +514,8 @@ namespace Unity.PlasticSCM.Editor
 
                 ShelvesTab = new ShelvesTab(
                     mWkInfo,
-                    mRepSpec,
                     shelveToSelect,
                     mWorkspaceWindow,
-                    this,
-                    this,
                     this,
                     PendingChangesTab,
                     mIsGluonMode ?
@@ -538,9 +527,6 @@ namespace Unity.PlasticSCM.Editor
                     mShowDownloadPlasticExeWindow,
                     mProcessExecutor,
                     mWorkspaceOperationsMonitor,
-                    mPendingChangesUpdater,
-                    mDeveloperIncomingChangesUpdater,
-                    mGluonIncomingChangesUpdater,
                     mParentWindow,
                     mIsGluonMode);
 
@@ -617,6 +603,30 @@ namespace Unity.PlasticSCM.Editor
             SetSelectedView(TabType.Locks);
         }
 
+        internal void ShowMergeRequestsView()
+        {
+            if (mMergeRequestLoader == null)
+                return;
+
+            if (MergeRequestsTab == null)
+                CreateMergeRequestsTab();
+
+            SetSelectedView(TabType.MergeRequests);
+        }
+
+        internal void ShowMergeRequestsPreset(MergeRequestsSidebarPreset preset)
+        {
+            if (mMergeRequestLoader == null)
+                return;
+
+            if (MergeRequestsTab == null)
+                CreateMergeRequestsTab(preset);
+            else
+                MergeRequestsTab.SwitchToPreset(preset);
+
+            SetSelectedView(TabType.MergeRequests);
+        }
+
         internal void ShowHistoryView(
             RepositorySpec repSpec,
             long itemId,
@@ -639,6 +649,13 @@ namespace Unity.PlasticSCM.Editor
             SetSelectedView(TabType.History);
         }
 
+        internal void ShowChangesetsViewForTesting(ChangesetsTab changesetsTab)
+        {
+            ChangesetsTab = changesetsTab;
+
+            ShowChangesetsView();
+        }
+
         internal void ShowBranchesViewForTesting(BranchesTab branchesTab)
         {
             BranchesTab = branchesTab;
@@ -651,6 +668,18 @@ namespace Unity.PlasticSCM.Editor
             MergeTab = mergeTab;
 
             ShowMergeView();
+        }
+
+        internal void ShowIncomingChangesViewForTesting(IIncomingChangesTab incomingChangesTab)
+        {
+            IncomingChangesTab = incomingChangesTab;
+
+            ShowIncomingChangesView();
+        }
+
+        internal void CloseHistoryViewForTesting()
+        {
+            CloseHistoryTab();
         }
 
         internal void ShowShelvesViewForTesting(ShelvesTab shelvesTab)
@@ -776,6 +805,11 @@ namespace Unity.PlasticSCM.Editor
             mParentWindow.Repaint();
         }
 
+        void MergeRequestsTab.IPresetSelector.SelectPreset(MergeRequestsSidebarPreset preset)
+        {
+            mSidebar.SetSelectedItemWithoutNotify(TabType.MergeRequests, preset);
+        }
+
         void MergeInProgress.IShowMergeView.MergeLinkNotFound()
         {
             // Nothing to do on the plugin when there is no pending merge link
@@ -891,6 +925,8 @@ namespace Unity.PlasticSCM.Editor
                 mParentWindow,
                 mIsGluonMode);
 
+            PendingChangesTab.SetCurrentUser(mCurrentUser);
+
             mViewHost.AddRefreshableView(ViewType.CheckinView, PendingChangesTab);
         }
 
@@ -995,6 +1031,30 @@ namespace Unity.PlasticSCM.Editor
             SetSelectedView(TabType.Merge);
         }
 
+        void CreateMergeRequestsTab(MergeRequestsSidebarPreset? initialPreset = null)
+        {
+            MergeRequestsTab = new MergeRequestsTab(
+                mWkInfo,
+                mWorkspaceWindow,
+                this,
+                this,
+                mWorkspaceWindow,
+                mPendingChangesUpdater,
+                mDeveloperIncomingChangesUpdater,
+                mShelvedChangesUpdater,
+                mAssetStatusCache,
+                mSaveAssets,
+                mWorkspaceOperationsMonitor,
+                mShowDownloadPlasticExeWindow,
+                mProcessExecutor,
+                mParentWindow,
+                this,
+                mSidebar,
+                initialPreset);
+
+            mViewHost.AddRefreshableView(ViewType.MergeRequestsView, MergeRequestsTab);
+        }
+
         void DisableMergeTab()
         {
             if (MergeTab == null)
@@ -1007,6 +1067,8 @@ namespace Unity.PlasticSCM.Editor
             MergeTab = null;
 
             mState.MergeTabState = null;
+
+            UpdateSidebarItems();
         }
 
         void CloseMergeTab()
@@ -1028,6 +1090,8 @@ namespace Unity.PlasticSCM.Editor
 
             mState.HistoryTabState = null;
 
+            UpdateSidebarItems();
+
             ShowPreviousViewFrom(TabType.History);
 
             mParentWindow.Repaint();
@@ -1042,6 +1106,9 @@ namespace Unity.PlasticSCM.Editor
                     mViewHost,
                     mWorkspaceWindow,
                     mGluonUpdateIncomingChanges,
+                    new GluonIncomingChangesViewLogic.ApplyGluonWorkspaceLocalChanges(),
+                    new GluonIncomingChangesViewLogic.OutOfDateItemsOperations(),
+                    new GluonIncomingChangesViewLogic.GetWorkingBranch(),
                     mAssetStatusCache,
                     mShowDownloadPlasticExeWindow,
                     mPendingChangesUpdater,
@@ -1086,7 +1153,8 @@ namespace Unity.PlasticSCM.Editor
                 mParentWindow,
                 true,
                 false,
-                false);
+                false,
+                null);
         }
 
         HistoryTab BuildHistoryTab(
@@ -1106,7 +1174,8 @@ namespace Unity.PlasticSCM.Editor
                 mDeveloperIncomingChangesUpdater,
                 mGluonIncomingChangesUpdater,
                 mParentWindow,
-                mIsGluonMode);
+                mIsGluonMode,
+                CloseHistoryTab);
 
             result.RefreshForItem(repSpec, itemId, path, isDirectory);
 
@@ -1134,6 +1203,7 @@ namespace Unity.PlasticSCM.Editor
                 mDeveloperIncomingChangesUpdater,
                 mGluonIncomingChangesUpdater,
                 mParentWindow,
+                mMergeRequestLoader,
                 mIsGluonMode,
                 showHiddenBranches);
 
@@ -1239,7 +1309,8 @@ namespace Unity.PlasticSCM.Editor
                     calculatedMergeResult,
                     isIncomingMerge,
                     isMergeFinished,
-                    showDiscardChangesButton);
+                    showDiscardChangesButton,
+                    CloseMergeTab);
             }
 
             return MergeTab.Build(
@@ -1267,7 +1338,8 @@ namespace Unity.PlasticSCM.Editor
                 mParentWindow,
                 isIncomingMerge,
                 isMergeFinished,
-                showDiscardChangesButton);
+                showDiscardChangesButton,
+                CloseMergeTab);
         }
 
         void ShowView(TabType viewToShow)
@@ -1296,6 +1368,10 @@ namespace Unity.PlasticSCM.Editor
 
                 case TabType.Locks:
                     ShowLocksView();
+                    break;
+
+                case TabType.MergeRequests:
+                    ShowMergeRequestsView();
                     break;
 
                 case TabType.Merge:
@@ -1348,6 +1424,9 @@ namespace Unity.PlasticSCM.Editor
                 case TabType.Locks:
                     return LocksTab;
 
+                case TabType.MergeRequests:
+                    return MergeRequestsTab;
+
                 case TabType.Merge:
                     return MergeTab;
 
@@ -1384,6 +1463,9 @@ namespace Unity.PlasticSCM.Editor
                 case ViewType.LocksView:
                     return LocksTab;
 
+                case ViewType.MergeRequestsView:
+                    return MergeRequestsTab;
+
                 case ViewType.MergeView:
                     return MergeTab;
 
@@ -1400,7 +1482,9 @@ namespace Unity.PlasticSCM.Editor
 
         void SetSelectedView(TabType tab)
         {
-            mSideBarTreeView.SetSelectedItem(tab);
+            UpdateSidebarItems();
+
+            mSidebar.SetSelectedItemWithoutNotify(tab, GetMergeRequestsPreset(tab));
 
             if (mState.SelectedTab != tab && mState.SelectedTab != TabType.None)
                 mState.PreviousSelectedTab = mState.SelectedTab;
@@ -1408,11 +1492,27 @@ namespace Unity.PlasticSCM.Editor
             mState.SelectedTab = tab;
 
             UpdateTabsVisibility();
+
+            ShowSelectedView();
+        }
+
+        void UpdateSidebarItems()
+        {
+            mSidebar.SetHistoryVisible(HistoryTab != null);
+            mSidebar.SetMergeVisible(MergeTab != null);
+        }
+
+        MergeRequestsSidebarPreset GetMergeRequestsPreset(TabType tab)
+        {
+            if (tab != TabType.MergeRequests)
+                return MergeRequestsSidebarPreset.None;
+
+            return MergeRequestsTab.Preset;
         }
 
         void UpdateTabsVisibility()
         {
-            TabType visibleTab = mbAreTabsHidden ? TabType.None : mState.SelectedTab;
+            TabType visibleTab = mState.SelectedTab;
 
             if (PendingChangesTab != null)
                 PendingChangesTab.IsVisible = visibleTab == TabType.PendingChanges;
@@ -1431,10 +1531,59 @@ namespace Unity.PlasticSCM.Editor
 
             if (LabelsTab != null)
                 LabelsTab.IsVisible = visibleTab == TabType.Labels;
+
+            if (MergeRequestsTab != null)
+                MergeRequestsTab.IsVisible = visibleTab == TabType.MergeRequests;
         }
 
-        bool mbAreTabsHidden;
+        void ShowSelectedView()
+        {
+            if (mViewContainer == null)
+                return;
+
+            mViewContainer.ReplaceView(GetSelectedView());
+        }
+
+        VisualElement GetSelectedView()
+        {
+            if (IsViewSelected(TabType.PendingChanges))
+                return PendingChangesTab.Root;
+
+            if (IsViewSelected(TabType.Changesets))
+                return ChangesetsTab.Root;
+
+            if (IsViewSelected(TabType.Shelves))
+                return ShelvesTab.Root;
+
+            if (IsViewSelected(TabType.Branches))
+                return BranchesTab.Root;
+
+            if (IsViewSelected(TabType.Labels))
+                return LabelsTab.Root;
+
+            if (IsViewSelected(TabType.MergeRequests))
+                return MergeRequestsTab.Root;
+
+            if (IsViewSelected(TabType.Locks))
+                return LocksTab.Root;
+
+            if (IsViewSelected(TabType.Merge))
+                return MergeTab.Root;
+
+            if (IsViewSelected(TabType.IncomingChanges) && !mIsGluonMode)
+                return ((MergeTab)IncomingChangesTab).Root;
+
+            if (IsViewSelected(TabType.History))
+                return HistoryTab.Root;
+
+            return mIMGUIViewsContainer;
+        }
+
         SerializableViewSwitcherState mState;
+        ResolvedUser mCurrentUser;
+        VisualElement mSidebarContainer;
+        VisualElement mViewContainer;
+        VisualElement mIMGUIViewsContainer;
 
         CheckShelvedChanges.IUpdateShelvedChangesNotification mUpdateShelvedChanges;
         ShelvedChangesUpdater mShelvedChangesUpdater;
@@ -1445,13 +1594,14 @@ namespace Unity.PlasticSCM.Editor
         readonly IncomingChangesUpdater mDeveloperIncomingChangesUpdater;
         readonly GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;
         readonly CheckPendingChanges.IUpdatePendingChanges mUpdatePendingChanges;
+        readonly AsyncMergeRequestLoader mMergeRequestLoader;
         readonly WindowStatusBar mWindowStatusBar;
         readonly WorkspaceOperationsMonitor mWorkspaceOperationsMonitor;
         readonly LaunchTool.IProcessExecutor mProcessExecutor;
         readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
         readonly ISaveAssets mSaveAssets;
         readonly IAssetStatusCache mAssetStatusCache;
-        readonly SideBarTreeView mSideBarTreeView;
+        readonly Sidebar mSidebar;
         readonly GluonCheckIncomingChanges.IUpdateIncomingChanges mGluonUpdateIncomingChanges;
         readonly bool mIsGluonMode;
         readonly ViewHost mViewHost;

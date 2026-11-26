@@ -21,6 +21,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
     {
         void CommentArea.IPendingChangesTabOperations.CheckinAction(bool isGluonMode)
         {
+            if (CheckEmptyCheckedChangesForMode(isGluonMode))
+            {
+                ((IProgressControls)mProgressControls).ShowWarning(
+                    PlasticLocalization.GetString(PlasticLocalization.Name.NoItemsAreSelected));
+                return;
+            }
+
             UpdateIsCheckinCommentWarningNeeded(mCommentArea.GetComment());
 
             if (mIsEmptyCheckinCommentWarningNeeded)
@@ -31,6 +38,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void CommentArea.IPendingChangesTabOperations.ShelveAction(bool isGluonMode)
         {
+            if (CheckEmptyCheckedChangesForMode(isGluonMode))
+            {
+                ((IProgressControls)mProgressControls).ShowWarning(
+                    PlasticLocalization.GetString(PlasticLocalization.Name.NoItemsAreSelected));
+                return;
+            }
+
             UpdateIsShelveCommentWarningNeeded(mCommentArea.GetComment());
 
             if (mIsEmptyShelveCommentWarningNeeded)
@@ -403,12 +417,12 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                         change => AssetsPath.IsPackagesRootElement(change.Path) &&
                         !IsAddedChange(change)))
                 {
-                    mAfterOnGUIAction = () => RefreshAsset.
+                    mAfterOperationAction = () => RefreshAsset.
                         UnityAssetDatabaseAndPackageManagerAsync(mAssetStatusCache);
                     return;
                 }
 
-                mAfterOnGUIAction = () => RefreshAsset.
+                mAfterOperationAction = () => RefreshAsset.
                     UnityAssetDatabase(mAssetStatusCache);
             };
         }
@@ -443,7 +457,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                     createdChangesetData,
                     openChangesetAction,
                     copyDiffsLinkAction,
-                    mParentWindow.Repaint);
+                    RedrawOperationSuccessInEmptyState);
                 mIsOperationSuccessPendingToDraw = true;
             };
         }
@@ -452,7 +466,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         {
             return () =>
             {
-                mDrawOperationSuccess = new NotifySuccessForUndo(mParentWindow.Repaint);
+                mDrawOperationSuccess = new NotifySuccessForUndo();
                 mIsOperationSuccessPendingToDraw = true;
             };
         }
@@ -546,6 +560,22 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
                     showChangesetInView.ShowChangesetInView(changesetInfo);
                 });
+        }
+
+        bool CheckEmptyCheckedChangesForMode(bool isGluonMode)
+        {
+            List<ChangeInfo> checkedChanges;
+            List<ChangeInfo> dependenciesCandidates;
+
+            mPendingChangesTree.GetCheckedChanges(
+                null, false,
+                out checkedChanges,
+                out dependenciesCandidates);
+
+            if (isGluonMode)
+                return CheckEmptyOperation(checkedChanges);
+
+            return CheckEmptyOperation(checkedChanges, HasPendingMergeLinks());
         }
 
         static bool CheckEmptyOperation(List<ChangeInfo> elements)

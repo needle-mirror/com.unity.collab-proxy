@@ -1,66 +1,31 @@
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Commands;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.PendingChanges.Changelists;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
-#if !UNITY_6000_3_OR_NEWER
-using EditorGUI = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.EditorGUI;
-#endif
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
-    class CreateChangelistDialog : PlasticDialog
+    internal class CreateChangelistDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 710, 290);
-            }
-        }
-
-        protected override string GetTitle()
-        {
-            return (mIsCreateMode ?
-                PlasticLocalization.Name.CreateChangelistTitle :
-                PlasticLocalization.Name.EditChangelistTitle).GetString();
-        }
-
-        protected override string GetExplanation()
-        {
-            return (mIsCreateMode ?
-                PlasticLocalization.Name.CreateChangelistExplanation :
-                PlasticLocalization.Name.EditChangelistExplanation).GetString();
-        }
-
-        protected override void DoComponentsArea()
-        {
-            DoNameFieldArea();
-
-            GUILayout.Space(5);
-
-            DoDescriptionFieldArea();
-
-            GUILayout.Space(5);
-
-            DoPersistentFieldArea();
-        }
+        internal TextField NameField { get { return mNameField; } }
+        internal TextField DescriptionField { get { return mDescriptionField; } }
+        internal Toggle PersistentToggle { get { return mPersistentToggle; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static ChangelistCreationData CreateChangelist(
             WorkspaceInfo wkInfo,
             EditorWindow parentWindow)
         {
-            CreateChangelistDialog dialog = Create(wkInfo);
-            ResponseType dialogueResult = dialog.RunModal(parentWindow);
-
-            ChangelistCreationData result = dialog.BuildCreationData();
-            result.Result = dialogueResult == ResponseType.Ok;
-            return result;
+            return ShowChangelistDialog(Create(wkInfo, null), parentWindow);
         }
 
         internal static ChangelistCreationData EditChangelist(
@@ -68,141 +33,162 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
             ChangeListInfo changelistToEdit,
             EditorWindow parentWindow)
         {
-            CreateChangelistDialog dialog = Edit(wkInfo, changelistToEdit);
-            ResponseType dialogueResult = dialog.RunModal(parentWindow);
-
-            ChangelistCreationData result = dialog.BuildCreationData();
-            result.Result = dialogueResult == ResponseType.Ok;
-            return result;
+            return ShowChangelistDialog(Create(wkInfo, changelistToEdit), parentWindow);
         }
 
-        void DoNameFieldArea()
+        internal static CreateChangelistDialog Create(
+            WorkspaceInfo wkInfo,
+            ChangeListInfo changelistToEdit)
         {
-            using (new EditorGUILayout.HorizontalScope())
+            CreateChangelistDialog dialog = CreateInstance<CreateChangelistDialog>();
+            dialog.mWkInfo = wkInfo;
+            dialog.mChangelistToEdit = changelistToEdit;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
+        }
+
+        protected override string GetTitle()
+        {
+            return IsCreateMode() ?
+                PlasticLocalization.Name.CreateChangelistTitle.GetString() :
+                PlasticLocalization.Name.EditChangelistTitle.GetString();
+        }
+
+        protected override void BuildComponents()
+        {
+            SetExplanation(IsCreateMode() ?
+                PlasticLocalization.Name.CreateChangelistExplanation.GetString() :
+                PlasticLocalization.Name.EditChangelistExplanation.GetString());
+
+            AddComponents(
+                CreateNameArea(),
+                CreateDescriptionArea(),
+                CreatePersistentArea());
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                IsCreateMode() ?
+                    PlasticLocalization.Name.CreateButton.GetString() :
+                    PlasticLocalization.Name.EditButton.GetString(),
+                OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            AddControlConsumingEnterKey(mDescriptionField);
+
+            mNameField.schedule.Execute(() =>
             {
-                GUILayout.Label(
-                    PlasticLocalization.GetString(PlasticLocalization.Name.ChangelistNameEntry),
-                    GUILayout.Width(100));
-
-                Rect nameRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                GUI.SetNextControlName(NAME_FIELD_CONTROL_NAME);
-                mChangelistName = UnityEditor.EditorGUI.TextField(nameRect, mChangelistName);
-
-                FocusTextAreaIfNeeded(NAME_FIELD_CONTROL_NAME);
-
-                GUILayout.Space(5);
-            }
+                mNameField.Focus();
+                mNameField.SelectAll();
+            });
         }
 
-        void DoDescriptionFieldArea()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(100)))
-                {
-                    GUILayout.Space(49);
-                    GUILayout.Label(
-                        PlasticLocalization.GetString(PlasticLocalization.Name.ChangelistDescriptionEntry),
-                        GUILayout.Width(100));
-                }
-
-                Rect descriptionRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textArea,
-                    GUILayout.Height(100),
-                    GUILayout.ExpandWidth(true));
-
-                GUI.SetNextControlName(DESCRIPTION_TEXTAREA_CONTROL_NAME);
-                mChangelistDescription = EditorGUI.ScrollableTextAreaInternal(
-                    descriptionRect,
-                    mChangelistDescription,
-                    ref mScrollPosition,
-                    EditorStyles.textArea);
-
-                GUILayout.Space(5);
-            }
-        }
-
-        void DoPersistentFieldArea()
-        {
-            mIsPersistent = GUILayout.Toggle(
-                mIsPersistent,
-                PlasticLocalization.GetString(PlasticLocalization.Name.ChangelistPersistentCheckBoxEntry));
-        }
-
-        internal override void OkButtonAction()
+        void OkButton_Clicked()
         {
             ChangelistCreationValidation.Validation(
                 mWkInfo,
-                mChangelistName,
-                mIsCreateMode || !mChangelistName.Equals(mChangelistToEdit.Name),
+                mNameField.value,
+                IsCreateMode() || !mNameField.value.Equals(mChangelistToEdit.Name),
                 this,
                 mProgressControls);
         }
 
-        static CreateChangelistDialog Create(WorkspaceInfo wkInfo)
-        {
-            var instance = CreateInstance<CreateChangelistDialog>();
-            instance.IsResizable = false;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.AddControlConsumingEnterKey(DESCRIPTION_TEXTAREA_CONTROL_NAME);
-            instance.mEscapeKeyAction = instance.CloseButtonAction;
-            instance.mOkButtonText = PlasticLocalization.Name.CreateButton.GetString();
-            instance.mWkInfo = wkInfo;
-            instance.mChangelistToEdit = null;
-            instance.mChangelistName = string.Empty;
-            instance.mChangelistDescription = string.Empty;
-            instance.mIsPersistent = false;
-            instance.mIsCreateMode = true;
-            return instance;
-        }
-
-        static CreateChangelistDialog Edit(
-            WorkspaceInfo wkInfo,
-            ChangeListInfo changelistToEdit)
-        {
-            var instance = CreateInstance<CreateChangelistDialog>();
-            instance.IsResizable = false;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.AddControlConsumingEnterKey(DESCRIPTION_TEXTAREA_CONTROL_NAME);
-            instance.mEscapeKeyAction = instance.CloseButtonAction;
-            instance.mOkButtonText = PlasticLocalization.Name.EditButton.GetString();
-            instance.mWkInfo = wkInfo;
-            instance.mChangelistToEdit = changelistToEdit;
-            instance.mChangelistName = changelistToEdit.Name;
-            instance.mChangelistDescription = changelistToEdit.Description;
-            instance.mIsPersistent = changelistToEdit.IsPersistent;
-            instance.mIsCreateMode = false;
-            return instance;
-        }
-
-        Vector2 mScrollPosition;
-
-        ChangelistCreationData BuildCreationData()
+        ChangelistCreationData GetResultData()
         {
             ChangeListInfo changelistInfo = new ChangeListInfo();
-            changelistInfo.Name = mChangelistName;
-            changelistInfo.Description = mChangelistDescription;
-            changelistInfo.IsPersistent = mIsPersistent;
+            changelistInfo.Name = mNameField.value;
+            changelistInfo.Description = mDescriptionField.value;
+            changelistInfo.IsPersistent = mPersistentToggle.value;
             changelistInfo.Type = ChangeListType.UserDefined;
 
             return new ChangelistCreationData(changelistInfo);
         }
 
+        bool IsCreateMode()
+        {
+            return mChangelistToEdit == null;
+        }
+
+        VisualElement CreateNameArea()
+        {
+            mNameField = ControlBuilder.TextField.CreateTextField();
+            mNameField.value = IsCreateMode() ? string.Empty : mChangelistToEdit.Name;
+
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.ChangelistNameEntry.GetString()),
+                LABEL_WIDTH,
+                mNameField);
+            result.style.marginRight = ControlBuilder.Margin.DEFAULT;
+            result.style.marginBottom = NAME_AREA_BOTTOM_MARGIN;
+            return result;
+        }
+
+        VisualElement CreateDescriptionArea()
+        {
+            mDescriptionField = ControlBuilder.TextField.CreateTextFieldMultiline();
+            mDescriptionField.value = IsCreateMode() ?
+                string.Empty : mChangelistToEdit.Description;
+            mDescriptionField.style.height = DESCRIPTION_HEIGHT;
+
+            Label label = new Label(
+                PlasticLocalization.Name.ChangelistDescriptionEntry.GetString());
+            label.style.alignSelf = Align.Center;
+
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                label, LABEL_WIDTH, mDescriptionField);
+            result.style.marginRight = ControlBuilder.Margin.DEFAULT;
+            result.style.marginBottom = DESCRIPTION_AREA_BOTTOM_MARGIN;
+            return result;
+        }
+
+        VisualElement CreatePersistentArea()
+        {
+            mPersistentToggle = ControlBuilder.Toggle.CreateToggle(
+                PlasticLocalization.Name.ChangelistPersistentCheckBoxEntry.GetString());
+            mPersistentToggle.value = !IsCreateMode() && mChangelistToEdit.IsPersistent;
+            mPersistentToggle.style.marginBottom = ControlBuilder.Margin.DIALOG_TOGGLE_BOTTOM;
+
+            return mPersistentToggle;
+        }
+
+        static ChangelistCreationData ShowChangelistDialog(
+            CreateChangelistDialog dialog,
+            EditorWindow parentWindow)
+        {
+            ResponseType response = dialog.ShowModal(parentWindow);
+
+            ChangelistCreationData result = dialog.GetResultData();
+            result.Result = response == ResponseType.Ok;
+            return result;
+        }
+
+        TextField mNameField;
+        TextField mDescriptionField;
+        Toggle mPersistentToggle;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
+
         WorkspaceInfo mWkInfo;
         ChangeListInfo mChangelistToEdit;
 
-        string mChangelistName;
-        string mChangelistDescription;
-        bool mIsPersistent;
-
-        bool mIsCreateMode;
-
-        const string NAME_FIELD_CONTROL_NAME = "CreateChangelistNameField";
-        const string DESCRIPTION_TEXTAREA_CONTROL_NAME = "CreateChangelistDescriptionTextArea";
+        const float DIALOG_WIDTH = 710f;
+        const float LABEL_WIDTH = 100f;
+        const float DESCRIPTION_HEIGHT = 100f;
+        const float NAME_AREA_BOTTOM_MARGIN = 7f;
+        const float DESCRIPTION_AREA_BOTTOM_MARGIN = 3f;
     }
 }

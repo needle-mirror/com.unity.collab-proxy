@@ -1,16 +1,21 @@
 using System;
+
+using UnityEditor;
+using UnityEngine.UIElements;
+
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews;
-using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.Inspector.Properties.Attributes;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.BrowseRepository;
-using Unity.PlasticSCM.Editor.Views.Properties;
-using UnityEditor;
-using UnityEngine;
 
 namespace Unity.PlasticSCM.Editor.Inspector.Properties.Label
 {
-    internal class LabelPropertiesPanel : IGetRepositorySpec
+    internal class LabelPropertiesPanel :
+        VisualElement,
+        IGetRepositorySpec,
+        AttributePanel.IMarkdownTooltipHost
     {
         internal LabelPropertiesPanel(
             Action repaint,
@@ -18,26 +23,25 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Label
             IWorkspaceWindow workspaceWindow,
             EditorWindow parentWindow)
         {
-            mRepaint = repaint;
-
-            mRepaint = repaint;
-            mParentWindow = parentWindow;
-
             mPropertiesPanel = new PropertiesPanel(repaint, workspaceWindow, parentWindow);
 
             mBrowseRepositoryPanel = new BrowseRepositoryPanel(
                 wkInfo,
                 this,
-                parentWindow);
+                repaint);
+
+            BuildComponents();
         }
 
         internal void OnEnable()
         {
+            mPropertiesPanel.OnEnable();
             mBrowseRepositoryPanel.OnEnable();
         }
 
         internal void OnDisable()
         {
+            mPropertiesPanel.OnDisable();
             mBrowseRepositoryPanel.OnDisable();
         }
 
@@ -67,26 +71,6 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Label
             mBrowseRepositoryPanel.UpdateInfo((MarkerExtendedInfo)selectedRepObjectInfoData.ObjectInfo);
         }
 
-        internal void OnInspectorGUI()
-        {
-            mBrowseRepositoryPanel.OnGUI();
-        }
-
-        internal void OnHeaderGUI()
-        {
-            EditorGUILayout.BeginVertical();
-
-            mPropertiesPanel.OnGUI();
-
-            Rect separatorRect = GUILayoutUtility.GetRect(
-                0,
-                1,
-                GUILayout.ExpandWidth(true));
-            EditorGUI.DrawRect(separatorRect, UnityStyles.Colors.BarBorder);
-
-            EditorGUILayout.EndVertical();
-        }
-
         RepositorySpec IGetRepositorySpec.Get()
         {
             if (mSelectedRepObjectInfoData == null)
@@ -95,11 +79,24 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Label
             return mSelectedRepObjectInfoData.RepSpec;
         }
 
+        MarkdownAttributeTooltipPopup AttributePanel.IMarkdownTooltipHost.
+            CreateMarkdownTooltipPopup()
+        {
+            return new MarkdownAttributeTooltipPopup(this);
+        }
+
+        void BuildComponents()
+        {
+            style.flexGrow = 1;
+
+            Add(mPropertiesPanel);
+            Add(ControlBuilder.Separators.CreateHorizontalSeparator());
+            Add(mBrowseRepositoryPanel);
+        }
+
         PropertiesPanel mPropertiesPanel;
         BrowseRepositoryPanel mBrowseRepositoryPanel;
 
         SelectedRepObjectInfoData mSelectedRepObjectInfoData;
-        readonly Action mRepaint;
-        readonly EditorWindow mParentWindow;
     }
 }

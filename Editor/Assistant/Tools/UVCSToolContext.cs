@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Codice.CM.Common;
+using Unity.PlasticSCM.Editor.AssetUtils;
 using UnityEngine;
 
 namespace Unity.PlasticSCM.Editor.Assistant.Tools
@@ -29,7 +30,7 @@ namespace Unity.PlasticSCM.Editor.Assistant.Tools
 
         internal static string GetFullPath(string projectRelativePath)
         {
-            return Path.GetFullPath(Path.Combine(GetProjectPath(), projectRelativePath));
+            return AssetsPath.GetFullPath.ForPath(projectRelativePath);
         }
     }
 }

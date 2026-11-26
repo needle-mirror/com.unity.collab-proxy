@@ -7,6 +7,8 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
 {
     internal class UnityMergeTree
     {
+        internal IPlasticTree InnerTree { get { return mInnerTree; } }
+
         internal static UnityMergeTree BuildMergeCategories(
             MergeChangesTree tree)
         {
@@ -40,16 +42,6 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer
         {
             changes.AddRange(
                 mMetaCache.GetExistingMeta(changes));
-        }
-
-        internal void Filter(Filter filter, List<string> columnNames)
-        {
-            mInnerTree.Filter(filter, columnNames);
-        }
-
-        internal void Sort(string key, bool isAscending)
-        {
-            mInnerTree.Sort(key, isAscending);
         }
 
         internal void ResolveUserNames(

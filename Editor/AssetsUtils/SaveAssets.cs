@@ -129,6 +129,36 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
                 out isCancelled);
         }
 
+        internal static void SaveDirtyScenesInPlayMode(
+            bool canContinueWithDirtyScenes,
+            out bool isCancelled)
+        {
+            // Saving scenes during PlayMode is currently forbidden by the Editor, so we either
+            // inform the users about the blocker or let the operations continue without saving
+            // scenes (if requested)
+
+            if (canContinueWithDirtyScenes)
+            {
+                isCancelled = GuiMessage.ShowQuestion(
+                    PlasticLocalization.Name.DirtyScenesInPlayModeTitle.GetString(),
+                    PlasticLocalization.Name.DirtyScenesInPlayModeMessage.GetString(),
+                    PlasticLocalization.Name.ContinueWithoutSavingButton.GetString(),
+                    PlasticLocalization.Name.CancelButton.GetString(),
+                    null) != GuiMessage.GuiMessageResponseButton.Positive;
+
+                return;
+            }
+
+            GuiMessage.ShowQuestion(
+                PlasticLocalization.Name.DirtyScenesInPlayModeTitle.GetString(),
+                PlasticLocalization.Name.DirtyScenesInPlayModeBlockingMessage.GetString(),
+                PlasticLocalization.Name.OkButton.GetString(),
+                string.Empty,
+                null);
+
+            isCancelled = true;
+        }
+
         static void ForPaths(
             string wkPath,
             List<string> paths,
@@ -180,32 +210,6 @@ namespace Unity.PlasticSCM.Editor.AssetUtils
             }
 
             SaveDirtyScenesInEditMode(scenesToSave, askForUserConfirmation, out isCancelled);
-        }
-
-        static void SaveDirtyScenesInPlayMode(
-            bool canContinueWithDirtyScenes,
-            out bool isCancelled)
-        {
-            // Saving scenes during PlayMode is currently forbidden by the Editor, so we either inform the users
-            // about the blocker or let the operations continue without saving scenes (if requested)
-
-            if (canContinueWithDirtyScenes)
-            {
-                isCancelled = !EditorUtility.DisplayDialog(
-                    PlasticLocalization.Name.DirtyScenesInPlayModeTitle.GetString(),
-                    PlasticLocalization.Name.DirtyScenesInPlayModeMessage.GetString(),
-                    PlasticLocalization.Name.ContinueWithoutSavingButton.GetString(),
-                    PlasticLocalization.Name.CancelButton.GetString());
-
-                return;
-            }
-
-            EditorUtility.DisplayDialog(
-                PlasticLocalization.Name.DirtyScenesInPlayModeTitle.GetString(),
-                PlasticLocalization.Name.DirtyScenesInPlayModeBlockingMessage.GetString(),
-                PlasticLocalization.Name.OkButton.GetString());
-
-            isCancelled = true;
         }
 
         static void SaveDirtyScenesInEditMode(

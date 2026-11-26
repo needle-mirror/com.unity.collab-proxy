@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common.Merge;
 using PlasticGui.WorkspaceWindow.Merge;
@@ -10,7 +11,7 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts
         internal interface IDirectoryConflictMenu
         {
             GenericMenu Menu { get; }
-            void Popup();
+            void Populate(DropdownMenu menu);
         }
 
         internal GenericMenu Menu { get { return mDirectoryConflictMenu != null ? mDirectoryConflictMenu.Menu : null; } }
@@ -20,14 +21,14 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts
             mMergeViewMenuOperations = mergeViewMenuOperations;
         }
 
-        internal void Popup()
+        internal void Populate(DropdownMenu menu)
         {
             mDirectoryConflictMenu = GetMenu();
 
             if (mDirectoryConflictMenu == null)
                 return;
 
-            mDirectoryConflictMenu.Popup();
+            mDirectoryConflictMenu.Populate(menu);
         }
 
         IDirectoryConflictMenu GetMenu()

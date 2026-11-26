@@ -3,6 +3,7 @@ using System.Linq;
 using Codice.Client.BaseCommands;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Commands;
 using Codice.CM.Common;
@@ -13,6 +14,7 @@ using PlasticGui.WorkspaceWindow.Open;
 using PlasticGui.WorkspaceWindow.PendingChanges;
 using PlasticGui.WorkspaceWindow.PendingChanges.Changelists;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.PendingChanges.Changelists;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
@@ -61,13 +63,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             BuildComponents();
         }
 
-        internal void Popup()
+        internal void Populate(DropdownMenu menu)
         {
-            GenericMenu menu = new GenericMenu();
+            GenericMenu genericMenu = new GenericMenu();
 
-            UpdateMenuItems(menu);
+            UpdateMenuItems(genericMenu);
 
-            menu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(genericMenu, menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)

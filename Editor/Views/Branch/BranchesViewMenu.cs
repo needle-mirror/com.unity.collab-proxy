@@ -1,15 +1,18 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.Branches
 {
-    internal class BranchesViewMenu
+    internal class BranchesViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -25,11 +28,11 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             BuildComponents();
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             mMenu = BuildMenu();
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         internal GenericMenu BuildMenu()
@@ -98,6 +101,11 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             mBranchMenuOperations.DiffBranch();
         }
 
+        void CreateMergeRequestMenuItem_Click()
+        {
+            mBranchMenuOperations.CreateMergeRequest();
+        }
+
         void CreateCodeReviewMenuItem_Click()
         {
             mBranchMenuOperations.CreateCodeReview();
@@ -113,11 +121,16 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             BranchSelectionHiddenState hiddenState =
                 mBranchMenuOperations.GetSelectedBranchesHiddenState();
 
+            bool bIsMergeRequestEnabled =
+                PlasticGuiConfig.Get().Configuration.MergeRequestEnabled;
+            int selectedBranchesCount = mBranchMenuOperations.GetSelectedBranchesCount();
+
             BranchMenuOperations operations = BranchMenuUpdater.GetAvailableMenuOperations(
-                mBranchMenuOperations.GetSelectedBranchesCount(),
+                selectedBranchesCount,
                 mIsGluonMode,
                 false,
-                false,
+                bIsMergeRequestEnabled &&
+                    IsSelectedBranchTopLevel(mBranchMenuOperations, selectedBranchesCount),
                 hiddenState);
 
             AddBranchMenuItem(
@@ -190,6 +203,16 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
             menu.AddSeparator(string.Empty);
 
+            if (bIsMergeRequestEnabled)
+            {
+                AddBranchMenuItem(
+                    mCreateMergeRequestMenuItemContent,
+                    menu,
+                    operations,
+                    BranchMenuOperations.CreateMergeRequest,
+                    CreateMergeRequestMenuItem_Click);
+            }
+
             AddBranchMenuItem(
                 mCreateCodeReviewMenuItemContent,
                 menu,
@@ -235,6 +258,17 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             BranchInfo branchInfo = mBranchMenuOperations.GetSelectedBranch();
 
             return GetShorten.BranchNameFromBranch(branchInfo);
+        }
+
+        static bool IsSelectedBranchTopLevel(
+            IBranchMenuOperations branchMenuOperations,
+            int selectedBranchesCount)
+        {
+            if (selectedBranchesCount != 1)
+                return false;
+
+            return BranchOperations.IsTopLevelBranch(
+                branchMenuOperations.GetSelectedBranch());
         }
 
         static void AddBranchMenuItem(
@@ -331,6 +365,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             mDeleteBranchMenuItemContent = new GUIContent(string.Format("{0} {1}",
                 PlasticLocalization.GetString(PlasticLocalization.Name.BranchMenuItemDeleteBranch),
                 GetPlasticShortcut.ForDelete()));
+            mCreateMergeRequestMenuItemContent = new GUIContent(
+                PlasticLocalization.Name.BranchMenuCreateANewMergeRequest.GetString());
             mCreateCodeReviewMenuItemContent = new GUIContent(
                 PlasticLocalization.Name.BranchMenuCreateANewCodeReview.GetString());
             mShowInBranchExplorerMenuItemContent = new GUIContent(
@@ -346,6 +382,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         GUIContent mRenameBranchMenuItemContent;
         GUIContent mHideUnhideBranchMenuItemContent;
         GUIContent mDeleteBranchMenuItemContent;
+        GUIContent mCreateMergeRequestMenuItemContent;
         GUIContent mCreateCodeReviewMenuItemContent;
         GUIContent mShowInBranchExplorerMenuItemContent;
 

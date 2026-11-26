@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
-using UnityEngine;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using GluonGui;
@@ -18,16 +18,15 @@ using Unity.PlasticSCM.Editor.Inspector.Properties;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
 using Unity.PlasticSCM.Editor.Views.Labels.Dialogs;
 using Unity.PlasticSCM.Editor.Views.Merge;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using IGluonUpdateReport = PlasticGui.Gluon.IUpdateReport;
-#if !UNITY_6000_3_OR_NEWER
-using SplitterGUILayout = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterGUILayout;
-using SplitterState = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterState;
-#endif
 
 namespace Unity.PlasticSCM.Editor.Views.Labels
 {
@@ -40,11 +39,18 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         IGetFilterText,
         FillLabelsView.IShowContentView
     {
-        internal LabelsListView Table { get { return mLabelsListView; } }
+        internal PlasticTable<object> Table { get { return mLabelsTable; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
         internal ILabelMenuOperations Operations { get { return this; } }
         internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
-        internal DateFilter DateFilterForTesting { set { mDateFilter = value; } }
-        internal bool IsVisible { get; set; } = true; // we need to initialize it to true for the OnDelayedSelectionChanged event to be executed on tests
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarMenu DateFilterMenu { get { return mDateFilterMenu.Menu; } }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+
+        internal VisualElement Root { get { return mRoot; } }
+
+        internal bool IsVisible { get; set; }
 
         internal LabelsTab(
             WorkspaceInfo wkInfo,
@@ -82,9 +88,11 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
                 PlasticGui.Plastic.API.GetRepositorySpec(mWkInfo),
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
 
             mProgressControls = new ProgressControlsForViews();
+
+            mDelayedSelectionRunner = new DelayedActionBySecondsRunner(
+                OnDelayedSelectionChanged, UnityConstants.SELECTION_DELAYED_INPUT_ACTION_INTERVAL);
 
             mFillLabelsView = new FillLabelsView(
                 wkInfo,
@@ -93,6 +101,13 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 this,
                 this,
                 this);
+
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
+            mMenu = LabelsViewMenu.BuildForContextMenu(
+                this,
+                showInBranchExplorerMenuOperations);
 
             BuildComponents(mFillLabelsView);
 
@@ -118,61 +133,23 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mLabelsTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mLabelsTable.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mLabelsListView.multiColumnHeader.state,
-                UnityConstants.LABELS_TABLE_SETTINGS_NAME);
+            UnRegisterEvents();
         }
 
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
-        }
 
-        internal void OnGUI()
-        {
-            EditorGUILayout.BeginVertical();
-
-            DoActionsToolbar(
-                mProgressControls,
-                mDateFilter,
-                mSearchField,
-                mLabelsListView,
-                this);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            GUI.enabled = !mProgressControls.IsOperationRunning();
-
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            mLabelsListView.OnGUI(rect);
-
-            if (Event.current.type == EventType.Layout)
-                mShouldShowEmptyState = !mEmptyStatePanel.IsEmpty();
-
-            if (mShouldShowEmptyState)
-                mEmptyStatePanel.OnGUI(rect);
-
-            GUI.enabled = true;
-
-            EditorGUILayout.EndVertical();
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
+            UpdateProgressOverlay();
         }
 
         internal void RefreshAndSelect(RepObjectInfo repObj)
@@ -183,8 +160,10 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
             if (EditorWindow.focusedWindow == mParentWindow.Get())
                 Selection.activeObject = null;
 
+            mbShouldNotifySelectionAfterRefresh = true;
+
             mFillLabelsView.FillView(
-                mLabelsListView,
+                mLabelsTable,
                 mProgressControls,
                 null,
                 null,
@@ -204,7 +183,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         int ILabelMenuOperations.GetSelectedLabelsCount()
         {
-            return LabelsSelection.GetSelectedVisibleLabelsCount(mLabelsListView);
+            return mLabelsTable.GetSelectedRowsCount();
         }
 
         void ILabelMenuOperations.CreateLabel()
@@ -223,9 +202,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.ApplyLabelToWorkspace()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
             MarkerExtendedInfo label =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             mLabelOperations.ApplyLabelToWorkspace(repSpec, label);
         }
@@ -233,9 +212,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.SwitchToLabel()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
             MarkerExtendedInfo label =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             mLabelOperations.SwitchToLabel(
                 repSpec,
@@ -253,9 +232,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.DiffSelectedLabels()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
-            List<RepObjectInfo> selectedLabels =
-                LabelsSelection.GetSelectedRepObjectInfos(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
+            List<MarkerExtendedInfo> selectedLabels =
+                QueryViewTableSelection.GetSelectedInfos<MarkerExtendedInfo>(mLabelsTable);
 
             if (selectedLabels.Count < 2)
                 return;
@@ -264,17 +243,17 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
                 repSpec,
-                (MarkerExtendedInfo)selectedLabels[0],
-                (MarkerExtendedInfo)selectedLabels[1],
+                selectedLabels[0],
+                selectedLabels[1],
                 mIsGluonMode);
         }
 
         void ILabelMenuOperations.MergeLabel()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
             MarkerExtendedInfo label =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             mLabelOperations.MergeLabel(repSpec, label);
         }
@@ -289,9 +268,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.RenameLabel()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
             MarkerExtendedInfo label =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             LabelRenameData labelRenameData = RenameLabelDialog.GetLabelRenameData(
                 repSpec,
@@ -304,9 +283,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void ILabelMenuOperations.DeleteLabel()
         {
             RepositorySpec repSpec =
-                LabelsSelection.GetSelectedRepository(mLabelsListView);
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
             MarkerExtendedInfo label =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             mLabelOperations.DeleteLabel(
                 new List<RepositorySpec>() { repSpec },
@@ -318,15 +297,15 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
         {
             return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
-                LabelsSelection.GetSelectedVisibleLabelsCount(mLabelsListView),
-                LabelsSelection.GetSelectedRepository(mLabelsListView),
+                mLabelsTable.GetSelectedRowsCount(),
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView),
                 mRepSpec);
         }
 
         void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
         {
             MarkerExtendedInfo labelToShow =
-                LabelsSelection.GetSelectedLabel(mLabelsListView);
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             if (labelToShow == null)
                 return;
@@ -336,12 +315,12 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         string IGetQueryText.Get()
         {
-            return GetLabelsQuery(mDateFilter);
+            return GetLabelsQuery(new DateFilter(mDateFilterMenu.SelectedValue));
         }
 
         string IGetFilterText.Get()
         {
-            return mLabelsListView.searchString;
+            return mFilterEntry.GetText();
         }
 
         void IGetFilterText.Clear()
@@ -352,17 +331,128 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
         void FillLabelsView.IShowContentView.ShowContentPanel()
         {
             mEmptyStatePanel.UpdateContent(string.Empty);
+
+            UpdateContentVisibility();
+
+            if (!mbShouldNotifySelectionAfterRefresh)
+                return;
+
+            mbShouldNotifySelectionAfterRefresh = false;
+            mDelayedSelectionRunner.Run();
         }
 
         void FillLabelsView.IShowContentView.ShowEmptyStatePanel(
             string explanationText, bool showResetFilterButton)
         {
+            mbShouldNotifySelectionAfterRefresh = false;
+
             mEmptyStatePanel.UpdateContent(explanationText);
+
+            UpdateContentVisibility();
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
+        void RegisterEvents()
         {
-            mLabelsListView.SetFocusAndEnsureSelectedItem();
+            mLabelsTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mLabelsTable.ListView.itemsChosen += OnTableItemsChosen;
+            mLabelsTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mLabelsTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mLabelsTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mLabelsTable.RegisterCallback<FocusInEvent>(OnTableFocusIn);
+
+            mFilterEntry.RegisterEvents();
+        }
+
+        void UnRegisterEvents()
+        {
+            mLabelsTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mLabelsTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mLabelsTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mLabelsTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mLabelsTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mLabelsTable.UnregisterCallback<FocusInEvent>(OnTableFocusIn);
+
+            mFilterEntry.UnRegisterEvents();
+        }
+
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
+        {
+            mDelayedSelectionRunner.Run();
+        }
+
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            if (mLabelsTable.GetSelectedRowsCount() != 1)
+                return;
+
+            ((ILabelMenuOperations)this).BrowseRepositoryOnLabel();
+        }
+
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            ProcessDataGridEvent.ContextRequested(mLabelsTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void OnTableFocusIn(FocusInEvent evt)
+        {
+            VisualElement previousFocusedElement = evt.relatedTarget as VisualElement;
+
+            if (previousFocusedElement != null && mLabelsTable.Contains(previousFocusedElement))
+                return;
+
+            mLabelsTable.schedule.Execute(OnDelayedSelectionChanged);
+        }
+
+        void DateFilterMenu_OnTypeSelected(DateFilter.Type dateFilterType)
+        {
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void UpdateContentVisibility()
+        {
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
+        }
+
+        void UpdateProgressOverlay()
+        {
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
+
+            mLabelsTable.SetEnabled(!bIsOperationRunning);
+            mDateFilterMenu.Menu.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
+        }
+
+        void OnDelayedSelectionChanged()
+        {
+            if (!IsVisible)
+                return;
+
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
+                return;
+
+            List<RepObjectInfo> selectedLabels =
+                QueryViewTableSelection.GetSelectedInfos<RepObjectInfo>(mLabelsTable);
+
+            if (selectedLabels.Count != 1)
+                return;
+
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
+
+            SelectedRepObjectInfoData.SetActiveObject(selectedLabels[0], repSpec);
         }
 
         static string GetLabelsQuery(DateFilter dateFilter)
@@ -378,129 +468,96 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
                 whereClause);
         }
 
-        void OnDelayedSelectionChanged()
-        {
-            if (!IsVisible)
-                return;
-
-            if (EditorWindow.focusedWindow != mParentWindow.Get())
-                return;
-
-            List<RepObjectInfo> selectedLabels = LabelsSelection.
-                GetSelectedRepObjectInfos(mLabelsListView);
-
-            if (selectedLabels.Count != 1)
-                return;
-
-            RepositorySpec repSpec = LabelsSelection.GetSelectedRepository(mLabelsListView);
-
-            SelectedRepObjectInfoData.SetActiveObject(selectedLabels[0], repSpec);
-        }
-
-        static void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            SearchField searchField,
-            LabelsListView labelsListView,
-            IRefreshableView view)
-        {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
-            {
-                view.Refresh();
-            }
-
-            DrawDateFilter(progressControls, dateFilter, view);
-
-            GUILayout.FlexibleSpace();
-
-            DrawSearchField.For(
-                searchField,
-                labelsListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            EditorGUILayout.EndHorizontal();
-        }
-
-        static void DrawDateFilter(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            IRefreshableView view)
-        {
-            GUI.enabled = !progressControls.IsOperationRunning();
-
-            EditorGUI.BeginChangeCheck();
-
-            dateFilter.FilterType = (DateFilter.Type)
-                EditorGUILayout.EnumPopup(
-                    dateFilter.FilterType,
-                    EditorStyles.toolbarDropDown,
-                    GUILayout.Width(UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                EnumPopupSetting<DateFilter.Type>.Save(
-                    dateFilter.FilterType,
-                    UnityConstants.LABELS_DATE_FILTER_SETTING_NAME);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
-        }
-
         void BuildComponents(FillLabelsView fillLabelsView)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
-
-            DateFilter.Type dateFilterType =
-                EnumPopupSetting<DateFilter.Type>.Load(
-                    UnityConstants.LABELS_DATE_FILTER_SETTING_NAME,
-                    DateFilter.Type.LastMonth);
-            mDateFilter = new DateFilter(dateFilterType);
-
-            LabelsListHeaderState headerState =
-                LabelsListHeaderState.GetDefault();
-
-            TreeHeaderSettings.Load(
-                headerState,
-                UnityConstants.LABELS_TABLE_SETTINGS_NAME,
-                (int)LabelsListColumn.CreationDate,
-                false);
-
-            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
-                mIsGluonMode ? null : this;
-
-            mLabelsListView = new LabelsListView(
-                headerState,
-                LabelsListHeaderState.GetColumnNames(),
-                LabelsViewMenu.BuildForContextMenu(
-                    this,
-                    showInBranchExplorerMenuOperations),
-                fillLabelsView,
-                delayedSelectionChangedAction: OnDelayedSelectionChanged,
-                doubleClickAction: ((ILabelMenuOperations)this).BrowseRepositoryOnLabel,
+            mLabelsTable = new PlasticTable<object>(
+                QueryViewTableDefinition.BuildColumns(ViewType.LabelsView),
+                QueryViewTableDefinition.BuildCellRenderFunction(
+                    ViewType.LabelsView,
+                    fillLabelsView,
+                    () => mLabelsTable.RefreshRows()),
+                QueryViewTableDefinition.GetRowKey,
+                QueryViewTableDefinition.BuildColumnComparers(
+                    ViewType.LabelsView, fillLabelsView),
+                QueryViewTableDefinition.BuildFilterFunction(
+                    ViewType.LabelsView, fillLabelsView),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: QueryViewTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.LABELS_TABLE_NAME,
+                legacySettingsName: UnityConstants.LABELS_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    QueryViewTableDefinition.BuildLegacyColumnNamesByIndex(ViewType.LabelsView),
+                defaultSelectionFunc: row => true,
                 afterItemsChangedAction: fillLabelsView.ShowContentOrEmptyState);
 
-            mLabelsListView.Reload();
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
+
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mLabelsTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<object>(mLabelsTable, mRoot);
+
+            mRoot.Add(BuildToolbar());
+            mRoot.Add(content);
+
+            RegisterEvents();
         }
 
-        bool mShouldShowEmptyState;
-        SearchField mSearchField;
-        DateFilter mDateFilter;
-        LabelsListView mLabelsListView;
+        VisualElement BuildToolbar()
+        {
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
 
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mDateFilterMenu = ControlBuilder.Toolbar.CreateEnumFilterMenu(
+                UnityConstants.LABELS_DATE_FILTER_SETTING_NAME,
+                DateFilter.Type.LastMonth,
+                DateFilterMenu_OnTypeSelected);
+            mDateFilterMenu.Menu.style.width = UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mDateFilterMenu.Menu);
+            toolbar.Add(spacer);
+            toolbar.Add(mFilterEntry.SearchField);
+
+            return toolbar;
+        }
+
+        bool mbShouldNotifySelectionAfterRefresh;
+        PlasticTable<object> mLabelsTable;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        EnumFilterMenu<DateFilter.Type> mDateFilterMenu;
+        FilterEntry<object> mFilterEntry;
+
+        readonly LabelsViewMenu mMenu;
+        readonly DelayedActionBySecondsRunner mDelayedSelectionRunner;
         readonly LabelOperations mLabelOperations;
         readonly LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
         readonly LaunchTool.IProcessExecutor mProcessExecutor;
 
-        readonly EmptyStatePanel mEmptyStatePanel;
         readonly FillLabelsView mFillLabelsView;
 
         readonly bool mIsGluonMode;

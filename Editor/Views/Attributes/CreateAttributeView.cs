@@ -1,20 +1,20 @@
-using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Attributes;
 using PlasticGui.WorkspaceWindow.QueryViews.Attributes;
 using Unity.PlasticSCM.Editor.UI;
-
-#if !UNITY_6000_3_OR_NEWER
-using EditorGUI = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.EditorGUI;
-#endif
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.Attributes
 {
-    internal class CreateAttributeView : IPlasticDialogCloser
+    internal class CreateAttributeView : VisualElement, IPlasticDialogCloser
     {
+        internal TextField NameField { get { return mNameField; } }
+        internal TextField CommentField { get { return mCommentField; } }
+        internal Label HelpLabel { get { return mHelpLabel; } }
+
         internal CreateAttributeView(
             RepositorySpec repSpec,
             IWorkspaceWindow workspaceWindow,
@@ -27,20 +27,11 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
             mApplyAttributeView = applyAttributeView;
             mProgressControls = progressControls;
             mParentWindow = parentWindow;
+
+            BuildComponents();
         }
 
-        void IPlasticDialogCloser.CloseDialog()
-        {
-            mParentWindow.ToggleCreateAttributeView(false);
-
-            ApplyAttributeDialogOperations.CreateAttribute(
-                BuildCreationData(),
-                mWorkspaceWindow,
-                mProgressControls,
-                mApplyAttributeView);
-        }
-
-        internal void OkButtonAction()
+        internal void CreateAttribute()
         {
             AttributeDataValidation.AsyncValidation(
                 BuildCreationData(),
@@ -48,80 +39,70 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
                 mProgressControls);
         }
 
+        internal void FocusNameField()
+        {
+            mNameField.schedule.Execute(() => mNameField.Focus());
+        }
+
+        void IPlasticDialogCloser.CloseDialog()
+        {
+            mParentWindow.ToggleCreateAttributeView(false);
+
+            AttributeData creationData = BuildCreationData();
+            creationData.Result = true;
+
+            mNameField.value = string.Empty;
+            mCommentField.value = string.Empty;
+
+            ApplyAttributeDialogOperations.CreateAttribute(
+                creationData,
+                mWorkspaceWindow,
+                mProgressControls,
+                mApplyAttributeView);
+        }
+
         AttributeData BuildCreationData()
         {
             return new AttributeData(
                 mRepSpec,
                 null,
-                mAttributeName,
-                mComments);
+                mNameField.value,
+                mCommentField.value);
         }
 
-        internal void OnGUI()
+        void BuildComponents()
         {
-            using (new EditorGUILayout.VerticalScope())
-            {
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    GUILayout.Label(
-                        PlasticLocalization.Name.AttributeNameLabel.GetString(),
-                        GUILayout.Width(HORIZONTAL_ALIGNMENT));
+            mNameField = ControlBuilder.TextField.CreateTextField();
 
-                    Rect nameRect = GUILayoutUtility.GetRect(
-                        new GUIContent(string.Empty),
-                        EditorStyles.textField,
-                        GUILayout.Width(ENTRIES_WIDTH));
+            mCommentField = ControlBuilder.TextField.CreateTextFieldMultiline();
+            mCommentField.style.height = COMMENTS_HEIGHT;
 
-                    GUI.SetNextControlName(NAME_FIELD_CONTROL_NAME);
-                    mAttributeName = UnityEditor.EditorGUI.TextField(nameRect, mAttributeName);
+            mHelpLabel = new Label(PlasticLocalization.Name.AttributeHelpLabel.GetString());
+            mHelpLabel.style.marginLeft = LABEL_WIDTH;
+            mHelpLabel.style.marginTop = ControlBuilder.Margin.DEFAULT;
+            mHelpLabel.style.fontSize = HELP_LABEL_FONT_SIZE;
+            mHelpLabel.style.whiteSpace = WhiteSpace.Normal;
 
-                    if (!mWasNameFieldFocused)
-                    {
-                        UnityEditor.EditorGUI.FocusTextInControl(NAME_FIELD_CONTROL_NAME);
-                        mWasNameFieldFocused = true;
-                    }
-                }
+            Label commentLabel = new Label(
+                PlasticLocalization.Name.AttributeCommentLabel.GetString());
+            commentLabel.style.alignSelf = Align.Center;
 
-                GUILayout.Space(5);
+            Add(EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.AttributeNameLabel.GetString()),
+                LABEL_WIDTH,
+                mNameField));
 
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    using (new EditorGUILayout.VerticalScope(GUILayout.Width(HORIZONTAL_ALIGNMENT)))
-                    {
-                        GUILayout.Space(49);
-                        GUILayout.Label(
-                            PlasticLocalization.Name.AttributeCommentLabel.GetString(),
-                            GUILayout.Width(HORIZONTAL_ALIGNMENT));
-                    }
+            Add(EntriesPacker.CreateEntriesHPanel(
+                commentLabel,
+                LABEL_WIDTH,
+                mCommentField));
 
-                    using (new EditorGUILayout.VerticalScope())
-                    {
-                        Rect commentRect = GUILayoutUtility.GetRect(
-                            new GUIContent(string.Empty),
-                            EditorStyles.textArea,
-                            GUILayout.Height(COMMENTS_HEIGHT),
-                            GUILayout.Width(ENTRIES_WIDTH));
-
-                        mComments = EditorGUI.ScrollableTextAreaInternal(
-                            commentRect,
-                            mComments,
-                            ref mScrollPosition,
-                            EditorStyles.textArea);
-
-                        GUILayout.Space(5);
-
-                        GUILayout.Label(
-                            PlasticLocalization.Name.AttributeHelpLabel.GetString(),
-                            UnityStyles.Dialog.MiniLabelText);
-                    }
-                }
-            }
+            Add(mHelpLabel);
         }
 
-        string mAttributeName = string.Empty;
-        string mComments = string.Empty;
-        Vector2 mScrollPosition;
-        bool mWasNameFieldFocused;
+        TextField mNameField;
+        TextField mCommentField;
+        Label mHelpLabel;
 
         readonly RepositorySpec mRepSpec;
         readonly IWorkspaceWindow mWorkspaceWindow;
@@ -129,9 +110,8 @@ namespace Unity.PlasticSCM.Editor.Views.Attributes
         readonly IProgressControls mProgressControls;
         readonly AttributeDataDialog mParentWindow;
 
-        const int HORIZONTAL_ALIGNMENT = 100;
-        const int COMMENTS_HEIGHT = 200;
-        const int ENTRIES_WIDTH = 350;
-        const string NAME_FIELD_CONTROL_NAME = "CreateAttributeNameField";
+        const float LABEL_WIDTH = 100f;
+        const float COMMENTS_HEIGHT = 200f;
+        const float HELP_LABEL_FONT_SIZE = 9f;
     }
 }

@@ -1,5 +1,4 @@
-using UnityEditor;
-using UnityEngine;
+using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 
 using Codice.CM.Common;
@@ -13,6 +12,8 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
 {
     internal class DateFilterButtonPanel : VisualElement
     {
+        internal ToolbarMenu Menu { get { return mMenu; } }
+
         internal DateFilterButtonPanel(
             RepositorySpec repSpec,
             FiltersPanel.IFilterableView filterableView,
@@ -42,47 +43,60 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
         {
             LayoutFilters.DateFilter currentFilter = mConfig.GetCurrentFilter();
 
-            string customOptionText = GetCustomOptionText(currentFilter);
+            mCustomOptionText = GetCustomOptionText(currentFilter);
 
-            mCustomOptionContent = customOptionText != null
-                ? new GUIContent(customOptionText)
-                : null;
+            mDisplayOptions = BuildDisplayOptions(mCustomOptionText);
 
-            mDisplayOptions = BuildDisplayOptions(customOptionText);
-
-            mCurrentIndex = customOptionText != null
+            mCurrentIndex = mCustomOptionText != null
                 ? BUILT_IN_OPTIONS.Length
                 : GetIndexFromFilter(currentFilter);
+
+            UpdateMenu();
         }
 
         void BuildComponents()
         {
-            var dateFilterContainer = new IMGUIContainer(() =>
+            mMenu = new ToolbarMenu();
+
+            UpdateMenu();
+
+            Add(mMenu);
+        }
+
+        void UpdateMenu()
+        {
+            mMenu.text = mDisplayOptions[mCurrentIndex];
+
+            mMenu.style.width = mCustomOptionText != null
+                ? new StyleLength(StyleKeyword.Auto)
+                : new StyleLength(UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH);
+
+            mMenu.menu.MenuItems().Clear();
+
+            for (int i = 0; i < mDisplayOptions.Length; i++)
             {
-                EditorGUI.BeginChangeCheck();
+                int index = i;
 
-                float comboWidth = mCustomOptionContent != null
-                    ? EditorStyles.toolbarDropDown.CalcSize(
-                        mCustomOptionContent).x + DROPDOWN_ARROW_WIDTH
-                    : UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
+                mMenu.menu.AppendAction(
+                    UnityMenuItem.EscapedAmpersand(mDisplayOptions[index]),
+                    action => OnOptionSelected(index),
+                    action => GetStatus(index));
+            }
+        }
 
-                int newIndex = EditorGUILayout.Popup(
-                    mCurrentIndex,
-                    mDisplayOptions,
-                    EditorStyles.toolbarDropDown,
-                    GUILayout.Width(comboWidth),
-                    GUILayout.Height(20));
+        void OnOptionSelected(int index)
+        {
+            if (index >= BUILT_IN_OPTIONS.Length)
+                return;
 
-                if (EditorGUI.EndChangeCheck())
-                {
-                    if (newIndex >= BUILT_IN_OPTIONS.Length)
-                        return;
+            ApplyFilter(GetFilterFromIndex(index));
+        }
 
-                    ApplyFilter(GetFilterFromIndex(newIndex));
-                }
-            });
-
-            Add(dateFilterContainer);
+        DropdownMenuAction.Status GetStatus(int index)
+        {
+            return index == mCurrentIndex ?
+                DropdownMenuAction.Status.Checked :
+                DropdownMenuAction.Status.Normal;
         }
 
         void ApplyFilter(LayoutFilters.DateFilter newFilter)
@@ -185,8 +199,9 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
         }
 
         int mCurrentIndex;
-        GUIContent mCustomOptionContent;
+        string mCustomOptionText;
         string[] mDisplayOptions = BUILT_IN_OPTIONS;
+        ToolbarMenu mMenu;
 
         // Not used yet, it will be used for the SavedFiltersPanel
         RepositorySpec mRepSpec;
@@ -195,7 +210,6 @@ namespace Unity.PlasticSCM.Editor.Views.Filters.Date
         readonly FiltersPanel.IFilterableView mFilterableView;
 
         const string CUSTOM_OPTION_DATE_FORMAT = "yyyy-MM-dd";
-        const float DROPDOWN_ARROW_WIDTH = 15f;
 
         static readonly string[] BUILT_IN_OPTIONS = new string[]
         {

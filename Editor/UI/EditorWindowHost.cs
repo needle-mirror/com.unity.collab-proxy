@@ -17,6 +17,17 @@ namespace Unity.PlasticSCM.Editor.UI
             return window.m_Parent() == null;
         }
 
+        internal static void CloseOrDestroyIfDetached(UnityEditor.EditorWindow window)
+        {
+            if (IsDetached(window))
+            {
+                UnityObject.DestroyImmediate(window);
+                return;
+            }
+
+            window.Close();
+        }
+
         internal static void DestroyUvcWindowIfDetached()
         {
             if (!UnityEditor.EditorWindow.HasOpenInstances<UVCSWindow>())

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Unity.CodeEditor.Rendering;
+using Unity.PlasticSCM.Editor.UI;
 using UnityEngine;
 
 namespace Unity.CodeEditor.Text
@@ -43,7 +44,7 @@ namespace Unity.CodeEditor.Text
                 markup.Append("<color=#");
                 markup.Append(ColorUtility.ToHtmlStringRGB(textRun.TextParagraphProperties.GUIStyle.normal.textColor));
                 markup.Append(">");
-                markup.Append(Escape(textRun.Text));
+                markup.Append(EscapeRichText.Tags(textRun.Text));
                 markup.Append("</color>");
             }
 
@@ -190,14 +191,6 @@ namespace Unity.CodeEditor.Text
         private static bool IsWordSeparator(char c)
         {
             return char.IsWhiteSpace(c) || char.IsPunctuation(c);
-        }
-
-        private string Escape(string text)
-        {
-            if (text == null)
-                return string.Empty;
-
-            return text.Replace("<", "<\u200B");
         }
     }
 }

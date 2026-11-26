@@ -5,6 +5,7 @@ using GluonGui.WorkspaceWindow.Views.WorkspaceExplorer.Explorer;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 using Unity.PlasticSCM.Editor.Views.Branches.Dialogs;
 
 namespace Unity.PlasticSCM.Editor.Views.Branches
@@ -33,8 +34,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void SwitchToBranchForDeveloper()
         {
-            RepositorySpec repSpec = BranchesSelection.GetSelectedRepository(mBranchesListView);
-            BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
+            BranchInfo branchInfo =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             mBranchOperations.SwitchToBranch(
                 repSpec,
@@ -47,7 +50,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void SwitchToBranchForGluon()
         {
-            BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            BranchInfo branchInfo =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             new SwitchToUIOperation().SwitchToBranch(
                 mWkInfo,
@@ -71,7 +75,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void CreateBranch()
         {
-            if (BranchesSelection.GetSelectedVisibleBranchesCount(mBranchesListView) > 0)
+            if (mBranchesTable.GetSelectedRowsCount() > 0)
             {
                 CreateBranchFromSelectedBranch();
                 return;
@@ -82,8 +86,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void CreateBranchFromSelectedBranch()
         {
-            RepositorySpec repSpec = BranchesSelection.GetSelectedRepository(mBranchesListView);
-            BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
+            BranchInfo branchInfo =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLastParentBranchChangeset(
                 mParentWindow.Get(), repSpec, branchInfo, null);

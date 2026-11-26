@@ -1,12 +1,15 @@
 using System;
 
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common.EventTracking;
 using Codice.CM.Common;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views
 {
@@ -51,23 +54,29 @@ namespace Unity.PlasticSCM.Editor.Views
 
     internal class EnableSwitchAndShelveFeatureDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 600, 320);
-            }
-        }
+        internal Label LeaveChangesLabel { get { return mLeaveChangesLabel; } }
+        internal Label BringChangesLabel { get { return mBringChangesLabel; } }
+        internal Label QuestionLabel { get { return mQuestionLabel; } }
+        internal Button YesButton { get { return mYesButton; } }
+        internal Button NotNowButton { get { return mNotNowButton; } }
 
         internal static bool Show(RepositorySpec repSpec, EditorWindow window)
         {
-            EnableSwitchAndShelveFeatureDialog dialog = CreateInstance<EnableSwitchAndShelveFeatureDialog>();
+            EnableSwitchAndShelveFeatureDialog dialog = Create(repSpec);
+            return dialog.ShowModal(window) == ResponseType.Ok;
+        }
+
+        internal static EnableSwitchAndShelveFeatureDialog Create(RepositorySpec repSpec)
+        {
+            EnableSwitchAndShelveFeatureDialog dialog =
+                CreateInstance<EnableSwitchAndShelveFeatureDialog>();
             dialog.mRepSpec = repSpec;
-            dialog.mOkButtonText = PlasticLocalization.Name.EnableSwitchAndShelveYesEnableItLowerCase.GetString();
-            dialog.mCancelButtonText = PlasticLocalization.Name.EnableSwitchAndShelveNotNow.GetString();
-            ResponseType dialogResult = dialog.RunModal(window);
-            return dialogResult == ResponseType.Ok;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -75,53 +84,77 @@ namespace Unity.PlasticSCM.Editor.Views
             return PlasticLocalization.Name.EnableSwitchAndShelveTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.EnableSwitchAndShelveMessage.GetString();
+            SetExplanation(PlasticLocalization.Name.EnableSwitchAndShelveMessage.GetString());
+
+            mLeaveChangesLabel = CreateParagraph(
+                PlasticLocalization.Name.EnableSwitchAndShelveLeaveChangesTitle,
+                PlasticLocalization.Name.EnableSwitchAndShelveLeaveChangesDescription);
+
+            mBringChangesLabel = CreateParagraph(
+                PlasticLocalization.Name.EnableSwitchAndShelveBringChangesTitle,
+                PlasticLocalization.Name.EnableSwitchAndShelveBringChangesDescription);
+
+            VisualElement optionsPanel = EntriesPacker.CreateVPanel(
+                mLeaveChangesLabel, mBringChangesLabel);
+            optionsPanel.style.marginLeft = OPTIONS_INDENT;
+            optionsPanel.style.marginTop = OPTIONS_TOP_MARGIN;
+            mBringChangesLabel.style.marginBottom = OPTIONS_BOTTOM_MARGIN;
+
+            mQuestionLabel = CreateParagraph(
+                PlasticLocalization.Name.EnableSwitchAndShelveQuestionStart,
+                PlasticLocalization.Name.EnableSwitchAndShelveQuestionEnd);
+
+            AddComponents(optionsPanel, mQuestionLabel);
+
+            mYesButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.EnableSwitchAndShelveYesEnableItLowerCase.GetString(),
+                YesButton_Clicked);
+
+            mNotNowButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.EnableSwitchAndShelveNotNow.GetString(),
+                NotNowButton_Clicked);
+
+            AddButtons(mYesButton, mNotNowButton);
         }
 
-        protected override void DoComponentsArea()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.Space(20);
-                using (new EditorGUILayout.VerticalScope())
-                {
-                    Paragraph(string.Concat(
-                        PlasticLocalization.Name.EnableSwitchAndShelveLeaveChangesTitle.GetString(), "\n",
-                        PlasticLocalization.Name.EnableSwitchAndShelveLeaveChangesDescription.GetString()));
-
-                    Paragraph(string.Concat(
-                        PlasticLocalization.Name.EnableSwitchAndShelveBringChangesTitle.GetString(), "\n",
-                        PlasticLocalization.Name.EnableSwitchAndShelveBringChangesDescription.GetString()));
-                }
-
-                GUILayout.FlexibleSpace();
-            }
-
-            Paragraph(string.Concat(
-                PlasticLocalization.Name.EnableSwitchAndShelveQuestionStart.GetString(), "\n",
-                PlasticLocalization.Name.EnableSwitchAndShelveQuestionEnd.GetString()));
-        }
-
-        internal override void OkButtonAction()
+        void YesButton_Clicked()
         {
             TrackFeatureUseEvent.For(
                 mRepSpec,
                 TrackFeatureUseEvent.Features.SwitchAndShelve.EnableFeatureYes);
 
-            base.OkButtonAction();
+            OkButtonAction();
         }
 
-        internal override void CancelButtonAction()
+        void NotNowButton_Clicked()
         {
             TrackFeatureUseEvent.For(
                 mRepSpec,
                 TrackFeatureUseEvent.Features.SwitchAndShelve.EnableFeatureNo);
 
-            base.CancelButtonAction();
+            CancelButtonAction();
         }
 
+        static Label CreateParagraph(
+            PlasticLocalization.Name firstPart, PlasticLocalization.Name secondPart)
+        {
+            return ControlBuilder.Label.CreateParagraphLabel(
+                string.Concat(firstPart.GetString(), "\n", secondPart.GetString()));
+        }
+
+        Label mLeaveChangesLabel;
+        Label mBringChangesLabel;
+        Label mQuestionLabel;
+        Button mYesButton;
+        Button mNotNowButton;
+
         RepositorySpec mRepSpec;
+
+        const float DIALOG_WIDTH = 600f;
+        const float OPTIONS_INDENT = 20f;
+        const float OPTIONS_TOP_MARGIN = 5f;
+        const float OPTIONS_BOTTOM_MARGIN = 11f;
     }
 }

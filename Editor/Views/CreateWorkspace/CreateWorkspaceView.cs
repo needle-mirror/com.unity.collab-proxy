@@ -5,6 +5,7 @@ using System.Linq;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.Client.Common.Threading;
@@ -15,7 +16,8 @@ using PlasticGui.WorkspaceWindow.Home.Repositories;
 using PlasticGui.WorkspaceWindow.Home.Workspaces;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Progress;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.Views.CreateWorkspace.Dialogs;
 
 namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
 {
@@ -28,6 +30,29 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
             void OnWorkspaceCreated(WorkspaceInfo wkInfo, bool isGluonMode);
         }
 
+        internal interface IRepositoryDialogs
+        {
+            string BrowseRepository(string defaultServer);
+
+            RepositoryCreationData CreateRepository(
+                string proposedRepositoryName,
+                string proposedServer,
+                string defaultServer);
+        }
+
+        internal VisualElement Root { get { return mRoot; } }
+        internal TextField RepositoryField { get { return mRepositoryField; } }
+        internal Button BrowseRepositoryButton { get { return mBrowseRepositoryButton; } }
+        internal Button NewRepositoryButton { get { return mNewRepositoryButton; } }
+        internal VisualElement RepositoryWarning { get { return mRepositoryWarning; } }
+        internal TextField WorkspaceNameField { get { return mWorkspaceNameField; } }
+        internal VisualElement WorkspaceNameWarning { get { return mWorkspaceNameWarning; } }
+        internal RadioButton DeveloperRadioButton { get { return mDeveloperRadioButton; } }
+        internal RadioButton GluonRadioButton { get { return mGluonRadioButton; } }
+        internal Button LearnMoreLink { get { return mLearnMoreLink; } }
+        internal Button CreateWorkspaceButton { get { return mCreateWorkspaceButton; } }
+        internal InlineProgressControls ProgressControls { get { return mProgressControls; } }
+
         internal CreateWorkspaceView(
             UVCSWindow parentWindow,
             ICreateWorkspaceListener listener,
@@ -38,45 +63,31 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
             mParentWindow = parentWindow;
             mCreateWorkspaceListener = listener;
             mWorkspacePath = workspacePath;
-            mPlasticWebRestApi = plasticWebRestApi;
-            mPlasticApi = plasticApi;
+            mRepositoryDialogs = new LaunchRepositoryDialogs(
+                parentWindow, plasticWebRestApi, plasticApi);
 
-            mProgressControls = new ProgressControlsForViews();
+            BuildComponents(Application.productName);
+
             mWorkspaceOperations = new WorkspaceOperations(this, mProgressControls, null);
-            mCreateWorkspaceState = CreateWorkspaceViewState.BuildForProjectDefaults();
 
             Initialize(plasticWebRestApi, plasticApi);
         }
 
-        internal void Update()
+        internal void SetRepositoryDialogsForTesting(IRepositoryDialogs repositoryDialogs)
         {
-            mProgressControls.UpdateProgress(mParentWindow);
+            mRepositoryDialogs = repositoryDialogs;
         }
 
-        internal void OnGUI()
+        internal void OnEnable()
         {
-            if (Event.current.type == EventType.Layout)
-            {
-                mProgressControls.ProgressData.CopyInto(
-                    mCreateWorkspaceState.ProgressData);
-            }
+            mRepositoryField.RegisterValueChangedCallback(RepositoryField_ValueChanged);
+            mWorkspaceNameField.RegisterValueChangedCallback(WorkspaceNameField_ValueChanged);
+        }
 
-            string repository = mCreateWorkspaceState.Repository;
-
-            DrawCreateWorkspace.ForState(
-                SelectRepository,
-                CreateRepository,
-                ValidateAndCreateWorkspace,
-                mParentWindow,
-                mPlasticWebRestApi,
-                mPlasticApi,
-                mDefaultServer,
-                ref mCreateWorkspaceState);
-
-            if (repository == mCreateWorkspaceState.Repository)
-                return;
-
-            SynchronizeRepositoryAndWorkspace();
+        internal void OnDisable()
+        {
+            mRepositoryField.UnregisterValueChangedCallback(RepositoryField_ValueChanged);
+            mWorkspaceNameField.UnregisterValueChangedCallback(WorkspaceNameField_ValueChanged);
         }
 
         void Initialize(
@@ -130,8 +141,6 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
                     }
 
                     UpdateProposedRepositoryAndWorkspace(allRepositories, repositoryProject, allWorkspaces);
-
-                    mParentWindow.Repaint();
                 });
         }
 
@@ -142,20 +151,22 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
         {
             string serverSpecPart = string.Format("@{0}", ResolveServer.ToDisplayString(mDefaultServer));
 
-            mCreateWorkspaceState.Repository = ValidRepositoryName.Get(
-                string.Format("{0}{1}", mCreateWorkspaceState.Repository, serverSpecPart),
+            string repository = ValidRepositoryName.Get(
+                string.Format("{0}{1}", mRepositoryField.value, serverSpecPart),
                 repositories);
 
             if (repositoryProject != null)
             {
-                mCreateWorkspaceState.Repository = CloudProjectRepository.BuildFullyQualifiedName(
-                    repositoryProject, mCreateWorkspaceState.Repository);
+                repository = CloudProjectRepository.BuildFullyQualifiedName(
+                    repositoryProject, repository);
             }
 
-            string proposedWorkspaceName = mCreateWorkspaceState.Repository.Replace(serverSpecPart, string.Empty);
+            string proposedWorkspaceName = repository.Replace(serverSpecPart, string.Empty);
 
-            mCreateWorkspaceState.WorkspaceName = CreateWorkspaceDialogUserAssistant.GetNonExistingWkNameForName(
-                proposedWorkspaceName, workspaces);
+            mRepositoryField.SetValueWithoutNotify(repository);
+            mWorkspaceNameField.SetValueWithoutNotify(
+                CreateWorkspaceDialogUserAssistant.GetNonExistingWkNameForName(
+                    proposedWorkspaceName, workspaces));
 
             mDialogUserAssistant = CreateWorkspaceDialogUserAssistant.ForWkPathAndName(
                 mWorkspacePath,
@@ -166,22 +177,23 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
 
         void SynchronizeRepositoryAndWorkspace()
         {
-            if (mDialogUserAssistant == null)
+            if (mDialogUserAssistant != null)
             {
-                return;
+                mDialogUserAssistant.RepositoryChanged(
+                    mRepositoryField.value,
+                    mWorkspaceNameField.value,
+                    mWorkspacePath);
+
+                mWorkspaceNameField.SetValueWithoutNotify(
+                    mDialogUserAssistant.GetProposedWorkspaceName());
             }
 
-            mDialogUserAssistant.RepositoryChanged(
-                mCreateWorkspaceState.Repository,
-                mCreateWorkspaceState.WorkspaceName,
-                mWorkspacePath);
-
-            mCreateWorkspaceState.WorkspaceName = mDialogUserAssistant.GetProposedWorkspaceName();
+            UpdateValidation();
         }
 
         void SelectRepository(string repository)
         {
-            mCreateWorkspaceState.Repository = repository;
+            mRepositoryField.SetValueWithoutNotify(repository);
             SynchronizeRepositoryAndWorkspace();
         }
 
@@ -217,29 +229,32 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
                     if (createdRepository == null)
                         return;
 
-                    mCreateWorkspaceState.Repository = createdRepository.GetRepSpec().ToDisplayString();
-
-                    SynchronizeRepositoryAndWorkspace();
-
-                    mParentWindow.Repaint();
+                    SelectRepository(createdRepository.GetRepSpec().ToDisplayString());
                 });
         }
 
-        void ValidateAndCreateWorkspace(CreateWorkspaceViewState state)
+        void ValidateAndCreateWorkspace()
         {
             // We need a conversion here because the actual repSpec is used during the AsyncValidation
             // to call UpdateLastUsedRepositoryPreference. Also, it is the one to be used during wk creation
-            RepositorySpec repSpec = OrganizationsInformation.TryResolveRepositorySpecFromInput(state.Repository);
+            RepositorySpec repSpec = OrganizationsInformation.TryResolveRepositorySpecFromInput(
+                mRepositoryField.value);
 
             if (repSpec == null)
             {
                 ((IProgressControls) mProgressControls).ShowError(
-                    PlasticLocalization.Name.UnresolvedRepository.GetString(state.Repository));
+                    PlasticLocalization.Name.UnresolvedRepository.GetString(
+                        mRepositoryField.value));
 
                 return;
             }
 
-            mWkCreationData = BuildCreationDataFromState(state, mWorkspacePath, repSpec);
+            mWkCreationData = new WorkspaceCreationData(
+                mWorkspaceNameField.value,
+                mWorkspacePath,
+                repSpec.ToString(),
+                mGluonRadioButton.value,
+                false);
 
             // AsyncValidation calls IPlasticDialogCloser.CloseDialog() when the validation is ok
             WorkspaceCreationValidation.AsyncValidation(mWkCreationData, this, mProgressControls);
@@ -300,17 +315,293 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
             UnityCloudProjectLinkMonitor.CheckCloudProjectAlignmentAsync(wkInfo);
         }
 
-        static WorkspaceCreationData BuildCreationDataFromState(
-            CreateWorkspaceViewState state,
-            string workspacePath,
-            RepositorySpec repSpec)
+        void RepositoryField_ValueChanged(ChangeEvent<string> e)
         {
-            return new WorkspaceCreationData(
-                state.WorkspaceName,
-                workspacePath,
-                repSpec.ToString(),
-                state.WorkspaceMode == CreateWorkspaceViewState.WorkspaceModes.Gluon,
-                false);
+            SynchronizeRepositoryAndWorkspace();
+        }
+
+        void WorkspaceNameField_ValueChanged(ChangeEvent<string> e)
+        {
+            UpdateValidation();
+        }
+
+        void BrowseRepositoryButton_Clicked()
+        {
+            string selectedRepository = mRepositoryDialogs.BrowseRepository(mDefaultServer);
+
+            if (string.IsNullOrEmpty(selectedRepository))
+                return;
+
+            SelectRepository(selectedRepository);
+        }
+
+        void NewRepositoryButton_Clicked()
+        {
+            string repositorySpecInput = mRepositoryField.value;
+            string proposedRepositoryName;
+            string proposedServer;
+
+            RepositorySpec repSpec = OrganizationsInformation.TryResolveRepositorySpecFromInput(
+                repositorySpecInput);
+
+            if (repSpec != null)
+            {
+                proposedRepositoryName = repSpec.Name;
+                proposedServer = repSpec.Server;
+            }
+            else
+            {
+                proposedRepositoryName = ExtractRepositoryName(repositorySpecInput);
+                proposedServer = mDefaultServer;
+            }
+
+            CreateRepository(mRepositoryDialogs.CreateRepository(
+                proposedRepositoryName,
+                proposedServer,
+                mDefaultServer));
+        }
+
+        void UpdateValidation()
+        {
+            bool isRepositoryValid = !string.IsNullOrEmpty(mRepositoryField.value);
+            bool isWorkspaceNameValid = !string.IsNullOrEmpty(mWorkspaceNameField.value);
+
+            mRepositoryWarning.SetVisible(!isRepositoryValid);
+            mWorkspaceNameWarning.SetVisible(!isWorkspaceNameValid);
+
+            mCreateWorkspaceButtonArea.SetEnabled(isRepositoryValid && isWorkspaceNameValid);
+        }
+
+        void BuildComponents(string proposedName)
+        {
+            mRoot = new VisualElement();
+            mRoot.style.flexGrow = 1;
+            mRoot.style.paddingLeft = HORIZONTAL_MARGIN;
+            mRoot.style.paddingRight = HORIZONTAL_MARGIN;
+            mRoot.style.paddingTop = TOP_MARGIN;
+
+            mRoot.Add(CreateTitleLabel());
+            mRoot.Add(CreateExplanationLabel());
+            mRoot.Add(CreateRepositoryArea(proposedName));
+            mRoot.Add(CreateWorkspaceNameArea(proposedName));
+            mRoot.Add(CreateWorkPreferenceArea());
+            mRoot.Add(CreateLearnMoreArea());
+            mRoot.Add(CreateCreateWorkspaceArea());
+
+            UpdateValidation();
+        }
+
+        VisualElement CreateRepositoryArea(string proposedName)
+        {
+            mRepositoryField = CreateTextField(proposedName);
+
+            mBrowseRepositoryButton = ControlBuilder.Button.CreateButton(
+                "...", BrowseRepositoryButton_Clicked);
+            mBrowseRepositoryButton.style.width = BROWSE_BUTTON_WIDTH;
+            mBrowseRepositoryButton.style.marginLeft = REPOSITORY_BUTTONS_LEFT_MARGIN;
+            mBrowseRepositoryButton.style.marginRight = 0;
+
+            mNewRepositoryButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.NewButton.GetString(), NewRepositoryButton_Clicked);
+            mNewRepositoryButton.style.width = NEW_BUTTON_WIDTH;
+            mNewRepositoryButton.style.marginLeft = REPOSITORY_BUTTONS_LEFT_MARGIN;
+            mNewRepositoryButton.style.marginRight = 0;
+
+            mRepositoryWarning = CreateWarning(
+                PlasticLocalization.Name.RepositoryNameEmpty.GetString());
+
+            VisualElement result = EntriesPacker.CreateHPanel(
+                CreateFieldLabel(PlasticLocalization.Name.Repository.GetString()),
+                mRepositoryField,
+                mBrowseRepositoryButton,
+                mNewRepositoryButton,
+                mRepositoryWarning);
+            result.style.marginTop = FIELDS_AREA_TOP_MARGIN;
+            return result;
+        }
+
+        VisualElement CreateWorkspaceNameArea(string proposedName)
+        {
+            mWorkspaceNameField = CreateTextField(proposedName);
+
+            mWorkspaceNameWarning = CreateWarning(
+                PlasticLocalization.Name.WorkspaceNameEmpty.GetString());
+
+            return EntriesPacker.CreateHPanel(
+                CreateFieldLabel(PlasticLocalization.Name.WorkspaceName.GetString()),
+                mWorkspaceNameField,
+                mWorkspaceNameWarning);
+        }
+
+        VisualElement CreateWorkPreferenceArea()
+        {
+            mDeveloperRadioButton = CreateRadioButton(
+                PlasticLocalization.Name.WorkPreferenceAnswerUnityVCS.GetString());
+            mDeveloperRadioButton.value = true;
+
+            mGluonRadioButton = CreateRadioButton(
+                PlasticLocalization.Name.WorkPreferenceAnswerGluon.GetString());
+
+            GroupBox radioButtons = new GroupBox();
+            radioButtons.style.marginLeft = RADIO_BUTTONS_LEFT_MARGIN;
+            radioButtons.style.marginRight = 0;
+            radioButtons.style.marginTop = RADIO_BUTTONS_TOP_MARGIN;
+            radioButtons.style.marginBottom = 0;
+            radioButtons.style.paddingLeft = 0;
+            radioButtons.style.paddingRight = 0;
+            radioButtons.style.paddingTop = 0;
+            radioButtons.style.paddingBottom = 0;
+            radioButtons.Add(mDeveloperRadioButton);
+            radioButtons.Add(mGluonRadioButton);
+
+            Label questionLabel = new Label(
+                PlasticLocalization.Name.WorkPreferenceQuestion.GetString());
+            questionLabel.style.whiteSpace = WhiteSpace.Normal;
+            questionLabel.style.marginLeft = LABEL_LEFT_MARGIN;
+
+            VisualElement result = EntriesPacker.CreateVPanel(questionLabel, radioButtons);
+            result.style.marginTop = WORK_PREFERENCE_AREA_TOP_MARGIN;
+            return result;
+        }
+
+        VisualElement CreateLearnMoreArea()
+        {
+            Label label = new Label(
+                PlasticLocalization.Name.LearnMoreDifferencesUnityVCS.GetString());
+            label.style.fontSize = LEARN_MORE_FONT_SIZE;
+            label.style.paddingLeft = LEARN_MORE_LABEL_LEFT_PADDING;
+            label.style.marginRight = 0;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            label.style.flexShrink = 1;
+
+            mLearnMoreLink = ControlBuilder.Button.CreateLinkLabel(
+                PlasticLocalization.Name.HereLink.GetString(),
+                LearnMoreLink_Clicked);
+            mLearnMoreLink.style.fontSize = LEARN_MORE_FONT_SIZE;
+            mLearnMoreLink.style.flexShrink = 0;
+
+            VisualElement result = EntriesPacker.CreateHPanel(label, mLearnMoreLink);
+            result.style.alignItems = Align.Center;
+            result.style.marginTop = LEARN_MORE_AREA_TOP_MARGIN;
+            return result;
+        }
+
+        VisualElement CreateCreateWorkspaceArea()
+        {
+            mCreateWorkspaceButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CreateWorkspaceUnityVCS.GetString(),
+                ValidateAndCreateWorkspace);
+            mCreateWorkspaceButton.style.width = CREATE_WORKSPACE_BUTTON_WIDTH;
+            mCreateWorkspaceButton.style.marginLeft = CREATE_WORKSPACE_BUTTON_LEFT_MARGIN;
+
+            mCreateWorkspaceButtonArea = EntriesPacker.CreateVPanel(mCreateWorkspaceButton);
+            mCreateWorkspaceButtonArea.style.flexShrink = 0;
+
+            mProgressControls = new InlineProgressControls(
+                new VisualElement[]
+                {
+                    mRepositoryField,
+                    mBrowseRepositoryButton,
+                    mNewRepositoryButton,
+                    mWorkspaceNameField,
+                    mDeveloperRadioButton,
+                    mGluonRadioButton,
+                    mCreateWorkspaceButton
+                });
+            mProgressControls.NotificationArea.style.marginLeft =
+                CREATE_WORKSPACE_BUTTON_LEFT_MARGIN;
+            mProgressControls.NotificationArea.style.marginTop = NOTIFICATION_AREA_TOP_MARGIN;
+            mProgressControls.ProgressArea.style.marginLeft = PROGRESS_AREA_LEFT_MARGIN;
+
+            VisualElement buttonRow = EntriesPacker.CreateHPanel(
+                mCreateWorkspaceButtonArea, mProgressControls.ProgressArea);
+
+            VisualElement result = EntriesPacker.CreateVPanel(
+                buttonRow, mProgressControls.NotificationArea);
+            result.style.marginTop = CREATE_WORKSPACE_AREA_TOP_MARGIN;
+            return result;
+        }
+
+        static void LearnMoreLink_Clicked()
+        {
+            Application.OpenURL(
+                PlasticLocalization.Name.PlasticSCMFullVsPartialWorkspaceLink.GetString());
+        }
+
+        static Label CreateTitleLabel()
+        {
+            Label result = new Label(PlasticLocalization.Name.NewWorkspace.GetString());
+            result.style.unityFontStyleAndWeight = FontStyle.Bold;
+            result.style.fontSize = UnityStyles.MODAL_FONT_SIZE + 1;
+            result.style.whiteSpace = WhiteSpace.Normal;
+            result.style.marginLeft = LABEL_LEFT_MARGIN;
+            return result;
+        }
+
+        static Label CreateExplanationLabel()
+        {
+            Label result = new Label(
+                PlasticLocalization.Name.WorkspacesExplanationLabel.GetString());
+            result.style.whiteSpace = WhiteSpace.Normal;
+            result.style.marginLeft = EXPLANATION_LEFT_MARGIN;
+            result.style.marginTop = EXPLANATION_TOP_MARGIN;
+            return result;
+        }
+
+        static Label CreateFieldLabel(string text)
+        {
+            Label result = new Label(text);
+            result.style.width = FIELD_LABEL_WIDTH;
+            result.style.marginLeft = LABEL_LEFT_MARGIN;
+            result.style.flexShrink = 0;
+            result.style.alignSelf = Align.Center;
+            return result;
+        }
+
+        static TextField CreateTextField(string value)
+        {
+            TextField result = ControlBuilder.TextField.CreateTextField();
+            result.value = value;
+            result.style.width = TEXT_FIELD_WIDTH;
+            result.style.marginLeft = 0;
+            result.style.marginRight = 0;
+            return result;
+        }
+
+        static RadioButton CreateRadioButton(string text)
+        {
+            RadioButton result = new RadioButton();
+            result.text = text;
+            result.style.marginLeft = 0;
+            result.style.marginTop = RADIO_BUTTON_TOP_MARGIN;
+            return result;
+        }
+
+        static VisualElement CreateWarning(string message)
+        {
+            Image icon = new Image();
+            icon.image = Images.GetWarnIcon();
+            icon.style.width = WARNING_ICON_SIZE;
+            icon.style.height = WARNING_ICON_SIZE;
+            icon.style.flexShrink = 0;
+
+            Label label = new Label(message);
+            label.style.fontSize = WARNING_FONT_SIZE;
+            label.style.flexShrink = 1;
+
+            VisualElement result = EntriesPacker.CreateHPanel(icon, label);
+            result.style.alignItems = Align.Center;
+            result.style.alignSelf = Align.Center;
+            result.style.flexShrink = 1;
+            result.style.marginLeft = ControlBuilder.Margin.DEFAULT;
+            return result;
+        }
+
+        static string ExtractRepositoryName(string repositorySpec)
+        {
+            string[] repositoryParts = repositorySpec.Split('@');
+
+            return repositoryParts.Length > 0 ? repositoryParts[0] : string.Empty;
         }
 
         static void DisplayException(
@@ -324,19 +615,54 @@ namespace Unity.PlasticSCM.Editor.Views.CreateWorkspace
                 ExceptionsHandler.GetCorrectExceptionMessage(ex));
         }
 
+        VisualElement mRoot;
+        TextField mRepositoryField;
+        Button mBrowseRepositoryButton;
+        Button mNewRepositoryButton;
+        VisualElement mRepositoryWarning;
+        TextField mWorkspaceNameField;
+        VisualElement mWorkspaceNameWarning;
+        RadioButton mDeveloperRadioButton;
+        RadioButton mGluonRadioButton;
+        Button mLearnMoreLink;
+        VisualElement mCreateWorkspaceButtonArea;
+        Button mCreateWorkspaceButton;
+        InlineProgressControls mProgressControls;
+
+        IRepositoryDialogs mRepositoryDialogs;
         WorkspaceCreationData mWkCreationData;
-        CreateWorkspaceViewState mCreateWorkspaceState;
-
         CreateWorkspaceDialogUserAssistant mDialogUserAssistant;
-
         string mDefaultServer;
 
         readonly WorkspaceOperations mWorkspaceOperations;
-        readonly ProgressControlsForViews mProgressControls;
         readonly string mWorkspacePath;
         readonly ICreateWorkspaceListener mCreateWorkspaceListener;
         readonly UVCSWindow mParentWindow;
-        readonly IPlasticAPI mPlasticApi;
-        readonly IPlasticWebRestApi mPlasticWebRestApi;
+
+        const float HORIZONTAL_MARGIN = 30;
+        const float TOP_MARGIN = 15;
+        const float LABEL_LEFT_MARGIN = 3;
+        const float EXPLANATION_LEFT_MARGIN = 5;
+        const float EXPLANATION_TOP_MARGIN = 8;
+        const float FIELDS_AREA_TOP_MARGIN = 16;
+        const float FIELD_LABEL_WIDTH = 117;
+        const float TEXT_FIELD_WIDTH = 375;
+        const float REPOSITORY_BUTTONS_LEFT_MARGIN = 2;
+        const float BROWSE_BUTTON_WIDTH = 23;
+        const float NEW_BUTTON_WIDTH = 58;
+        const float WARNING_ICON_SIZE = 16;
+        const int WARNING_FONT_SIZE = 11;
+        const float WORK_PREFERENCE_AREA_TOP_MARGIN = 13;
+        const float RADIO_BUTTONS_LEFT_MARGIN = 10;
+        const float RADIO_BUTTONS_TOP_MARGIN = 2;
+        const float RADIO_BUTTON_TOP_MARGIN = 4;
+        const float LEARN_MORE_AREA_TOP_MARGIN = 4;
+        const int LEARN_MORE_FONT_SIZE = 10;
+        const float LEARN_MORE_LABEL_LEFT_PADDING = 10;
+        const float CREATE_WORKSPACE_AREA_TOP_MARGIN = 10;
+        const float CREATE_WORKSPACE_BUTTON_WIDTH = 160;
+        const float CREATE_WORKSPACE_BUTTON_LEFT_MARGIN = 2;
+        const float NOTIFICATION_AREA_TOP_MARGIN = 11;
+        const float PROGRESS_AREA_LEFT_MARGIN = 15;
     }
 }

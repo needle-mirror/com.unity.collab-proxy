@@ -115,6 +115,8 @@ namespace Unity.PlasticSCM.Editor.AssetUtils.Processor
             mUVCSAssetsProcessor.CheckoutOnSourceControl(
                 GetPathsContainedOnWorkspace(
                     mWkPath, UVCSAssetModificationProcessor.ExtractModifiedAssetsToProcess()));
+
+            mUVCSAssetsProcessor.RequestReleaseOfUnchangedAutoCheckouts();
         }
 
         static List<PathToMove> GetPathsToMoveOnWorkspace(

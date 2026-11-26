@@ -21,6 +21,11 @@ namespace Unity.PlasticSCM.Editor.Hub.Operations
     {
         internal static bool IsOperationInProgress { get { return mIsOperationInProgress; } }
 
+        internal static void SetIsOperationInProgressForTesting(bool isOperationInProgress)
+        {
+            mIsOperationInProgress = isOperationInProgress;
+        }
+
         internal static void LaunchOperation(OperationParams parameters)
         {
             mIsOperationInProgress = true;

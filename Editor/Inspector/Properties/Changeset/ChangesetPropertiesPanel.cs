@@ -3,16 +3,17 @@ using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
+using Unity.PlasticSCM.Editor.Inspector.Properties.Attributes;
 using Unity.PlasticSCM.Editor.Tool;
-using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.Views.Diff;
-using Unity.PlasticSCM.Editor.Views.Properties;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Inspector.Properties.Changeset
 {
-    internal class ChangesetPropertiesPanel
+    internal class ChangesetPropertiesPanel :
+        VisualElement,
+        AttributePanel.IMarkdownTooltipHost
     {
         internal DiffPanel DiffPanel => mDiffPanel;
 
@@ -39,7 +40,6 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Changeset
             mPropertiesPanel = new PropertiesPanel(repaint, workspaceWindow, parentWindow);
 
             mDiffPanel = new DiffPanel(
-                repaint,
                 wkInfo,
                 workspaceWindow,
                 viewSwitcher,
@@ -53,6 +53,8 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Changeset
                 gluonIncomingChangesUpdater,
                 parentWindow,
                 isGluonMode);
+
+            BuildComponents();
         }
 
         internal void Update()
@@ -63,11 +65,13 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Changeset
 
         internal void OnEnable()
         {
+            mPropertiesPanel.OnEnable();
             mDiffPanel.OnEnable();
         }
 
         internal void OnDisable()
         {
+            mPropertiesPanel.OnDisable();
             mDiffPanel.OnDisable();
         }
 
@@ -88,24 +92,22 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Changeset
             mDiffPanel.UpdateInfo(selectedRepObjectInfoData.MountPoint, selectedRepObjectInfoData.ObjectInfo);
         }
 
-        internal void OnInspectorGUI()
+        MarkdownAttributeTooltipPopup AttributePanel.IMarkdownTooltipHost.
+            CreateMarkdownTooltipPopup()
         {
-            mDiffPanel.OnGUI();
+            return new MarkdownAttributeTooltipPopup(this);
         }
 
-        internal void OnHeaderGUI()
+        void BuildComponents()
         {
-            EditorGUILayout.BeginVertical();
+            style.flexGrow = 1;
 
-            mPropertiesPanel.OnGUI();
+            mDiffPanel.style.flexGrow = 1;
+            mDiffPanel.style.flexBasis = 0;
 
-            Rect separatorRect = GUILayoutUtility.GetRect(
-                0,
-                1,
-                GUILayout.ExpandWidth(true));
-            EditorGUI.DrawRect(separatorRect, UnityStyles.Colors.BarBorder);
-
-            EditorGUILayout.EndVertical();
+            Add(mPropertiesPanel);
+            Add(ControlBuilder.Separators.CreateHorizontalSeparator());
+            Add(mDiffPanel);
         }
 
         DiffPanel mDiffPanel;

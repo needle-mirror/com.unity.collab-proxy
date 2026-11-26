@@ -4,6 +4,7 @@ using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.Views.Branches.Dialogs;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 namespace Unity.PlasticSCM.Editor.Views.Labels
 {
@@ -22,8 +23,10 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         void CreateBranchForDeveloper()
         {
-            RepositorySpec repSpec = LabelsSelection.GetSelectedRepository(mLabelsListView);
-            MarkerExtendedInfo label = LabelsSelection.GetSelectedLabel(mLabelsListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
+            MarkerExtendedInfo label =
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLabel(
                 mParentWindow.Get(),
@@ -40,8 +43,10 @@ namespace Unity.PlasticSCM.Editor.Views.Labels
 
         void CreateBranchForGluon()
         {
-            RepositorySpec repSpec = LabelsSelection.GetSelectedRepository(mLabelsListView);
-            MarkerExtendedInfo label = LabelsSelection.GetSelectedLabel(mLabelsListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mLabelsTable, mFillLabelsView);
+            MarkerExtendedInfo label =
+                QueryViewTableSelection.GetSelectedInfo<MarkerExtendedInfo>(mLabelsTable);
 
             BranchCreationData branchCreationData = CreateBranchDialog.CreateBranchFromLabel(
                 mParentWindow.Get(),

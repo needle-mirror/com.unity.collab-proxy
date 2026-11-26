@@ -1,37 +1,29 @@
-using UnityEditor;
-
 using Codice.Client.Common;
 
 using Codice.Client.Common.EventTracking;
 using Codice.CM.Common;
 using PlasticGui;
-using Unity.PlasticSCM.Editor.UI;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
 {
     internal class EmptyCommentDialog
     {
-        internal static bool ShouldContinueWithCheckin(
-            EditorWindow parentWindow,
-            WorkspaceInfo wkInfo)
+        internal static bool ShouldContinueWithCheckin(WorkspaceInfo wkInfo)
         {
-            return CanProceedWithEmptyComment(false, parentWindow, wkInfo);
+            return CanProceedWithEmptyComment(false, wkInfo);
         }
 
-        internal static bool ShouldContinueWithShelve(
-            EditorWindow parentWindow,
-            WorkspaceInfo wkInfo)
+        internal static bool ShouldContinueWithShelve(WorkspaceInfo wkInfo)
         {
-            return CanProceedWithEmptyComment(true, parentWindow, wkInfo);
+            return CanProceedWithEmptyComment(true, wkInfo);
         }
 
         static bool CanProceedWithEmptyComment(
             bool bShelve,
-            EditorWindow parentWindow,
             WorkspaceInfo wkInfo)
         {
             bool checkBoxValue;
-            GuiMessage.GuiMessageResponseButton result = DialogWithCheckBox.Show(
+            GuiMessage.GuiMessageResponseButton result = GuiMessage.Get().ShowQuestionWithCheckBox(
                 bShelve ?
                     PlasticLocalization.Name.NoShelveCommentTitle.GetString() :
                     PlasticLocalization.Name.NoCheckinCommentTitle.GetString(),
@@ -45,7 +37,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
                 PlasticLocalization.Name.AddComment.GetString(),
                 GuiMessage.GuiMessageType.Informational,
                 new MultiLinkLabelData(PlasticLocalization.Name.DoNotShowMessageAgain.GetString()),
-                parentWindow,
                 out checkBoxValue);
 
             if (result == GuiMessage.GuiMessageResponseButton.Neutral ||

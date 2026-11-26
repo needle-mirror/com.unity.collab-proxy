@@ -4,7 +4,6 @@ using System.IO;
 
 using UnityEditor;
 using UnityEditor.UIElements;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
@@ -34,10 +33,10 @@ using Unity.PlasticSCM.Editor.Settings;
 using Unity.PlasticSCM.Editor.StatusBar;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
-using Unity.PlasticSCM.Editor.UI.Errors;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
 using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Errors;
 using Unity.PlasticSCM.Editor.UI.UIElements.Tree;
 using Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs;
 using Unity.PlasticSCM.Editor.Views.PendingChanges.PendingMergeLinks;
@@ -49,7 +48,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
     internal partial class PendingChangesTab :
         IRefreshableView,
-        PendingChangesOptionsFoldout.IAutoRefreshView,
+        PendingChangesSettings.IAutoRefreshView,
         IPendingChangesView,
         CheckinUIOperation.ICheckinView,
         ShelveOperations.ICheckinView,
@@ -68,25 +67,20 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             bool ShouldContinueWithCheckin();
             bool ShouldContinueWithShelve();
         }
-        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
+        internal EmptyStateMessagePanel EmptyStatePanel { get { return mEmptyStatePanel; } }
         internal CommentArea CommentArea { get { return mCommentArea; } }
         internal PlasticTree Table { get { return mTreeControl; } }
+        internal PendingMergeLinksArea MergeLinksArea { get { return mMergeLinksArea; } }
+        internal ErrorsPanel ErrorsPanel { get { return mErrorsPanel; } }
         internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal NotificationPanel NotificationPanel { get { return mNotificationPanel; } }
         internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
         internal ToolbarSearchField SearchField { get { return mSearchField; } }
         internal Label GluonWarningLabel { get { return mGluonWarningLabel; } }
 
-        internal bool IsVisible
-        {
-            get { return mbIsVisible; }
-            set
-            {
-                mbIsVisible = value;
+        internal VisualElement Root { get { return mRoot; } }
 
-                mSplitView.SetVisible(value);
-                mContentElement.SetVisible(value);
-            }
-        }
+        internal bool IsVisible { get; set; }
 
         internal void SetChangesForTesting(List<ChangeInfo> changes)
         {
@@ -176,7 +170,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             mGuiMessage = new UnityPlasticGuiMessage();
             mCheckedStateManager = new PendingChangesViewCheckedStateManager();
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
+            mEmptyStatePanel = new EmptyStateMessagePanel();
 
             BuildComponents(isGluonMode);
 
@@ -200,7 +194,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 null,
                 null);
 
-            mEmptyCommentDialog = new LaunchEmptyCommentDialog(mParentWindow, wkInfo);
+            mEmptyCommentDialog = new LaunchEmptyCommentDialog(wkInfo);
 
             Refresh();
         }
@@ -261,14 +255,15 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         {
 
             mTreeControl.OnEnable();
+            mMergeLinksArea.OnEnable();
+
+            if (mErrorsPanel != null)
+                mErrorsPanel.OnEnable();
 
             RegisterHeaderEvents();
             RegisterTreeEvents();
 
             mCommentArea.OnEnable();
-
-            if (mContentElement.parent == null)
-                mParentWindow.Get().rootVisualElement.Add(mContentElement);
         }
 
         internal void OnDisable()
@@ -283,6 +278,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             SaveCollapsedNodeKeys(allNodes);
 
             mTreeControl.OnDisable();
+            mMergeLinksArea.OnDisable();
 
             UnRegisterHeaderEvents();
             UnRegisterTreeEvents();
@@ -291,8 +287,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 mErrorsPanel.OnDisable();
 
             mCommentArea.OnDisable();
-
-            mContentElement.RemoveFromHierarchy();
 
             mShownDiffChangePath = null;
             GetWindowIfOpened.Diff()?.ClearIfShownFrom(DiffSource.PendingChanges);
@@ -304,6 +298,8 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mTreeControl.TreeView.itemsChosen += OnTreeItemsChosen;
             mTreeControl.RegisterCallback<KeyDownEvent>(OnTreeKeyDown);
             mTreeControl.RegisterCallback<ContextClickEvent>(OnTreeContextClick);
+            mTreeControl.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTreePopulateContextMenu);
             mTreeControl.RegisterCallback<FocusInEvent>(OnTreeFocusIn);
         }
 
@@ -313,6 +309,8 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mTreeControl.TreeView.itemsChosen -= OnTreeItemsChosen;
             mTreeControl.UnregisterCallback<KeyDownEvent>(OnTreeKeyDown);
             mTreeControl.UnregisterCallback<ContextClickEvent>(OnTreeContextClick);
+            mTreeControl.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTreePopulateContextMenu);
             mTreeControl.UnregisterCallback<FocusInEvent>(OnTreeFocusIn);
         }
 
@@ -321,7 +319,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mSearchField.RegisterValueChangedCallback(SearchField_OnValueChanged);
             mSearchField.RegisterCallback<KeyDownEvent>(
                 SearchField_OnKeyDown, TrickleDown.TrickleDown);
-            mContentElement.RegisterCallback<KeyDownEvent>(ContentElement_OnKeyDown);
+            mRoot.RegisterCallback<KeyDownEvent>(Content_OnKeyDown);
         }
 
         void UnRegisterHeaderEvents()
@@ -329,7 +327,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mSearchField.UnregisterValueChangedCallback(SearchField_OnValueChanged);
             mSearchField.UnregisterCallback<KeyDownEvent>(
                 SearchField_OnKeyDown, TrickleDown.TrickleDown);
-            mContentElement.UnregisterCallback<KeyDownEvent>(ContentElement_OnKeyDown);
+            mRoot.UnregisterCallback<KeyDownEvent>(Content_OnKeyDown);
         }
 
         internal void Update()
@@ -338,9 +336,11 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             UpdateProgressOverlay();
 
-            mCommentArea.UpdateOperationRunningState(IsOperationRunning());
+            mNotificationPanel.Update(mProgressControls.ProgressData);
 
-            UpdateErrorsPanelVisibility();
+            UpdateEmptyState();
+
+            mCommentArea.UpdateOperationRunningState(IsOperationRunning());
 
             ShowPendingOperationSuccessInStatusBar();
 
@@ -376,65 +376,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 mHasPendingShelveFromPreviousUpdate = false;
                 ShelveForMode(mIsGluonMode, mCommentArea.KeepItemsLocked);
             }
+
+            ExecuteAfterOperationAction();
         }
 
-        // The tab content is a UI Toolkit element hosted in the window's
-        // rootVisualElement; the IMGUI pass only reserves the layout rect the
-        // element is positioned over.
-        internal void OnGUI(ResolvedUser currentUser)
+        internal void SetCurrentUser(ResolvedUser currentUser)
         {
             mCommentArea.SetCurrentUser(currentUser);
-
-            Rect reservedRect = GUILayoutUtility.GetRect(
-                0, 100000, 0, 100000,
-                GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-
-            if (Event.current.type == EventType.Repaint)
-                UpdateContentElementRect(reservedRect);
-
-            ExecuteAfterOnGUIAction();
-        }
-
-        void UpdateContentElementRect(Rect reservedRect)
-        {
-            mContentElement.style.right = StyleKeyword.Auto;
-            mContentElement.style.bottom = StyleKeyword.Auto;
-            mContentElement.style.left = reservedRect.x;
-            mContentElement.style.top = reservedRect.y;
-            mContentElement.style.width = reservedRect.width;
-            mContentElement.style.height = reservedRect.height;
-        }
-
-        void DoEmptyStateArea()
-        {
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            if (IsOperationRunning())
-                return;
-
-            DrawEmptyState(rect, mEmptyStatePanel, mDrawOperationSuccess);
-        }
-
-        void DoErrorsArea()
-        {
-            mErrorsPanel.OnGUI();
-        }
-
-        void DoMergeLinksAreaIfNeeded()
-        {
-            if (!HasPendingMergeLinks() || mHasPendingMergeLinksFromRevert)
-                return;
-
-            Rect availableWidthRect = GUILayoutUtility.GetRect(0, 1, GUILayout.ExpandWidth(true));
-            DoMergeLinksArea(mMergeLinksListView, availableWidthRect.width);
-        }
-
-        void DoNotificationArea()
-        {
-            if (!mProgressControls.HasNotification())
-                return;
-
-            DrawProgressForViews.ForNotificationArea(mProgressControls.ProgressData);
         }
 
         void IPendingChangesView.SetDefaultComment(string defaultComment)
@@ -451,7 +399,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             Refresh();
         }
 
-        void PendingChangesOptionsFoldout.IAutoRefreshView.ForceRefresh()
+        void PendingChangesSettings.IAutoRefreshView.ForceRefresh()
         {
             ((IRefreshableView)this).Refresh();
         }
@@ -512,7 +460,16 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         void ShelveOperations.ICheckinView.OnShelvesetApplied(List<ErrorMessage> errorMessages)
         {
             mViewSwitcher.ShowPendingChanges();
-            mErrorsPanel.UpdateErrorsList(errorMessages);
+
+            if (errorMessages.Count == 0)
+            {
+                HideErrorsPanel();
+                return;
+            }
+
+            ShowErrorsPanel();
+
+            mErrorsPanel.Fill(errorMessages);
         }
 
         bool PendingChangesViewPendingChangeMenu.IMetaMenuOperations.SelectionHasMeta()
@@ -962,6 +919,8 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         void ChangesetsTab.IRevertToChangesetListener.OnSuccessOperation()
         {
             mHasPendingMergeLinksFromRevert = true;
+
+            UpdateMergeLinksAreaVisibility();
         }
 
         void SearchField_OnValueChanged(ChangeEvent<string> evt)
@@ -972,30 +931,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void SearchField_OnKeyDown(KeyDownEvent evt)
         {
-            if (KeyboardEvents.IsEscapePressed(evt) && !string.IsNullOrEmpty(mSearchField.value))
-            {
-                evt.StopPropagation();
-
-                mSearchField.value = string.Empty;
-                return;
-            }
-
-            if (evt.keyCode != KeyCode.UpArrow && evt.keyCode != KeyCode.DownArrow)
-                return;
-
-            evt.StopPropagation();
-
-            SearchField_OnDownOrUpArrowKeyPressed();
+            ToolbarSearchFieldKeys.OnSearchFieldKeyDown(
+                evt, mSearchField, SearchField_OnDownOrUpArrowKeyPressed);
         }
 
-        void ContentElement_OnKeyDown(KeyDownEvent evt)
+        void Content_OnKeyDown(KeyDownEvent evt)
         {
-            if (!KeyboardEvents.IsFindShortcutPressed(evt))
-                return;
-
-            evt.StopPropagation();
-
-            mSearchField.Q<TextField>().Focus();
+            ToolbarSearchFieldKeys.OnContentKeyDown(evt, mSearchField);
         }
 
         void SearchField_OnDownOrUpArrowKeyPressed()
@@ -1363,20 +1305,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 return;
             }
 
-            if (evt.keyCode == KeyCode.None)
-                return;
-
-            Event keyEvent = new Event()
-            {
-                type = EventType.KeyDown,
-                keyCode = evt.keyCode,
-                modifiers = evt.modifiers
-            };
-
-            if (!mMenu.ProcessKeyActionIfNeeded(keyEvent))
-                return;
-
-            evt.StopPropagation();
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
         }
 
         void ToggleSelectedChanges()
@@ -1390,15 +1319,15 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void OnTreeContextClick(ContextClickEvent evt)
         {
-            if (PlasticTree.IsClickedOnHeader(evt))
-                return;
-
             if (!mTreeControl.HasSelectedRows())
                 return;
 
-            mMenu.Popup();
+            ProcessDataGridEvent.ContextRequested(mTreeControl, evt);
+        }
 
-            evt.StopPropagation();
+        void OnTreePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
         }
 
         void DelayedSearchChanged()
@@ -1430,9 +1359,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             mTreeControl.SetVisible(!mShouldShowEmptyState);
             mEmptyStateContainer.SetVisible(mShouldShowEmptyState);
-
-            mMergeLinksContainer.SetVisible(
-                HasPendingMergeLinks() && !mHasPendingMergeLinksFromRevert);
         }
 
         void UpdateProgressOverlay()
@@ -1441,21 +1367,19 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             mTreeControl.SetEnabled(!bIsOperationRunning);
 
-            mProgressOverlay.SetVisible(bIsOperationRunning);
-
-            if (!bIsOperationRunning)
-                return;
-
-            mProgressOverlayBar.title = mProgressControls.ProgressData.ProgressMessage;
-            mProgressOverlayBar.value = mProgressControls.ProgressData.ProgressPercent * 100f;
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
         }
 
-        void UpdateErrorsPanelVisibility()
+        void ShowErrorsPanel()
         {
-            if (mErrorsContainer == null)
-                return;
+            mErrorsPanel.SetVisible(true);
+        }
 
-            mErrorsContainer.SetVisible(mErrorsPanel.IsVisible);
+        void HideErrorsPanel()
+        {
+            mErrorsPanel.ClearErrorTextBox();
+
+            mErrorsPanel.SetVisible(false);
         }
 
         void ShowPendingOperationSuccessInStatusBar()
@@ -1486,12 +1410,18 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void UpdateMergeLinksList()
         {
-            mMergeLinksListView.BuildModel(mPendingMergeLinks);
-
-            mMergeLinksListView.Reload();
+            mMergeLinksArea.Update(mPendingMergeLinks);
 
             if (!HasPendingMergeLinks())
                 mHasPendingMergeLinksFromRevert = false;
+
+            UpdateMergeLinksAreaVisibility();
+        }
+
+        void UpdateMergeLinksAreaVisibility()
+        {
+            mMergeLinksArea.SetVisible(
+                HasPendingMergeLinks() && !mHasPendingMergeLinksFromRevert);
         }
 
         void UpdateNotificationPanel()
@@ -1504,31 +1434,48 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             }
         }
 
-        void ExecuteAfterOnGUIAction()
+        void ExecuteAfterOperationAction()
         {
             if (IsOperationRunning())
                 return;
 
-            if (mAfterOnGUIAction == null)
+            if (mAfterOperationAction == null)
                 return;
 
-            mAfterOnGUIAction();
-            mAfterOnGUIAction = null;
+            mAfterOperationAction();
+            mAfterOperationAction = null;
         }
 
-        void DrawEmptyState(
-            Rect rect,
-            EmptyStatePanel emptyStatePanel,
-            IDrawOperationSuccess drawOperationSuccess)
+        void UpdateEmptyState()
         {
-            if (drawOperationSuccess == null)
+            bool bIsOperationRunning = IsOperationRunning();
+
+            mEmptyStatePanel.SetVisible(!bIsOperationRunning);
+
+            if (!mShouldShowEmptyState || bIsOperationRunning)
+                return;
+
+            if (mDrawOperationSuccess == mEmptyStateOperationSuccess)
+                return;
+
+            mEmptyStateOperationSuccess = mDrawOperationSuccess;
+
+            if (mEmptyStateOperationSuccess == null)
             {
-                emptyStatePanel.OnGUI(rect);
+                UpdateEmptyStateMessage();
                 return;
             }
 
-            drawOperationSuccess.InEmptyState(rect);
+            mEmptyStateOperationSuccess.InEmptyState(mEmptyStatePanel);
             mIsOperationSuccessPendingToDraw = false;
+        }
+
+        void RedrawOperationSuccessInEmptyState()
+        {
+            if (mEmptyStateOperationSuccess == null)
+                return;
+
+            mEmptyStateOperationSuccess.InEmptyState(mEmptyStatePanel);
         }
 
         static string GetEmptyStateMessage(string searchString)
@@ -1550,25 +1497,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         bool IsOperationRunning()
         {
             return mProgressControls.IsOperationRunning() || mPendingChangesUpdater.IsRunning();
-        }
-
-        static void DoMergeLinksArea(
-            MergeLinksListView mergeLinksListView, float width)
-        {
-            GUILayout.Label(
-                PlasticLocalization.GetString(
-                    PlasticLocalization.Name.MergeLinkDescriptionColumn),
-                EditorStyles.boldLabel);
-
-            float desiredTreeHeight = mergeLinksListView.DesiredHeight;
-
-            Rect treeRect = GUILayoutUtility.GetRect(
-                0,
-                width,
-                desiredTreeHeight,
-                desiredTreeHeight);
-
-            mergeLinksListView.OnGUI(treeRect);
         }
 
         void OnDelayedSelectionChanged()
@@ -1601,6 +1529,10 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
         void UpdateEmptyStateMessage()
         {
+            if (mEmptyStateOperationSuccess != null &&
+                mEmptyStateOperationSuccess == mDrawOperationSuccess)
+                return;
+
             mEmptyStatePanel.UpdateContent(GetEmptyStateMessage(mSearchText));
         }
 
@@ -1654,49 +1586,44 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             UpdateEmptyStateMessage();
 
-            mMergeLinksListView = new MergeLinksListView();
-            mMergeLinksListView.Reload();
+            mMergeLinksArea = new PendingMergeLinksArea();
 
             if (isGluonMode)
-                mErrorsPanel = new ErrorsPanel(
-                    PlasticLocalization.Name.ChangesCannotBeApplied.GetString(),
-                    UnityConstants.PENDING_CHANGES_ERRORS_TABLE_SETTINGS_NAME,
-                    UnityConstants.PENDING_CHANGES_ERRORS_PANEL_SPLITTER_SETTINGS_NAME);
+                mErrorsPanel = ErrorsPanel.BuildForPendingChanges();
 
-            mContentElement = BuildContentElement();
-            mContentElement.SetVisible(false);
+            mRoot = BuildContent();
 
             RegisterHeaderEvents();
-
-            mParentWindow.Get().rootVisualElement.Add(mContentElement);
         }
 
-        VisualElement BuildContentElement()
+        VisualElement BuildContent()
         {
-            mEmptyStateContainer = new IMGUIContainer(DoEmptyStateArea);
+            mEmptyStateContainer = new VisualElement();
             mEmptyStateContainer.style.flexGrow = 1;
+            mEmptyStateContainer.Add(mEmptyStatePanel);
             mEmptyStateContainer.SetVisible(false);
 
             if (mErrorsPanel != null)
             {
-                mErrorsContainer = new IMGUIContainer(DoErrorsArea);
-                mErrorsContainer.style.height = Length.Percent(ERRORS_AREA_HEIGHT_PERCENT);
-                mErrorsContainer.SetVisible(false);
+                mErrorsPanel.style.height = Length.Percent(ERRORS_AREA_HEIGHT_PERCENT);
+                mErrorsPanel.SetVisible(false);
             }
 
-            mMergeLinksContainer = new IMGUIContainer(DoMergeLinksAreaIfNeeded);
-            mMergeLinksContainer.SetVisible(false);
+            mMergeLinksArea.SetVisible(false);
 
-            mProgressOverlay = BuildProgressOverlay();
+            mNotificationPanel = new NotificationPanel();
+
+            mProgressOverlay = new ViewProgressOverlay();
 
             VisualElement changesContent = EntriesPacker.CreateVPanel(
                 mTreeControl,
                 mEmptyStateContainer,
-                mErrorsContainer,
-                mMergeLinksContainer,
-                new IMGUIContainer(DoNotificationArea),
-                mProgressOverlay);
+                mErrorsPanel,
+                mMergeLinksArea,
+                mNotificationPanel,
+                mProgressOverlay.Element);
             changesContent.style.flexGrow = 1;
+            changesContent.style.flexBasis = 0;
 
             VisualElement changesPane = EntriesPacker.CreateVPanel(
                 BuildHeader(),
@@ -1706,17 +1633,15 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 
             mCommentArea.style.minWidth = SPLIT_PANE_MIN_WIDTH;
 
-            mSplitView = new TwoPaneSplitView(
+            TwoPaneSplitView splitView = new TwoPaneSplitView(
                 1, COMMENT_AREA_INITIAL_WIDTH, TwoPaneSplitViewOrientation.Horizontal);
-            mSplitView.viewDataKey =
+            splitView.viewDataKey =
                 UnityConstants.PENDING_CHANGES_COMMENTS_SPLITTER_VIEW_DATA_KEY;
-            mSplitView.style.flexGrow = 1;
-            mSplitView.Add(changesPane);
-            mSplitView.Add(mCommentArea);
+            splitView.style.flexGrow = 1;
+            splitView.Add(changesPane);
+            splitView.Add(mCommentArea);
 
-            // The absolute-fill panel covers the window until the first
-            // repaint syncs the exact tab-content rect reserved by IMGUI
-            return EntriesPacker.CreateAbsoluteFillPanel(mSplitView);
+            return splitView;
         }
 
         VisualElement BuildHeader()
@@ -1732,7 +1657,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             spacer.style.flexGrow = 1;
 
             mSearchField = ControlBuilder.Toolbar.CreateSearchField();
-            mSearchField.style.width = UnityConstants.SEARCH_FIELD_WIDTH / 2f;
+            mSearchField.style.width = UnityConstants.TOOLBAR_SEARCH_FIELD_WIDTH;
 
             UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
             toolbar.Add(mRefreshButton);
@@ -1740,15 +1665,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             toolbar.Add(mSearchField);
 
             return EntriesPacker.CreateVPanel(mGluonWarningLabel, toolbar);
-        }
-
-        VisualElement BuildProgressOverlay()
-        {
-            mProgressOverlayBar = new ProgressBar();
-            mProgressOverlayBar.style.width = PROGRESS_OVERLAY_BAR_WIDTH;
-
-            return ControlBuilder.Overlay.CreateAbsoluteCenteredOverlay(
-                mProgressOverlayBar);
         }
 
         bool mShouldShowEmptyState;
@@ -1760,15 +1676,15 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         bool mNeedsToShowEmptyShelveCommentDialog = false;
         bool mHasPendingShelveFromPreviousUpdate = false;
         bool mHasPendingMergeLinksFromRevert = false;
-        bool mbIsVisible;
         bool mbIsSelectionChangedEventDisabled;
         bool mbRestoreCheckedStatesFromSessionState = true;
         string mShownDiffChangePath;
         string mSearchText = string.Empty;
-        Action mAfterOnGUIAction;
+        Action mAfterOperationAction;
         IDictionary<MountPoint, IList<PendingMergeLink>> mPendingMergeLinks;
 
         IDrawOperationSuccess mDrawOperationSuccess;
+        IDrawOperationSuccess mEmptyStateOperationSuccess;
         bool mIsOperationSuccessPendingToDraw = false;
 
         PlasticTree mTreeControl;
@@ -1778,19 +1694,16 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         PendingChangesViewMenu mMenu;
         DelayedActionBySecondsRunner mDelayedFilterAction;
         DelayedActionBySecondsRunner mDelayedSelectionRunner;
-        MergeLinksListView mMergeLinksListView;
+        PendingMergeLinksArea mMergeLinksArea;
         ErrorsPanel mErrorsPanel;
 
-        VisualElement mContentElement;
-        TwoPaneSplitView mSplitView;
+        VisualElement mRoot;
         Label mGluonWarningLabel;
         ToolbarButton mRefreshButton;
         ToolbarSearchField mSearchField;
-        IMGUIContainer mEmptyStateContainer;
-        IMGUIContainer mErrorsContainer;
-        IMGUIContainer mMergeLinksContainer;
-        VisualElement mProgressOverlay;
-        ProgressBar mProgressOverlayBar;
+        VisualElement mEmptyStateContainer;
+        ViewProgressOverlay mProgressOverlay;
+        NotificationPanel mNotificationPanel;
 
         CommentArea mCommentArea;
         readonly IGetUVCSWindow mParentWindow;
@@ -1799,7 +1712,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         IEmptyCommentDialog mEmptyCommentDialog;
 
         readonly ProgressControlsForViews mProgressControls;
-        readonly EmptyStatePanel mEmptyStatePanel;
+        readonly EmptyStateMessagePanel mEmptyStatePanel;
         readonly PendingChangesViewCheckedStateManager mCheckedStateManager;
         readonly GuiMessage.IGuiMessage mGuiMessage;
         readonly bool mIsGluonMode;
@@ -1828,7 +1741,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
         const int COMMENT_AREA_INITIAL_WIDTH = 300;
         const int SPLIT_PANE_MIN_WIDTH = 160;
         const int ERRORS_AREA_HEIGHT_PERCENT = 40;
-        const int PROGRESS_OVERLAY_BAR_WIDTH = 300;
 
         static readonly ILog mLog = PlasticApp.GetLogger("PendingChangesTab");
     }

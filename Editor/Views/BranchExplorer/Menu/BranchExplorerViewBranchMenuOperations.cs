@@ -15,6 +15,7 @@ using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.BranchExplorer;
 using PlasticGui.WorkspaceWindow.MergeRequest;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
+using PlasticGui.WorkspaceWindow.QueryViews.MergeRequests;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.Tool;
@@ -57,6 +58,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
             mWkInfo = wkInfo;
             mRepSpec = repSpec;
             mWindow = window;
+            mWorkspaceWindow = workspaceWindow;
             mSwitcher = switcher;
             mMergeViewLauncher = mergeViewLauncher;
             mBranchExplorerView = branchExplorerView;
@@ -488,6 +490,17 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 });
         }
 
+        internal void OpenMergeRequest(ReviewInfo mergeRequest)
+        {
+            CodeReviewsOperations.Open(
+                mRepSpec,
+                mergeRequest,
+                bShowReviewChangesTab: false,
+                progressControls: null,
+                mWkInfo,
+                this);
+        }
+
         public void CreateCodeReview()
         {
             BranchInfo branch = null;
@@ -518,7 +531,33 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 });
         }
 
-        public void CreateMergeRequest() { }
+        public void CreateMergeRequest()
+        {
+            BranchInfo branch = null;
+            IThreadWaiter waiter = ThreadWaiter.GetWaiter();
+            waiter.Execute(
+                threadOperationDelegate: delegate
+                {
+                    branch = ResolveSelectedBranch();
+                },
+                afterOperationDelegate: delegate
+                {
+                    if (!HasOperationSucceeded(waiter))
+                        return;
+
+                    RepositorySpec repSpec = mRepSpec;
+
+                    CreateMergeRequestDialog.CreateMergeRequest(
+                        mWindow,
+                        mWkInfo,
+                        repSpec,
+                        branch,
+                        mWorkspaceWindow,
+                        this,
+                        new BranchResolver(),
+                        data => mBranchOperations.CreateMergeRequest(repSpec, data, this));
+                });
+        }
 
         public void ViewPermissions()
         {
@@ -721,6 +760,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
                 mProcessExecutor,
                 repSpec,
                 reviewInfo.Id,
+                bShowReviewChangesTab,
                 PlasticGui.Plastic.API.IsGluonWorkspace(mWkInfo));
         }
 
@@ -778,6 +818,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Menu
         readonly IViewSwitcher mSwitcher;
         readonly IMergeViewLauncher mMergeViewLauncher;
         readonly EditorWindow mWindow;
+        readonly IWorkspaceWindow mWorkspaceWindow;
         RepositorySpec mRepSpec;
         readonly WorkspaceInfo mWkInfo;
         readonly GuiHelpEvents mGuiHelpEvents;

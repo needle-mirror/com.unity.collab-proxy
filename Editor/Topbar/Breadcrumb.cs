@@ -2,79 +2,143 @@ using System;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Topbar
 {
-    internal static class Breadcrumb
+    internal class Breadcrumb : VisualElement
     {
-        internal static void DoBreadcrumb(
-            string workingObjectName,
-            string workingObjectFullSpec,
-            string workingObjectComment,
-            string workingObjectType)
+        internal Image Icon { get { return mIcon; } }
+        internal Label Text { get { return mText; } }
+        internal VisualElement Background { get { return mBackground; } }
+        internal VisualElement Arrow { get { return mArrow; } }
+
+        internal Breadcrumb()
         {
-            if (string.IsNullOrEmpty(workingObjectName))
-                return;
+            CreateGUI();
 
-            string tooltip = workingObjectFullSpec;
-            if (!string.IsNullOrEmpty(workingObjectComment))
-                tooltip += Environment.NewLine + workingObjectComment;
+            RegisterTextEvents();
+        }
 
-            GUIContent labelContent = new GUIContent(workingObjectName, tooltip);
+        internal void OnEnable()
+        {
+            RegisterTextEvents();
+        }
 
-            int breadcrumbPadding = 6;
+        internal void OnDisable()
+        {
+            UnRegisterTextEvents();
+        }
 
-            Rect iconRect = GUILayoutUtility.GetRect(
-                UnityConstants.STATUS_BAR_ICON_SIZE,
-                UnityConstants.STATUS_BAR_ICON_SIZE,
-                GUILayout.ExpandWidth(false));
-            iconRect.y += (EditorStyles.toolbar.fixedHeight - UnityConstants.STATUS_BAR_ICON_SIZE) / 2;
+        internal void SetWorkingObject(
+            string workingObjectType,
+            string workingObjectName,
+            string workingObjectFullSpec)
+        {
+            mWorkingObjectFullSpec = workingObjectFullSpec;
 
-            Rect textRect = GUILayoutUtility.GetRect(labelContent, UnityStyles.BreadcrumbBar.Text);
-            Rect breadcrumbBackgroundRect = new Rect(
-                0,
-                1,
-                textRect.x + textRect.width + breadcrumbPadding,
-                EditorStyles.toolbar.fixedHeight - 1);
+            mIcon.image = GetWorkingObjectIcon(workingObjectType);
+            mText.text = workingObjectName;
 
-            Color breadcrumbBgColor = UnityStyles.Colors.ToolbarBackground;
+            UpdateTooltip();
 
-            EditorGUI.DrawRect(breadcrumbBackgroundRect, breadcrumbBgColor);
+            this.SetVisible(!string.IsNullOrEmpty(workingObjectName));
+        }
 
-            GUI.DrawTexture(
-                iconRect,
-                GetWorkingObjectIcon(workingObjectType),
-                ScaleMode.ScaleToFit);
+        internal void SetComment(string workingObjectComment)
+        {
+            mWorkingObjectComment = workingObjectComment;
 
-            GUI.Label(textRect, labelContent, UnityStyles.BreadcrumbBar.Text);
+            UpdateTooltip();
+        }
 
-            // Handle right-click context menu on the label
-            if (Event.current.type == UnityEngine.EventType.ContextClick &&
-                textRect.Contains(Event.current.mousePosition))
-            {
-                GenericMenu menu = new GenericMenu();
-                menu.AddItem(new GUIContent(PlasticLocalization.Name.Copy.GetString()), false, () =>
-                {
-                    EditorGUIUtility.systemCopyBuffer = workingObjectFullSpec;
-                });
-                menu.ShowAsContext();
-                Event.current.Use();
-            }
+        void RegisterTextEvents()
+        {
+            mText.AddManipulator(mCopyMenuManipulator);
+        }
 
-            int arrowWidth = 10;
+        void UnRegisterTextEvents()
+        {
+            mText.RemoveManipulator(mCopyMenuManipulator);
+        }
 
-            DrawArrow(new Rect(
-                    breadcrumbBackgroundRect.x + breadcrumbBackgroundRect.width,
-                    breadcrumbBackgroundRect.y,
-                    arrowWidth,
-                    EditorStyles.toolbar.fixedHeight),
-                breadcrumbBgColor,
-                UnityStyles.Colors.BarBorder);
+        void Text_ContextualMenuPopulate(ContextualMenuPopulateEvent evt)
+        {
+            evt.menu.AppendAction(
+                PlasticLocalization.Name.Copy.GetString(),
+                action => EditorGUIUtility.systemCopyBuffer = mWorkingObjectFullSpec);
+        }
 
-            GUILayout.Space(arrowWidth);
+        void Arrow_GenerateVisualContent(MeshGenerationContext context)
+        {
+            Rect rect = mArrow.contentRect;
+
+            Vector2 topLeft = new Vector2(rect.xMin, rect.yMin);
+            Vector2 bottomLeft = new Vector2(rect.xMin, rect.yMax);
+            Vector2 middleRight = new Vector2(rect.xMax, rect.center.y);
+
+            Painter2D painter = context.painter2D;
+
+            painter.strokeColor = UnityStyles.Colors.BarBorder;
+            painter.lineWidth = ARROW_LINE_WIDTH;
+            painter.BeginPath();
+            painter.MoveTo(topLeft);
+            painter.LineTo(middleRight);
+            painter.LineTo(bottomLeft);
+            painter.Stroke();
+        }
+
+        void UpdateTooltip()
+        {
+            string tooltip = mWorkingObjectFullSpec;
+
+            if (!string.IsNullOrEmpty(mWorkingObjectComment))
+                tooltip += Environment.NewLine + mWorkingObjectComment;
+
+            mText.tooltip = tooltip;
+        }
+
+        void CreateGUI()
+        {
+            style.flexDirection = FlexDirection.Row;
+            style.flexShrink = 0;
+
+            mIcon = new Image();
+            mIcon.scaleMode = ScaleMode.ScaleToFit;
+            mIcon.style.width = UnityConstants.STATUS_BAR_ICON_SIZE;
+            mIcon.style.height = UnityConstants.STATUS_BAR_ICON_SIZE;
+            mIcon.style.flexShrink = 0;
+
+            mText = new Label();
+            mText.style.marginLeft = TEXT_LEFT_MARGIN;
+            mText.style.marginRight = 0;
+            mText.style.paddingLeft = 0;
+            mText.style.paddingRight = 0;
+            mText.style.marginBottom = TEXT_BOTTOM_MARGIN;
+            mText.style.unityTextAlign = TextAnchor.MiddleLeft;
+            mText.style.color = UnityStyles.Colors.TreeLabel;
+
+            mCopyMenuManipulator = new ContextualMenuManipulator(Text_ContextualMenuPopulate);
+
+            mBackground = EntriesPacker.CreateHPanel(mIcon, mText);
+            mBackground.style.alignItems = Align.Center;
+            mBackground.style.paddingLeft = LEFT_PADDING;
+            mBackground.style.paddingRight = RIGHT_PADDING;
+            mBackground.style.backgroundColor = UnityStyles.Colors.ToolbarBackground;
+
+            mArrow = new VisualElement();
+            mArrow.style.width = ARROW_WIDTH;
+            mArrow.style.flexShrink = 0;
+            mArrow.generateVisualContent += Arrow_GenerateVisualContent;
+
+            Add(mBackground);
+            Add(mArrow);
+
+            this.SetVisible(false);
         }
 
         static Texture GetWorkingObjectIcon(string workingObjectType)
@@ -88,37 +152,20 @@ namespace Unity.PlasticSCM.Editor.Topbar
             return Images.GetBranchIcon();
         }
 
-        static void DrawArrow(
-            Rect rect,
-            Color backgroundColor,
-            Color foregroundColor)
-        {
-            Vector2 topLeft = new Vector2(rect.x, rect.y);
-            Vector2 bottomLeft = new Vector2(rect.x, rect.y + rect.height);
-            Vector2 middleRight = new Vector2(rect.x + rect.width, rect.y + rect.height / 2);
+        string mWorkingObjectFullSpec;
+        string mWorkingObjectComment;
 
-            if (Event.current.type == EventType.Repaint)
-            {
-                GUI.BeginClip(rect);
-                GL.PushMatrix();
-                GL.LoadPixelMatrix();
+        Image mIcon;
+        Label mText;
+        ContextualMenuManipulator mCopyMenuManipulator;
+        VisualElement mBackground;
+        VisualElement mArrow;
 
-                GL.Begin(GL.TRIANGLES);
-                GL.Color(backgroundColor);
-                GL.Vertex3(topLeft.x - rect.x, topLeft.y, 0);
-                GL.Vertex3(bottomLeft.x - rect.x, bottomLeft.y, 0);
-                GL.Vertex3(middleRight.x - rect.x, middleRight.y, 0);
-                GL.End();
-
-                GL.PopMatrix();
-                GUI.EndClip();
-            }
-
-            Handles.BeginGUI();
-            Handles.color = foregroundColor;
-            Handles.DrawAAPolyLine(2f, topLeft, middleRight);
-            Handles.DrawAAPolyLine(2f, bottomLeft, middleRight);
-            Handles.EndGUI();
-        }
+        const int LEFT_PADDING = 6;
+        const int RIGHT_PADDING = 6;
+        const int TEXT_LEFT_MARGIN = 3;
+        const int TEXT_BOTTOM_MARGIN = 1;
+        const int ARROW_WIDTH = 10;
+        const float ARROW_LINE_WIDTH = 1.5f;
     }
 }

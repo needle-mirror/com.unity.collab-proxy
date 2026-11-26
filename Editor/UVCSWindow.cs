@@ -1,9 +1,8 @@
 using System;
-using System.Threading;
-using System.Threading.Tasks;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
 using Codice.Client.Common;
@@ -18,6 +17,7 @@ using PlasticGui.EventTracking;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.Merge;
 using PlasticGui.WorkspaceWindow.NotificationBar;
+using PlasticGui.WorkspaceWindow.PendingChanges;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
 using Unity.PlasticSCM.Editor.AssetMenu;
 using Unity.PlasticSCM.Editor.AssetUtils;
@@ -33,11 +33,13 @@ using Unity.PlasticSCM.Editor.Topbar;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Avatar;
 using Unity.PlasticSCM.Editor.UI.Progress;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.CreateWorkspace;
 using Unity.PlasticSCM.Editor.Views.Welcome;
 using Unity.PlasticSCM.Editor.WebApi;
 
 using GluonShelvedChangesNotification = Unity.PlasticSCM.Editor.Gluon.ShelvedChangesNotification;
+using HubCreateWorkspace = Unity.PlasticSCM.Editor.Hub.Operations.CreateWorkspace;
 using IGluonWorkspaceStatusChangeListener = PlasticGui.Gluon.IWorkspaceStatusChangeListener;
 using ShelvedChangesNotification = Unity.PlasticSCM.Editor.Developer.ShelvedChangesNotification;
 
@@ -52,6 +54,23 @@ namespace Unity.PlasticSCM.Editor
         internal WorkspaceWindow WorkspaceWindowForTesting { get { return mWorkspaceWindow; } }
 
         internal ViewSwitcher ViewSwitcherForTesting { get { return mViewSwitcher; } }
+
+        internal Topbar.Topbar TopbarForTesting { get { return mTopbar; } }
+
+        internal NotificationsArea NotificationsAreaForTesting
+        {
+            get { return mNotificationsArea; }
+        }
+
+        internal NotificationsArea.IShelvedChangesNotification ShelvedChangesNotificationForTesting
+        {
+            get { return mShelvedChangesNotification; }
+        }
+
+        internal AIAssistantSkillBanner AIAssistantSkillBannerForTesting
+        {
+            get { return mAIAssistantSkillBanner; }
+        }
 
         internal IViewSwitcher IViewSwitcher { get { return mViewSwitcher; } }
 
@@ -71,9 +90,24 @@ namespace Unity.PlasticSCM.Editor
 
         internal IShelvedChangesUpdater ShelvedChangesUpdater { get { return mShelvedChangesUpdater; } }
 
-        internal NotificationsArea.IIncomingChangesNotification IncomingChangesNotification { get { return mIncomingChangesNotification; } }
-
         internal RepositorySpec RepSpec { get { return mRepSpec; } }
+
+        internal EmptyStateMessagePanel NotConnectedPanel { get { return mNotConnectedPanel; } }
+
+        internal EmptyStateMessagePanel ErrorPanel { get { return mErrorPanel; } }
+
+        internal OperationProgressPanel OperationProgressPanel
+        {
+            get { return mOperationProgressPanel; }
+        }
+
+        internal VisualElement SidebarPanel { get { return mSidebarPanel; } }
+
+        internal VisualElement ViewContainer { get { return mViewContainer; } }
+
+        internal VisualElement IMGUIViewsContainer { get { return mIMGUIViewsContainer; } }
+
+        internal WindowStatusBar WindowStatusBar { get { return mWindowStatusBar; } }
 
         internal WelcomeView GetWelcomeView()
         {
@@ -89,7 +123,7 @@ namespace Unity.PlasticSCM.Editor
             return mWelcomeView;
         }
 
-        internal PendingChangesOptionsFoldout.IAutoRefreshView GetPendingChangesView()
+        internal PendingChangesSettings.IAutoRefreshView GetPendingChangesView()
         {
             return mViewSwitcher != null ? mViewSwitcher.PendingChangesTab : null;
         }
@@ -116,13 +150,13 @@ namespace Unity.PlasticSCM.Editor
             if (status == UVCSNotificationStatus.IncomingChangesStatus.None)
             {
                 mIncomingChangesNotification.Hide();
-                Repaint();
+                UpdateNotificationsArea();
                 return;
             }
 
             mIncomingChangesNotification.Show(
                 infoText, actionText, tooltipText, hasUpdateAction, status);
-            Repaint();
+            UpdateNotificationsArea();
         }
 
         internal void RefreshWorkspaceUI()
@@ -202,6 +236,15 @@ namespace Unity.PlasticSCM.Editor
 
                 mWindowStatusBar = new WindowStatusBar();
 
+                mTopbar = new Topbar.Topbar(
+                    mWkInfo,
+                    mRepSpec,
+                    mIsGluonMode,
+                    mShowDownloadPlasticExeWindow,
+                    mProcessExecutor,
+                    new InviteMembersOperations(),
+                    new DefaultExternalUrlOpener());
+
                 mViewSwitcher = new ViewSwitcher(
                     mRepSpec,
                     mWkInfo,
@@ -219,7 +262,8 @@ namespace Unity.PlasticSCM.Editor
                     mUVCSPlugin.PendingChangesUpdater,
                     mUVCSPlugin.DeveloperIncomingChangesUpdater,
                     mUVCSPlugin.GluonIncomingChangesUpdater,
-                    mUVCSPlugin);
+                    mUVCSPlugin,
+                    mUVCSPlugin.MergeRequestLoader);
 
                 InitializeIncomingChanges(
                     mWkInfo, mUVCSPlugin, mViewSwitcher, mIsGluonMode);
@@ -254,6 +298,7 @@ namespace Unity.PlasticSCM.Editor
                     mWkInfo,
                     mViewHost,
                     mViewSwitcher,
+                    mTopbar,
                     mWindowStatusBar,
                     mUVCSPlugin.AssetStatusCache,
                     mViewSwitcher,
@@ -265,12 +310,20 @@ namespace Unity.PlasticSCM.Editor
 
                 mViewSwitcher.SetWorkspaceWindow(mWorkspaceWindow);
 
-                mTopbar.Initialize(
-                    mWorkspaceWindow,
-                    mIncomingChangesNotification,
+                mNotificationsArea = new NotificationsArea(
+                        mWorkspaceWindow,
+                        mIncomingChangesNotification,
                     mShelvedChangesNotification);
 
+                mTopbar.SetNotificationsArea(mNotificationsArea);
+
                 mViewSwitcher.InitializeFromState(mViewSwitcherState);
+
+                SetViewSwitcherViewContainer();
+
+                SetTopbarContainer();
+
+                SetWindowStatusBarContainer();
 
                 mUVCSPlugin.WorkspaceOperationsMonitor.RegisterWindow(
                     mWorkspaceWindow,
@@ -344,7 +397,7 @@ namespace Unity.PlasticSCM.Editor
 
                 // Note: this need to be initialized regardless of the type of the UVCS Edition installed
                 InitializeCloudSubscriptionData();
-                InitializeCurrentUser();
+                InitializeCurrentUser(mRepSpec, mViewSwitcher);
 
                 new DelayedActionByFramesRunner(
                         DelayedRecommendToEnableManualCheckout,
@@ -415,6 +468,12 @@ namespace Unity.PlasticSCM.Editor
             mShelvedChangesUpdater.Stop();
         }
 
+        internal static void SetCloudOrganizationOperationsForTesting(
+            ICloudOrganizationOperations cloudOrganizationOperations)
+        {
+            mCloudOrganizationOperations = cloudOrganizationOperations;
+        }
+
         void CheckShelvedChanges.IAutoRefreshApplyShelveView.IfVisible(WorkspaceInfo wkInfo)
         {
             if (mWkInfo == null || !mWkInfo.Equals(wkInfo))
@@ -429,6 +488,7 @@ namespace Unity.PlasticSCM.Editor
             mWkInfo = wkInfo;
             mRepSpec = PlasticGui.Plastic.API.GetRepositorySpec(wkInfo);
             mIsGluonMode = isGluonMode;
+            mWelcomeView.OnDisable();
             mWelcomeView = null;
 
             mUVCSPlugin.Enable();
@@ -447,7 +507,18 @@ namespace Unity.PlasticSCM.Editor
             // reasons until UVCSPlugin.Enable() is called
             mLog.Debug("OnEnable");
 
+            mAIAssistantSkillBanner = new AIAssistantSkillBanner();
+
+            if (!UVCSPluginIsEnabledPreference.IsEnabled())
+            {
+                CloseWindowIfOpened.OnNextUpdate(this);
+                return;
+            }
+
             wantsMouseMove = true;
+
+            if (mOperationProgressPanel != null)
+                mOperationProgressPanel.OnEnable();
 
             if (mException != null)
                 return;
@@ -461,6 +532,9 @@ namespace Unity.PlasticSCM.Editor
 
             titleContent = EditorGUIUtility.TrTextContent(UnityConstants.UVCS_WINDOW_TITLE);
             UpdateWindowIcon(mUVCSPlugin.GetPluginStatusIcon());
+
+            if (mWelcomeView != null)
+                mWelcomeView.OnEnable();
 
             if (!mUVCSPlugin.ConnectionMonitor.IsConnected)
                 return;
@@ -480,7 +554,16 @@ namespace Unity.PlasticSCM.Editor
             // when you move the window between monitors with different scale
             UVCSPlugin.DisableMonoFsWatcherIfNeeded();
 
+            if (mOperationProgressPanel != null)
+                mOperationProgressPanel.OnDisable();
+
             if (mException != null)
+                return;
+
+            if (mWelcomeView != null)
+                mWelcomeView.OnDisable();
+
+            if (mUVCSPlugin == null)
                 return;
 
             ClosePlastic(this);
@@ -523,6 +606,7 @@ namespace Unity.PlasticSCM.Editor
         {
             mLog.Debug("OnFocus");
 
+            if (mAIAssistantSkillBanner != null)
             mAIAssistantSkillBanner.Refresh();
 
             if (mException != null)
@@ -549,102 +633,32 @@ namespace Unity.PlasticSCM.Editor
                 mDelayedAutoRefreshChangesAction.Run();
         }
 
-        void OnGUI()
+        void CreateGUI()
         {
-            if (!mUVCSPlugin.ConnectionMonitor.IsConnected)
-            {
-                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
-                DoNotConnectedArea(mUVCSPlugin);
-                return;
-            }
-
-            if (mException != null)
-            {
-                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
-                DoExceptionErrorArea();
-                return;
-            }
-
-            try
-            {
-                bool clientNeedsConfiguration =
-                    UnityConfigurationChecker.NeedsConfiguration() ||
-                    TestingPreference.IsShowUVCSWelcomeViewEnabled();
-
-                WelcomeView welcomeView = GetWelcomeView();
-
-                if (clientNeedsConfiguration && ((AutoLogin.IWelcomeView)welcomeView).AutoLoginState == AutoLogin.State.Off)
-                {
-                    ((AutoLogin.IWelcomeView)welcomeView).AutoLoginState = AutoLogin.State.Started;
-                }
-
-                if (NeedsToDisplayWelcomeView(clientNeedsConfiguration, mWkInfo))
-                {
-                    SetViewSwitcherTabsHidden(bAreTabsHidden: true);
-                    welcomeView.OnGUI(clientNeedsConfiguration);
-                    return;
-                }
-
-                SetViewSwitcherTabsHidden(bAreTabsHidden: false);
-
-                mTopbar.OnGUI(
-                    mWkInfo,
-                    mRepSpec,
-                    mShowDownloadPlasticExeWindow,
-                    mProcessExecutor,
-                    mWorkspaceWindow.WorkingObjectName,
-                    mWorkspaceWindow.WorkingObjectFullSpec,
-                    mWorkspaceWindow.WorkingObjectComment,
-                    mWorkspaceWindow.WorkingObjectType,
-                    mIsGluonMode,
-                    mIsCloudOrganization,
-                    mIsUnityOrganization,
-                    mIsUGOSubscription,
-                    PackageInfo.NAME,
-                    PackageInfo.Data);
-
-                mAIAssistantSkillBanner.OnGUI();
-
-                DoContent();
-
-                if (mWorkspaceWindow.IsOperationInProgress())
-                    DrawProgressForOperations.For(
-                        mWorkspaceWindow, mWorkspaceWindow.Progress,
-                        position.width);
-
-                mWindowStatusBar.OnGUI();
-            }
-            catch (Exception ex)
-            {
-                if (CheckUnityException.IsExitGUIException(ex))
-                    throw;
-
-                GUI.enabled = true;
-
-                if (CheckUnityException.IsIMGUIPaintException(ex))
-                {
-                    ExceptionsHandler.LogException("UVCSWindow", ex);
-                    return;
-                }
-
-                mException = ex;
-
-                SetViewSwitcherTabsHidden(bAreTabsHidden: true);
-                DoExceptionErrorArea();
-
-                ExceptionsHandler.TrackAndHandleUnhandledException(
-                    ex,
-                    isTerminating: true,
-                    () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
-            }
-        }
-
-        void SetViewSwitcherTabsHidden(bool bAreTabsHidden)
-        {
-            if (mViewSwitcher == null)
+            if (mUVCSPlugin == null)
                 return;
 
-            mViewSwitcher.SetTabsHidden(bAreTabsHidden);
+            mNotConnectedPanel = BuildNotConnectedPanel();
+
+            mErrorPanel = BuildErrorPanel();
+
+            mWorkspacePanel = BuildWorkspacePanel();
+
+            mContent = new VisualElement();
+            mContent.style.flexGrow = 1;
+            rootVisualElement.Add(mContent);
+
+            SetViewSwitcherViewContainer();
+
+            SetTopbarContainer();
+
+            SetWindowStatusBarContainer();
+
+            UpdateContent();
+
+            mContent.schedule
+                .Execute(UpdateContent)
+                .Every(UnityConstants.UVCS_WINDOW_CONTENT_UPDATE_INTERVAL_MS);
         }
 
         void Update()
@@ -663,67 +677,239 @@ namespace Unity.PlasticSCM.Editor
                 mViewSwitcher.Update();
                 mWorkspaceWindow.OnParentUpdated(elapsedSeconds);
 
-                if (mWelcomeView != null)
-                    mWelcomeView.Update();
-
                 mLastUpdateTime = currentUpdateTime;
             }
             catch (Exception ex)
             {
-                mException = ex;
-
-                ExceptionsHandler.TrackAndHandleUnhandledException(
-                    ex,
-                    isTerminating: true,
-                    () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
+                HandleUnexpectedException(ex);
             }
         }
 
-        void DoExceptionErrorArea()
+        void DoGUI(Action guiAction)
         {
-            string labelText = PlasticLocalization.GetString(
-                PlasticLocalization.Name.UnexpectedError);
+            if (mException != null)
+                return;
 
-            string buttonText = PlasticLocalization.GetString(
-                PlasticLocalization.Name.ReloadButton);
+            try
+            {
+                guiAction();
+            }
+            catch (Exception ex)
+            {
+                if (CheckUnityException.IsExitGUIException(ex))
+                    throw;
 
-            DrawActionHelpBox.For(
-                Images.GetErrorDialogIcon(), labelText, buttonText,
+                GUI.enabled = true;
+
+                if (CheckUnityException.IsIMGUIPaintException(ex))
+                {
+                    ExceptionsHandler.LogException("UVCSWindow", ex);
+                    return;
+                }
+
+                HandleUnexpectedException(ex);
+            }
+        }
+
+        EmptyStateMessagePanel BuildNotConnectedPanel()
+        {
+            EmptyStateMessagePanel result = new EmptyStateMessagePanel();
+            result.UpdateContentWithIcon(
+                Images.GetInfoDialogIcon(),
+                PlasticLocalization.Name.NotConnectedTryingToReconnect.GetString());
+            result.SetPrimaryAction(
+                PlasticLocalization.Name.TryNowButton.GetString(),
+                mUVCSPlugin.ConnectionMonitor.CheckConnection);
+            return result;
+        }
+
+        void HandleUnexpectedException(Exception ex)
+        {
+            mException = ex;
+
+            if (mContent != null)
+                mContent.schedule.Execute(UpdateContent);
+
+            ExceptionsHandler.TrackAndHandleUnhandledException(
+                ex,
+                isTerminating: true,
+                () => GetEventCloudOrganization.FromWorkspace(mWkInfo));
+        }
+
+        EmptyStateMessagePanel BuildErrorPanel()
+        {
+            EmptyStateMessagePanel result = new EmptyStateMessagePanel();
+            result.UpdateContentWithIcon(
+                Images.GetErrorDialogIcon(),
+                PlasticLocalization.Name.UnexpectedError.GetString());
+            result.SetPrimaryAction(
+                PlasticLocalization.Name.ReloadButton.GetString(),
                 ExecuteFullReload);
+            return result;
+        }
+
+        VisualElement BuildWorkspacePanel()
+        {
+            mTopbarContainer = new VisualElement();
+            mTopbarContainer.style.flexShrink = 0;
+
+            mSidebarPanel = new VisualElement();
+            mSidebarPanel.style.flexShrink = 0;
+
+            mViewContainer = new VisualElement();
+            mViewContainer.style.flexGrow = 1;
+
+            mIMGUIViewsContainer = new IMGUIContainer(
+                () => DoGUI(() => mViewSwitcher.SelectedViewGUI()));
+            mIMGUIViewsContainer.style.flexGrow = 1;
+
+            VisualElement contentRow = EntriesPacker.CreateHPanel(mSidebarPanel, mViewContainer);
+            contentRow.style.flexGrow = 1;
+
+            mOperationProgressPanel = new OperationProgressPanel(
+                () => mWorkspaceWindow.CancelCurrentOperation());
+
+            mStatusBarContainer = new VisualElement();
+            mStatusBarContainer.style.flexShrink = 0;
+
+            VisualElement result = EntriesPacker.CreateVPanel(
+                mTopbarContainer,
+                mAIAssistantSkillBanner.Root,
+                contentRow,
+                mOperationProgressPanel,
+                mStatusBarContainer);
+            result.style.flexGrow = 1;
+
+            return result;
+        }
+
+        void SetViewSwitcherViewContainer()
+        {
+            if (mViewSwitcher == null || mViewContainer == null)
+                return;
+
+            mViewSwitcher.SetViewContainer(
+                mSidebarPanel, mViewContainer, mIMGUIViewsContainer);
+        }
+
+        void SetTopbarContainer()
+        {
+            if (mTopbar == null || mTopbarContainer == null)
+                return;
+
+            mTopbarContainer.ReplaceView(mTopbar);
+        }
+
+        void UpdateNotificationsArea()
+        {
+            if (mNotificationsArea == null)
+                return;
+
+            mNotificationsArea.Refresh();
+        }
+
+        void SetWindowStatusBarContainer()
+        {
+            if (mWindowStatusBar == null || mStatusBarContainer == null)
+                return;
+
+            mStatusBarContainer.ReplaceView(mWindowStatusBar);
+        }
+
+        void UpdateContent()
+        {
+            try
+            {
+                VisualElement panelToShow = GetPanelToShow();
+
+                mContent.ReplaceView(panelToShow);
+
+                if (panelToShow == mNotConnectedPanel)
+                {
+                    mNotConnectedPanel.PrimaryActionButton.SetEnabled(
+                        !mUVCSPlugin.ConnectionMonitor.IsTryingReconnection);
+                    return;
+                }
+
+                if (mWelcomeView != null && panelToShow == mWelcomeView.Root)
+                {
+                    mWelcomeView.Update(ClientNeedsConfiguration());
+                    return;
+                }
+
+                if (panelToShow != mWorkspacePanel)
+                    return;
+
+                mOperationProgressPanel.Update(
+                    mWorkspaceWindow.IsOperationInProgress(), mWorkspaceWindow.Progress);
+                mTopbar.UpdatePackageVersion(PackageInfo.Data);
+            }
+            catch (Exception ex)
+            {
+                if (mException != null)
+                    return;
+
+                HandleUnexpectedException(ex);
+            }
+        }
+
+        VisualElement GetPanelToShow()
+        {
+            if (!mUVCSPlugin.ConnectionMonitor.IsConnected)
+                return mNotConnectedPanel;
+
+            if (mException != null)
+                return mErrorPanel;
+
+            if (!NeedsToDisplayWelcomeView(ClientNeedsConfiguration(), mWkInfo))
+                return mWorkspacePanel;
+
+            WelcomeView welcomeView = GetWelcomeView();
+
+            if (welcomeView.IsCreateWorkspaceButtonClicked &&
+                !HubCreateWorkspace.IsOperationInProgress)
+                return welcomeView.GetCreateWorkspaceView().Root;
+
+            return welcomeView.Root;
         }
 
         void InitializeCloudSubscriptionData()
         {
-            mIsCloudOrganization = false;
-            mIsUnityOrganization = false;
-            mIsUGOSubscription = false;
-
             if (mRepSpec == null)
                 return;
 
-            mIsCloudOrganization = PlasticGui.Plastic.API.IsCloud(mRepSpec.Server);
+            string server = mRepSpec.Server;
 
-            if (!mIsCloudOrganization)
+            if (!PlasticGui.Plastic.API.IsCloud(server))
                 return;
 
-            mIsUnityOrganization = OrganizationsInformation.IsUnityOrganization(mRepSpec.Server);
+            bool isUnityOrganization = mCloudOrganizationOperations.IsUnityOrganization(server);
 
-            string organizationName = ServerOrganizationParser.GetOrganizationFromServer(mRepSpec.Server);
+            mTopbar.UpdateOrganization(true, isUnityOrganization, false);
 
-            Task.Run(
-                () =>
+            string organizationName = ServerOrganizationParser.GetOrganizationFromServer(server);
+
+            SubscriptionDetailsResponse subscriptionDetails = null;
+
+            IThreadWaiter waiter = ThreadWaiter.GetWaiter(50);
+            waiter.Execute(
+                /*threadOperationDelegate*/
+                delegate
                 {
-                    string authToken = AuthToken.GetForServer(mRepSpec.Server);
-
-                    if (string.IsNullOrEmpty(authToken))
-                        return null;
-
-                    return WebRestApiClient.PlasticScm.GetSubscriptionDetails(
-                        organizationName, authToken);
-                }).ContinueWith(
-                t =>
+                    subscriptionDetails = mCloudOrganizationOperations.GetSubscriptionDetails(
+                        server, organizationName);
+                },
+                /*afterOperationDelegate*/
+                delegate
                 {
-                    if (t.Result == null)
+                    if (waiter.Exception != null)
+                    {
+                        ExceptionsHandler.LogException(
+                            "GetSubscriptionDetails", waiter.Exception);
+                        return;
+                    }
+
+                    if (subscriptionDetails == null)
                     {
                         mLog.DebugFormat(
                             "Error getting Subscription details for organization {0}",
@@ -731,25 +917,11 @@ namespace Unity.PlasticSCM.Editor
                         return;
                     }
 
-                    mIsUGOSubscription = t.Result.OrderSource == UGO_ORDER_SOURCE;
+                    mTopbar.UpdateOrganization(
+                        true,
+                        isUnityOrganization,
+                        subscriptionDetails.OrderSource == UGO_ORDER_SOURCE);
                 });
-        }
-
-        void InitializeCurrentUser()
-        {
-            PlasticThreadPool.Run(new WaitCallback(delegate
-            {
-                try
-                {
-                    SetCurrentUser(PlasticGui.Plastic.
-                        API.GetCurrentUser(mRepSpec.Server));
-                }
-                catch (Exception ex)
-                {
-                    mLog.ErrorFormat("Error loading the current user: {0}", ex.Message);
-                    mLog.DebugFormat("Stack trace: {0}", ex.StackTrace);
-                }
-            }));
         }
 
         void InitializeIncomingChanges(
@@ -760,7 +932,8 @@ namespace Unity.PlasticSCM.Editor
         {
             mIncomingChangesNotification = bIsGluonMode ?
                 new Gluon.IncomingChangesNotification(wkInfo, viewSwitcher) :
-                new IncomingChangesNotification(wkInfo, viewSwitcher);
+                new IncomingChangesNotification(
+                    () => ShowIncomingChanges.FromNotificationBar(wkInfo, viewSwitcher));
         }
 
         void InitializeShelvedChanges(
@@ -782,12 +955,13 @@ namespace Unity.PlasticSCM.Editor
                     viewSwitcher,
                     assetStatusCache,
                     showDownloadPlasticExeWindow,
-                    this) :
+                    UpdateNotificationsArea) :
                 new ShelvedChangesNotification(
                     wkInfo,
                     repSpec,
                     viewSwitcher,
-                    this);
+                    viewSwitcher,
+                    UpdateNotificationsArea);
 
             mShelvedChangesUpdater = new ShelvedChangesUpdater(
                 wkInfo,
@@ -825,52 +999,26 @@ namespace Unity.PlasticSCM.Editor
             RecommendToEnableManualCheckout.IfHasLockRulesFor(mRepSpec);
         }
 
-        void SetCurrentUser(ResolvedUser currentUser)
+        static void InitializeCurrentUser(RepositorySpec repSpec, ViewSwitcher viewSwitcher)
         {
-            lock (mCurrentUserLock)
-            {
-                mCurrentUser = currentUser;
-            }
-        }
+            ResolvedUser currentUser = null;
 
-        ResolvedUser GetCurrentUser()
-        {
-            lock (mCurrentUserLock)
-            {
-                return mCurrentUser;
-            }
-        }
+            IThreadWaiter waiter = ThreadWaiter.GetWaiter();
+            waiter.Execute(
+                /*threadOperationDelegate*/ delegate
+                {
+                    currentUser = PlasticGui.Plastic.API.GetCurrentUser(repSpec.Server);
+                },
+                /*afterOperationDelegate*/ delegate
+                {
+                    if (waiter.Exception != null)
+                    {
+                        ExceptionsHandler.LogException("GetCurrentUser", waiter.Exception);
+                        return;
+                    }
 
-        static void DoNotConnectedArea(UVCSPlugin uvcsPlugin)
-        {
-            string labelText = PlasticLocalization.GetString(
-                PlasticLocalization.Name.NotConnectedTryingToReconnect);
-
-            string buttonText = PlasticLocalization.GetString(
-                PlasticLocalization.Name.TryNowButton);
-
-            GUI.enabled = !uvcsPlugin.ConnectionMonitor.IsTryingReconnection;
-
-            DrawActionHelpBox.For(
-                Images.GetInfoDialogIcon(), labelText, buttonText,
-                uvcsPlugin.ConnectionMonitor.CheckConnection);
-
-            GUI.enabled = true;
-        }
-
-        void DoContent()
-        {
-            GUILayout.BeginHorizontal();
-
-            GUILayout.BeginVertical();
-            mViewSwitcher.SidebarButtonsGUI();
-            GUILayout.EndVertical();
-
-            GUILayout.BeginVertical();
-            mViewSwitcher.SelectedViewGUI(GetCurrentUser());
-            GUILayout.EndVertical();
-
-            GUILayout.EndHorizontal();
+                    viewSwitcher.SetCurrentUser(currentUser);
+                });
         }
 
         static void DisposeShelvedChanges(UVCSWindow window)
@@ -898,6 +1046,10 @@ namespace Unity.PlasticSCM.Editor
 
             window.mViewSwitcher.OnEnable();
 
+            window.mTopbar.OnEnable();
+
+            window.mWindowStatusBar.OnEnable();
+
             window.InitializeIncomingChanges(
                 window.mWkInfo,
                 window.mUVCSPlugin,
@@ -910,6 +1062,13 @@ namespace Unity.PlasticSCM.Editor
                 window.mUVCSPlugin.AssetStatusCache,
                 window.mShowDownloadPlasticExeWindow,
                 window.mIsGluonMode);
+
+            window.mNotificationsArea = new NotificationsArea(
+                    window.mWorkspaceWindow,
+                    window.mIncomingChangesNotification,
+                window.mShelvedChangesNotification);
+
+            window.mTopbar.SetNotificationsArea(window.mNotificationsArea);
 
             window.mUVCSPlugin.WorkspaceOperationsMonitor.RegisterWindow(
                 window.mWorkspaceWindow,
@@ -927,6 +1086,12 @@ namespace Unity.PlasticSCM.Editor
         {
             if (window.mViewSwitcher != null)
                 window.mViewSwitcher.OnDisable();
+
+            if (window.mTopbar != null)
+                window.mTopbar.OnDisable();
+
+            if (window.mWindowStatusBar != null)
+                window.mWindowStatusBar.OnDisable();
 
             if (window.mUVCSPlugin.WorkspaceOperationsMonitor != null)
                 window.mUVCSPlugin.WorkspaceOperationsMonitor.UnRegisterWindow();
@@ -950,6 +1115,12 @@ namespace Unity.PlasticSCM.Editor
             newWindow.Focus();
         }
 
+        static bool ClientNeedsConfiguration()
+        {
+            return UnityConfigurationChecker.NeedsConfiguration() ||
+                TestingPreference.IsShowUVCSWelcomeViewEnabled();
+        }
+
         static bool NeedsToDisplayWelcomeView(
             bool clientNeedsConfiguration,
             WorkspaceInfo wkInfo)
@@ -967,13 +1138,9 @@ namespace Unity.PlasticSCM.Editor
         {
             UVCSWindow result = Instantiate(window);
             result.mIsGluonMode = window.mIsGluonMode;
-            result.mIsCloudOrganization = window.mIsCloudOrganization;
-            result.mIsUnityOrganization = window.mIsUnityOrganization;
-            result.mIsUGOSubscription = window.mIsUGOSubscription;
             result.mLastUpdateTime = window.mLastUpdateTime;
             result.mWkInfo = window.mWkInfo;
             result.mRepSpec = window.mRepSpec;
-            result.mCurrentUser = window.mCurrentUser;
             result.mViewSwitcherState = window.mViewSwitcherState;
             result.mException = window.mException;
             result.mUVCSPlugin = window.mUVCSPlugin;
@@ -982,6 +1149,7 @@ namespace Unity.PlasticSCM.Editor
             result.mViewSwitcher = window.mViewSwitcher;
             result.mWorkspaceWindow = window.mWorkspaceWindow;
             result.mWindowStatusBar = window.mWindowStatusBar;
+            result.mTopbar = window.mTopbar;
             result.mIncomingChangesNotification = window.mIncomingChangesNotification;
             result.mShelvedChangesNotification = window.mShelvedChangesNotification;
             result.mShelvedChangesUpdater = window.mShelvedChangesUpdater;
@@ -990,34 +1158,40 @@ namespace Unity.PlasticSCM.Editor
             return result;
         }
 
-        object mCurrentUserLock = new object();
-
         [SerializeField]
         bool mForceToReOpen;
         bool mIsGluonMode;
-        bool mIsCloudOrganization;
-        bool mIsUnityOrganization;
-        bool mIsUGOSubscription;
         double mLastUpdateTime = 0f;
         [NonSerialized]
         WorkspaceInfo mWkInfo;
         RepositorySpec mRepSpec;
-        ResolvedUser mCurrentUser;
         SerializableViewSwitcherState mViewSwitcherState = new SerializableViewSwitcherState();
         Exception mException;
         NotificationBarUpdater mNotificationBarUpdater;
         ShelvedChangesUpdater mShelvedChangesUpdater;
         NotificationsArea.IShelvedChangesNotification mShelvedChangesNotification;
         NotificationsArea.IIncomingChangesNotification mIncomingChangesNotification;
+        NotificationsArea mNotificationsArea;
         WindowStatusBar mWindowStatusBar;
-        Topbar.Topbar mTopbar = new Topbar.Topbar();
-        AIAssistantSkillBanner mAIAssistantSkillBanner = new AIAssistantSkillBanner();
+        Topbar.Topbar mTopbar;
+        AIAssistantSkillBanner mAIAssistantSkillBanner;
         ViewSwitcher mViewSwitcher;
         WorkspaceWindow mWorkspaceWindow;
         DelayedActionBySecondsRunner mDelayedAutoRefreshChangesAction;
         ViewHost mViewHost;
         WelcomeView mWelcomeView;
         UVCSPlugin mUVCSPlugin;
+
+        VisualElement mContent;
+        EmptyStateMessagePanel mNotConnectedPanel;
+        EmptyStateMessagePanel mErrorPanel;
+        VisualElement mWorkspacePanel;
+        VisualElement mTopbarContainer;
+        VisualElement mSidebarPanel;
+        OperationProgressPanel mOperationProgressPanel;
+        VisualElement mViewContainer;
+        IMGUIContainer mIMGUIViewsContainer;
+        VisualElement mStatusBarContainer;
 
         ISaveAssets mSaveAssets = new SaveAssets();
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow =
@@ -1026,6 +1200,9 @@ namespace Unity.PlasticSCM.Editor
             new LaunchTool.ProcessExecutor();
 
         const string UGO_ORDER_SOURCE = "UGO";
+
+        static ICloudOrganizationOperations mCloudOrganizationOperations =
+            new CloudOrganizationOperations();
 
         static readonly ILog mLog = PlasticApp.GetLogger("UVCSWindow");
     }

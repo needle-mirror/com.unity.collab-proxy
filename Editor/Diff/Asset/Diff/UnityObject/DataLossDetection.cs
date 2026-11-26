@@ -5,8 +5,8 @@ using UnityEngine;
 
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 {
-    // Classifies objects returned by InternalEditorUtility.LoadSerializedFileAndForget
-    // to detect cases where the loader silently dropped serialized data.
+    // Classifies the objects SerializedFileObjects.Read returns to detect cases
+    // where the loader silently dropped serialized data.
     //
     // Each rule below names a specific failure mode in Unity's loader:
     //
@@ -16,6 +16,8 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
     //    the Unity reference repo).
     //  - MonoBehaviour with no resolvable script reference. Fields beyond
     //    base MonoBehaviour are gone.
+    //  - GameObject of a scene or prefab whose components have a script that
+    //    cannot be resolved: the preview scene does not load those components.
     //  - AnimatorOverrideController with a null runtimeAnimatorController.
     //    AwakeFromLoad → BuildAsset wipes m_Clips whenever the controller
     //    is null (see Modules/Animation/AnimatorOverrideController.cpp),
@@ -74,6 +76,12 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             // be resolved.
             if (obj.GetType().FullName == FALLBACK_EDITOR_WINDOW_TYPE_NAME)
                 return DataLossKind.FallbackEditorWindow;
+
+            if (obj is GameObject go
+                && GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go) > 0)
+            {
+                return DataLossKind.MissingScriptComponents;
+            }
 
             if (obj is MonoBehaviour mb)
             {

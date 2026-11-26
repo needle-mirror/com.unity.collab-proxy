@@ -8,7 +8,7 @@ using Unity.PlasticSCM.Editor.Diff.Asset.Common.UnityObject;
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
 {
     // Detects sibling reorders at any level of the GameObject hierarchy:
-    // both the scene-root level (via SceneRoots.m_Roots) and inside every
+    // both the scene-root level (via SceneRootsReader) and inside every
     // Transform's m_Children list. The same reorder algorithm used for
     // components is applied per parent — common siblings (present on both
     // sides) define the reference order, additions/removals don't count.
@@ -33,19 +33,13 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             }
 
             // Scene-root level (not modeled as a Transform parent).
-            UnityEngine.Object srcSceneRoots = SceneRootsReader.Find(srcObjects);
-            UnityEngine.Object dstSceneRoots = SceneRootsReader.Find(dstObjects);
+            EmitDiffs(
+                SceneRootsReader.ReadRootGameObjects(srcObjects),
+                SceneRootsReader.ReadRootGameObjects(dstObjects),
+                bySrcGameObject, byDstGameObject, pairs);
 
-            if (srcSceneRoots != null && dstSceneRoots != null)
-            {
-                EmitDiffs(
-                    SceneRootsReader.ReadRootGameObjects(srcSceneRoots),
-                    SceneRootsReader.ReadRootGameObjects(dstSceneRoots),
-                    bySrcGameObject, byDstGameObject, pairs);
-            }
-
-            // Every paired Transform's m_Children. Covers prefabs (no SceneRoots)
-            // and nested hierarchy reorders inside scenes.
+            // Every paired Transform's m_Children: nested hierarchy reorders
+            // inside scenes and prefabs.
             foreach (KeyValuePair<long, UnityEngine.Object> kvp in srcById)
             {
                 if (!(kvp.Value is Transform srcParent))

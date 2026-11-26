@@ -9,16 +9,12 @@ using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Changesets;
 
-using ImguiProgressControls = Unity.PlasticSCM.Editor.UI.Progress.ProgressControlsForDialogs;
 using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
 {
     internal class CreateLabelDialog : PlasticDialog
     {
-        internal const string CHANGESET_SELECT_BUTTON = "create-label-changeset-select-button";
-        internal const string CHANGESET_BACK_BUTTON = "create-label-changeset-back-button";
-
         internal TextField NameField { get { return mNameField; } }
         internal TextField CommentField { get { return mCommentField; } }
         internal Label ChangesetIdLabel { get { return mChangesetIdLabel; } }
@@ -27,6 +23,10 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
         internal Toggle SwitchToLabelToggle { get { return mSwitchToLabelToggle; } }
         internal Button CreateButton { get { return mCreateButton; } }
         internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
+        internal ChangesetExplorerView ChangesetExplorer { get { return mChangesetExplorerView; } }
+        internal Button ChangesetOkButton { get { return mChangesetOkButton; } }
+        internal Button ChangesetBackButton { get { return mChangesetBackButton; } }
 
         internal long ChangesetId { get { return mChangesetId; } }
 
@@ -65,22 +65,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             mChangesetIdLabel.text = changesetId.ToString();
         }
 
-        internal void SelectChangesetAction()
+        protected override float DefaultWidth
         {
-            ChangesetInfo changesetInfo =
-                ChangesetsSelection.GetSelectedChangeset(mChangesetExplorerView.Table);
-
-            if (changesetInfo == null)
-                return;
-
-            SetChangesetId(changesetInfo.ChangesetId);
-
-            ShowForm();
-        }
-
-        protected override Vector2 DefaultSize
-        {
-            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -106,8 +93,9 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             AddButtons(mCreateButton, mCancelButton);
 
             mProgressControls = new ProgressControlsForDialogs(
-                new VisualElement[] { mCreateButton, mCancelButton, mChooseButton });
-            DialogPanel.Add(mProgressControls);
+                new VisualElement[] { mCreateButton, mCancelButton, mChooseButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+            AddFillPanelInButtonsArea(mProgressControls);
 
             AddControlConsumingEnterKey(mCommentField);
 
@@ -118,9 +106,14 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             });
         }
 
+        protected override void OnClosed()
+        {
+            mChangesetExplorerView?.OnDisable();
+        }
+
         VisualElement CreateLabelNameArea()
         {
-            mNameField = new TextField();
+            mNameField = ControlBuilder.TextField.CreateTextField();
 
             return EntriesPacker.CreateEntriesHPanel(
                 new Label(PlasticLocalization.Name.LabelNameEntry.GetString()),
@@ -130,8 +123,7 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
 
         VisualElement CreateCommentsArea()
         {
-            mCommentField = new TextField();
-            mCommentField.multiline = true;
+            mCommentField = ControlBuilder.TextField.CreateTextFieldMultiline();
             mCommentField.style.height = COMMENT_HEIGHT;
 
             return EntriesPacker.CreateEntriesHPanel(
@@ -156,15 +148,11 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
 
         VisualElement CreateCheckButtonsArea()
         {
-            mLabelAllXlinksToggle = new Toggle(
+            mLabelAllXlinksToggle = ControlBuilder.Toggle.CreateToggle(
                 PlasticLocalization.Name.LabelAllXlinksCheckButton.GetString());
-            mLabelAllXlinksToggle.style.marginLeft = 0;
-            mLabelAllXlinksToggle.focusable = false;
 
-            mSwitchToLabelToggle = new Toggle(
+            mSwitchToLabelToggle = ControlBuilder.Toggle.CreateToggle(
                 PlasticLocalization.Name.SwitchToLabelCheckButton.GetString());
-            mSwitchToLabelToggle.style.marginLeft = 0;
-            mSwitchToLabelToggle.focusable = false;
 
             VisualElement panel = new VisualElement();
             panel.Add(mLabelAllXlinksToggle);
@@ -193,6 +181,18 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
                 GetResultData(), this, mProgressControls);
         }
 
+        void SelectChangesetAction()
+        {
+            ChangesetInfo changesetInfo = mChangesetExplorerView.GetSelectedChangeset();
+
+            if (changesetInfo == null)
+                return;
+
+            SetChangesetId(changesetInfo.ChangesetId);
+
+            ShowForm();
+        }
+
         void ShowChangesetExplorer()
         {
             if (mExplorerContainer == null)
@@ -204,6 +204,8 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             SetWindowFixedSize(new Vector2(DIALOG_WIDTH, EXPLORER_HEIGHT));
 
             SetTitle(PlasticLocalization.Name.AvailableChangesets.GetString());
+
+            mChangesetExplorerView.schedule.Execute(mChangesetExplorerView.FocusTable);
         }
 
         void ShowForm()
@@ -211,19 +213,25 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             mExplorerContainer.style.display = DisplayStyle.None;
             DialogPanel.style.display = DisplayStyle.Flex;
 
-            SetWindowFixedSize(DefaultSize);
-
             SetTitle(PlasticLocalization.Name.CreateLabelTitle.GetString());
         }
 
         void BuildExplorer()
         {
-            mExplorerProgressControls = new ImguiProgressControls();
+            mChangesetOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), SelectChangesetAction);
+            mChangesetBackButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.BackButton.GetString(), ShowForm);
+
             mChangesetExplorerView = new ChangesetExplorerView(
-                this, mWkInfo, mExplorerProgressControls);
+                mWkInfo, mChangesetOkButton, SelectChangesetAction);
 
             mExplorerContainer = BuildExplorerContainer();
             rootVisualElement.Add(mExplorerContainer);
+
+            RegisterKeyDownCallback(OnExplorerKeyDown);
+
+            mChangesetExplorerView.Refresh();
         }
 
         VisualElement BuildExplorerContainer()
@@ -235,38 +243,42 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
             container.style.paddingLeft = ControlBuilder.Margin.DIALOG_PADDING;
             container.style.paddingRight = ControlBuilder.Margin.DIALOG_PADDING;
 
-            Label explanation = new Label(
+            Label explanation = ControlBuilder.Label.CreateParagraphLabel(
                 PlasticLocalization.Name.SelectChangesetBelow.GetString());
-            explanation.style.marginBottom = ControlBuilder.Margin.DIALOG_PADDING;
-            explanation.style.whiteSpace = WhiteSpace.Normal;
 
-            IMGUIContainer explorer = new IMGUIContainer(OnExplorerGUI);
-            explorer.style.flexGrow = 1;
+            ProgressControlsForDialogs progressControls = mChangesetExplorerView.ProgressControls;
+            progressControls.style.marginRight = ControlBuilder.Margin.DEFAULT;
+            progressControls.style.overflow = Overflow.Hidden;
 
-            Button selectButton = ControlBuilder.Button.CreateButton(
-                PlasticLocalization.Name.OkButton.GetString(), SelectChangesetAction);
-            selectButton.name = CHANGESET_SELECT_BUTTON;
+            VisualElement progressPanel = new VisualElement();
+            progressPanel.style.flexGrow = 1;
+            progressPanel.style.flexShrink = 1;
+            progressPanel.style.flexBasis = 0;
+            progressPanel.style.minWidth = 1;
+            progressPanel.Add(progressControls);
 
-            Button backButton = ControlBuilder.Button.CreateButton(
-                PlasticLocalization.Name.BackButton.GetString(), ShowForm);
-            backButton.name = CHANGESET_BACK_BUTTON;
+            VisualElement buttonsRow = EntriesPacker.CreateHPanel(progressPanel);
+            buttonsRow.style.alignItems = Align.FlexEnd;
+            AddButtons(buttonsRow, mChangesetOkButton, mChangesetBackButton);
 
             container.Add(explanation);
-            container.Add(explorer);
-            AddButtons(container, selectButton, backButton);
-
-            container.RegisterCallback<KeyDownEvent>(
-                OnExplorerKeyDown, TrickleDown.TrickleDown);
+            container.Add(mChangesetExplorerView);
+            container.Add(buttonsRow);
 
             return container;
         }
 
         void OnExplorerKeyDown(KeyDownEvent e)
         {
+            if (mExplorerContainer.resolvedStyle.display == DisplayStyle.None)
+                return;
+
             if (e.keyCode == KeyCode.Return ||
                 e.keyCode == KeyCode.KeypadEnter)
             {
-                SelectChangesetAction();
+                if (mChangesetOkButton.enabledInHierarchy)
+                    SelectChangesetAction();
+
                 e.StopPropagation();
                 return;
             }
@@ -276,12 +288,6 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
                 ShowForm();
                 e.StopPropagation();
             }
-        }
-
-        void OnExplorerGUI()
-        {
-            mChangesetExplorerView.OnGUI();
-            mExplorerProgressControls.UpdateProgress(this);
         }
 
         TextField mNameField;
@@ -295,7 +301,8 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
         ProgressControlsForDialogs mProgressControls;
 
         ChangesetExplorerView mChangesetExplorerView;
-        ImguiProgressControls mExplorerProgressControls;
+        Button mChangesetOkButton;
+        Button mChangesetBackButton;
         VisualElement mExplorerContainer;
 
         LabelCreationData mResultData;
@@ -305,7 +312,6 @@ namespace Unity.PlasticSCM.Editor.Views.Labels.Dialogs
         RepositorySpec mRepSpec;
 
         const float DIALOG_WIDTH = 710f;
-        const float DIALOG_HEIGHT = 340f;
         const float EXPLORER_HEIGHT = 480f;
         const float LABEL_WIDTH = 150f;
         const float COMMENT_HEIGHT = 100f;

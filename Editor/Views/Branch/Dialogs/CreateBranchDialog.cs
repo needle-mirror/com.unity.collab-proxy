@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 using Codice.CM.Common;
@@ -7,41 +8,22 @@ using PlasticGui;
 using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
-#if !UNITY_6000_3_OR_NEWER
-using EditorGUI = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.EditorGUI;
-#endif
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Branches.Dialogs
 {
-    class CreateBranchDialog : PlasticDialog
+    internal class CreateBranchDialog : PlasticDialog
     {
-        internal BranchInfo SelectedBranchBase { get { return mSelectedBaseBranch; } }
-        internal string NewBranchName { get { return mNewBranchName; } set { mNewBranchName = value; } }
-        internal bool AllowToChangeBaseBranch { get { return mAllowToChangeBaseBranch; } }
-
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 710, baseRect.height);
-            }
-        }
-
-        protected override string GetTitle()
-        {
-            return mAllowToChangeBaseBranch ?
-                PlasticLocalization.Name.CreateChildBranchBasedOnTitle.GetString() :
-                PlasticLocalization.Name.CreateChildBranchTitle.GetString();
-        }
-
-        protected override void DoComponentsArea()
-        {
-            DoTopArea();
-
-            DoFieldsArea();
-        }
+        internal RadioButton MainBranchRadioButton { get { return mMainBranchRadioButton; } }
+        internal RadioButton CurrentBranchRadioButton { get { return mCurrentBranchRadioButton; } }
+        internal TextField NameField { get { return mNameField; } }
+        internal TextField CommentField { get { return mCommentField; } }
+        internal Toggle SwitchToBranchToggle { get { return mSwitchToBranchToggle; } }
+        internal Button CreateButton { get { return mCreateButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static BranchCreationData CreateBranchFromMainOrCurrentBranch(
             EditorWindow parentWindow,
@@ -139,18 +121,198 @@ namespace Unity.PlasticSCM.Editor.Views.Branches.Dialogs
                 null);
         }
 
-        internal void CheckMainBranchRadioToggle()
+        internal static CreateBranchDialog Create(
+            RepositorySpec repSpec,
+            BranchInfo baseBranch,
+            BranchInfo mainBranch,
+            BranchInfo currentBranch,
+            long changesetId,
+            string explanation,
+            bool allowToChangeBaseBranch,
+            string proposedBranchName)
         {
-            mIsMainBranchSelected = true;
-            mIsCurrentBranchSelected = false;
+            CreateBranchDialogAssertions.AssertValidBaseBranchChangeArguments(
+                mainBranch,
+                currentBranch,
+                allowToChangeBaseBranch);
+
+            if (allowToChangeBaseBranch && currentBranch.IsMainBranch())
+                allowToChangeBaseBranch = false;
+
+            CreateBranchDialog dialog = CreateInstance<CreateBranchDialog>();
+            dialog.mRepSpec = repSpec;
+            dialog.mSelectedBaseBranch = baseBranch;
+            dialog.mMainBranch = mainBranch;
+            dialog.mCurrentBranch = currentBranch;
+            dialog.mChangesetId = changesetId;
+            dialog.mExplanation = explanation;
+            dialog.mbAllowToChangeBaseBranch = allowToChangeBaseBranch;
+            dialog.mProposedBranchName = proposedBranchName;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
+        }
+
+        protected override string GetTitle()
+        {
+            return mbAllowToChangeBaseBranch ?
+                PlasticLocalization.Name.CreateChildBranchBasedOnTitle.GetString() :
+                PlasticLocalization.Name.CreateChildBranchTitle.GetString();
+        }
+
+        protected override void BuildComponents()
+        {
+            if (mbAllowToChangeBaseBranch)
+                AddComponents(CreateBranchSelectionArea());
+            else
+                SetExplanation(BuildExplanationText(mExplanation));
+
+            AddComponents(
+                CreateBranchNameArea(),
+                CreateCommentsArea(),
+                CreateSwitchToBranchArea());
+
+            mCreateButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CreateButton.GetString(), CreateButtonAction);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mCreateButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mCreateButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            AddControlConsumingEnterKey(mCommentField);
+
+            mNameField.schedule.Execute(() =>
+            {
+                mNameField.Focus();
+                mNameField.SelectAll();
+            });
+        }
+
+        void OnDisable()
+        {
+            if (mMainBranchRadioButton == null)
+                return;
+
+            mMainBranchRadioButton.UnregisterValueChangedCallback(
+                MainBranchRadioButton_ValueChanged);
+            mCurrentBranchRadioButton.UnregisterValueChangedCallback(
+                CurrentBranchRadioButton_ValueChanged);
+        }
+
+        void MainBranchRadioButton_ValueChanged(ChangeEvent<bool> e)
+        {
+            if (!e.newValue)
+                return;
+
             mSelectedBaseBranch = mMainBranch;
         }
 
-        internal void CheckCurrentBranchRadioToggle()
+        void CurrentBranchRadioButton_ValueChanged(ChangeEvent<bool> e)
         {
-            mIsMainBranchSelected = false;
-            mIsCurrentBranchSelected = true;
+            if (!e.newValue)
+                return;
+
             mSelectedBaseBranch = mCurrentBranch;
+        }
+
+        void CreateButtonAction()
+        {
+            BranchCreationValidation.AsyncValidation(
+                GetBranchCreationData(), this, mProgressControls);
+        }
+
+        BranchCreationData GetBranchCreationData()
+        {
+            return new BranchCreationData(
+                mRepSpec,
+                mSelectedBaseBranch,
+                mChangesetId,
+                mNameField.value,
+                mCommentField.value,
+                null,
+                mSwitchToBranchToggle.value);
+        }
+
+        VisualElement CreateBranchSelectionArea()
+        {
+            mMainBranchRadioButton = CreateBaseBranchRadioButton(mMainBranch);
+            mCurrentBranchRadioButton = CreateBaseBranchRadioButton(mCurrentBranch);
+
+            mMainBranchRadioButton.RegisterValueChangedCallback(
+                MainBranchRadioButton_ValueChanged);
+            mCurrentBranchRadioButton.RegisterValueChangedCallback(
+                CurrentBranchRadioButton_ValueChanged);
+
+            GroupBox result = CreateBaseBranchGroupBox();
+            result.Add(mMainBranchRadioButton);
+            result.Add(CreateBaseBranchExplanationLabel(
+                PlasticLocalization.Name.CreateChildBranchBasedOnMainExplanation.GetString()));
+            result.Add(mCurrentBranchRadioButton);
+            result.Add(CreateBaseBranchExplanationLabel(
+                PlasticLocalization.Name.CreateChildBranchBasedOnCurrentBranchExplanation
+                    .GetString()));
+
+            return result;
+        }
+
+        RadioButton CreateBaseBranchRadioButton(BranchInfo branch)
+        {
+            RadioButton result = new RadioButton();
+            result.text = GetBranchName.FromFullBranchName(branch.Name);
+            result.value = branch.Equals(mSelectedBaseBranch);
+            result.focusable = false;
+            result.style.marginLeft = BASE_BRANCH_RADIO_LEFT_MARGIN;
+            result.style.marginTop = 0;
+            result.style.fontSize = BASE_BRANCH_RADIO_FONT_SIZE;
+            result.style.unityFontStyleAndWeight = FontStyle.Bold;
+            return result;
+        }
+
+        VisualElement CreateBranchNameArea()
+        {
+            mNameField = ControlBuilder.TextField.CreateTextField();
+            mNameField.value = mProposedBranchName ?? string.Empty;
+
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.BranchNameEntry.GetString()),
+                LABEL_WIDTH,
+                mNameField);
+            result.style.marginBottom = NAME_AREA_BOTTOM_MARGIN;
+            return result;
+        }
+
+        VisualElement CreateCommentsArea()
+        {
+            mCommentField = ControlBuilder.TextField.CreateTextFieldMultiline();
+            mCommentField.style.height = COMMENT_HEIGHT;
+
+            Label label = new Label(PlasticLocalization.Name.CommentsEntry.GetString());
+            label.style.alignSelf = Align.Center;
+
+            return EntriesPacker.CreateEntriesHPanel(label, LABEL_WIDTH, mCommentField);
+        }
+
+        VisualElement CreateSwitchToBranchArea()
+        {
+            mSwitchToBranchToggle = ControlBuilder.Toggle.CreateToggle(
+                PlasticLocalization.Name.SwitchToBranchCheckButton.GetString());
+            mSwitchToBranchToggle.value = true;
+            mSwitchToBranchToggle.style.marginTop = SWITCH_TO_BRANCH_TOP_MARGIN;
+            mSwitchToBranchToggle.style.marginBottom =
+                ControlBuilder.Margin.DIALOG_TOGGLE_BOTTOM + ControlBuilder.Margin.DEFAULT;
+
+            return mSwitchToBranchToggle;
         }
 
         static BranchCreationData CreateBranch(
@@ -173,201 +335,74 @@ namespace Unity.PlasticSCM.Editor.Views.Branches.Dialogs
                 explanation,
                 allowToChangeBaseBranch,
                 proposedBranchName);
-            ResponseType dialogueResult = dialog.RunModal(parentWindow);
 
-            BranchCreationData result = dialog.BuildCreationData();
-            result.Result = dialogueResult == ResponseType.Ok;
+            ResponseType response = dialog.ShowModal(parentWindow);
+
+            BranchCreationData result = dialog.GetBranchCreationData();
+            result.Result = response == ResponseType.Ok;
             return result;
         }
 
-        void DoTopArea()
+        static GroupBox CreateBaseBranchGroupBox()
         {
-            if (mAllowToChangeBaseBranch)
-            {
-                DoBranchSelectionArea();
-                return;
-            }
-
-            Paragraph(string.Format("{0} {1}",
-                PlasticLocalization.Name.CreateChildBranchExplanation.GetString(), mExplanation));
+            GroupBox result = new GroupBox();
+            result.style.marginLeft = 0;
+            result.style.marginRight = 0;
+            result.style.marginTop = 0;
+            result.style.marginBottom = BRANCH_SELECTION_AREA_BOTTOM_MARGIN;
+            result.style.paddingLeft = 0;
+            result.style.paddingRight = 0;
+            result.style.paddingTop = 0;
+            result.style.paddingBottom = 0;
+            return result;
         }
 
-        void DoBranchSelectionArea()
+        static Label CreateBaseBranchExplanationLabel(string text)
         {
-            int descriptionLabelLeftMargin = 25;
-
-            GUILayout.BeginVertical();
-
-            if (GUILayout.Toggle(
-                mIsMainBranchSelected,
-                GetBranchName.FromFullBranchName(mMainBranch.Name),
-                UnityStyles.Dialog.BoldRadioToggle))
-            {
-                mIsMainBranchSelected = true;
-                mIsCurrentBranchSelected = false;
-                mSelectedBaseBranch = mMainBranch;
-            }
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(descriptionLabelLeftMargin);
-            GUILayout.Label(
-                PlasticLocalization.Name.CreateChildBranchBasedOnMainExplanation.GetString(),
-                EditorStyles.miniLabel);
-            GUILayout.EndHorizontal();
-
-            if (GUILayout.Toggle(
-                    mIsCurrentBranchSelected,
-                    GetBranchName.FromFullBranchName(mCurrentBranch.Name),
-                    UnityStyles.Dialog.BoldRadioToggle))
-            {
-                mIsMainBranchSelected = false;
-                mIsCurrentBranchSelected = true;
-                mSelectedBaseBranch = mCurrentBranch;
-            }
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Space(descriptionLabelLeftMargin);
-            GUILayout.Label(
-                PlasticLocalization.Name.CreateChildBranchBasedOnCurrentBranchExplanation.GetString(),
-                EditorStyles.miniLabel);
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(15);
-
-            GUILayout.EndVertical();
+            Label result = new Label(text);
+            result.style.marginLeft = BASE_BRANCH_EXPLANATION_LEFT_MARGIN;
+            result.style.marginTop = BASE_BRANCH_EXPLANATION_TOP_MARGIN;
+            result.style.marginBottom = BASE_BRANCH_EXPLANATION_BOTTOM_MARGIN;
+            result.style.fontSize = BASE_BRANCH_EXPLANATION_FONT_SIZE;
+            result.style.whiteSpace = WhiteSpace.Normal;
+            return result;
         }
 
-        void DoFieldsArea()
+        static string BuildExplanationText(string explanation)
         {
-            GUILayout.BeginVertical();
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.BranchNameEntry.GetString(),
-                    GUILayout.Width(100));
-
-                Rect nameRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                GUI.SetNextControlName(NAME_FIELD_CONTROL_NAME);
-                mNewBranchName = UnityEditor.EditorGUI.TextField(nameRect, mNewBranchName);
-
-                FocusTextAreaIfNeeded(NAME_FIELD_CONTROL_NAME);
-            }
-
-            GUILayout.Space(5);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(100)))
-                {
-                    GUILayout.Space(49);
-                    GUILayout.Label(
-                        PlasticLocalization.Name.CommentsEntry.GetString(),
-                        GUILayout.Width(100));
-                }
-
-                Rect commentRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textArea,
-                    GUILayout.Height(100),
-                    GUILayout.ExpandWidth(true));
-
-                GUI.SetNextControlName(COMMENT_TEXTAREA_CONTROL_NAME);
-                mComment = EditorGUI.ScrollableTextAreaInternal(
-                    commentRect,
-                    mComment,
-                    ref mScrollPosition,
-                    EditorStyles.textArea);
-            }
-
-            GUILayout.Space(15);
-
-            mSwitchToBranch = GUILayout.Toggle(
-                mSwitchToBranch,
-                PlasticLocalization.Name.SwitchToBranchCheckButton.GetString());
-
-            GUILayout.Space(5);
-
-            GUILayout.EndVertical();
+            return string.Format("{0} {1}",
+                PlasticLocalization.Name.CreateChildBranchExplanation.GetString(), explanation);
         }
 
-        Vector2 mScrollPosition;
+        RadioButton mMainBranchRadioButton;
+        RadioButton mCurrentBranchRadioButton;
+        TextField mNameField;
+        TextField mCommentField;
+        Toggle mSwitchToBranchToggle;
+        Button mCreateButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
-        internal override void OkButtonAction()
-        {
-            BranchCreationValidation.AsyncValidation(
-                BuildCreationData(), this, mProgressControls);
-        }
-
-        internal static CreateBranchDialog Create(
-            RepositorySpec repSpec,
-            BranchInfo baseBranch,
-            BranchInfo mainBranch,
-            BranchInfo currentBranch,
-            long changesetId,
-            string explanation,
-            bool allowToChangeBaseBranch,
-            string proposedBranchName)
-        {
-            CreateBranchDialogAssertions.AssertValidBaseBranchChangeArguments(
-                mainBranch,
-                currentBranch,
-                allowToChangeBaseBranch);
-
-            if (allowToChangeBaseBranch && currentBranch.IsMainBranch())
-                allowToChangeBaseBranch = false;
-
-            var instance = CreateInstance<CreateBranchDialog>();
-            instance.IsResizable = false;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.AddControlConsumingEnterKey(COMMENT_TEXTAREA_CONTROL_NAME);
-            instance.mEscapeKeyAction = instance.CloseButtonAction;
-            instance.mOkButtonText = PlasticLocalization.Name.CreateButton.GetString();
-            instance.mRepositorySpec = repSpec;
-            instance.mSelectedBaseBranch = baseBranch;
-            instance.mMainBranch = mainBranch;
-            instance.mCurrentBranch = currentBranch;
-            instance.mAllowToChangeBaseBranch = allowToChangeBaseBranch;
-            instance.mNewBranchName = proposedBranchName == null ?
-                string.Empty : proposedBranchName;
-            instance.mComment = "";
-            instance.mSwitchToBranch = true;
-            instance.mExplanation = explanation;
-            instance.mChangesetId = changesetId;
-            return instance;
-        }
-
-        BranchCreationData BuildCreationData()
-        {
-            return new BranchCreationData(
-                mRepositorySpec,
-                mSelectedBaseBranch,
-                mChangesetId,
-                mNewBranchName,
-                mComment,
-                null,
-                mSwitchToBranch);
-        }
-
-        RepositorySpec mRepositorySpec;
+        RepositorySpec mRepSpec;
         BranchInfo mSelectedBaseBranch;
         BranchInfo mMainBranch;
         BranchInfo mCurrentBranch;
-        bool mAllowToChangeBaseBranch;
         long mChangesetId;
-
-        string mNewBranchName;
-        string mComment;
-        bool mSwitchToBranch;
         string mExplanation;
+        bool mbAllowToChangeBaseBranch;
+        string mProposedBranchName;
 
-        bool mIsMainBranchSelected = true;
-        bool mIsCurrentBranchSelected;
-        const string NAME_FIELD_CONTROL_NAME = "CreateBranchNameField";
-        const string COMMENT_TEXTAREA_CONTROL_NAME = "CreateBranchCommentTextArea";
+        const float DIALOG_WIDTH = 710f;
+        const float LABEL_WIDTH = 100f;
+        const float COMMENT_HEIGHT = 100f;
+        const float NAME_AREA_BOTTOM_MARGIN = 7f;
+        const float SWITCH_TO_BRANCH_TOP_MARGIN = 10f;
+        const float BRANCH_SELECTION_AREA_BOTTOM_MARGIN = 13f;
+        const float BASE_BRANCH_RADIO_LEFT_MARGIN = 5f;
+        const float BASE_BRANCH_RADIO_FONT_SIZE = 13f;
+        const float BASE_BRANCH_EXPLANATION_LEFT_MARGIN = 26f;
+        const float BASE_BRANCH_EXPLANATION_TOP_MARGIN = 4f;
+        const float BASE_BRANCH_EXPLANATION_BOTTOM_MARGIN = 3f;
+        const float BASE_BRANCH_EXPLANATION_FONT_SIZE = 10f;
     }
 }

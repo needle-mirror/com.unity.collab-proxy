@@ -9,6 +9,7 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "unityplastic.dll",
+        "log4netPlastic.dll",
         "Unity.Plastic.Newtonsoft.Json.dll",
         "TextMateSharpPlastic.dll",
         "TextMateSharpPlastic.Grammars.dll"

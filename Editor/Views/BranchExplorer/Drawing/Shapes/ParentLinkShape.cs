@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UIElements;
 
+using Codice.Client.BaseCommands.BranchExplorer;
 using Codice.CM.Common;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Colors;
 using Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes.Connections;
@@ -27,8 +28,15 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
         internal override void OnScrollChanged()
         {
-            float opacity = IsPartiallyVisible() ? 0.7f : 1;
-            style.opacity = opacity;
+            style.opacity = GetOpacity();
+        }
+
+        internal override void UpdateOpacity()
+        {
+            if (!IsHidden())
+                return;
+
+            style.opacity = HIDDEN_BRANCH_OPACITY;
         }
 
         protected override void SetVirtualShape(VirtualShape virtualShape)
@@ -151,6 +159,29 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
             painter.Stroke();
         }
 
+        float GetOpacity()
+        {
+            if (IsHidden())
+                return HIDDEN_BRANCH_OPACITY;
+
+            return IsPartiallyVisible() ? PARTIALLY_VISIBLE_OPACITY : 1;
+        }
+
+        bool IsHidden()
+        {
+            ChangesetDrawInfo changesetDraw = VirtualShape.DrawInfo as ChangesetDrawInfo;
+
+            if (changesetDraw != null)
+                return changesetDraw.Branch != null && changesetDraw.Branch.IsHidden;
+
+            BranchDrawInfo branchDraw = VirtualShape.DrawInfo as BranchDrawInfo;
+
+            if (branchDraw != null)
+                return branchDraw.IsHidden;
+
+            return false;
+        }
+
         bool IsPartiallyVisible()
         {
             VirtualCanvas virtualCanvas = this.GetFirstAncestorOfType<VirtualCanvas>();
@@ -183,5 +214,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
         const float ARROW_WIDTH = 4;
         const float ARROW_HEIGHT = 2;
+        const float HIDDEN_BRANCH_OPACITY = 0.3f;
+        const float PARTIALLY_VISIBLE_OPACITY = 0.7f;
     }
 }

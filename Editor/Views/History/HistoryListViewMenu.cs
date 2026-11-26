@@ -1,14 +1,17 @@
 ﻿using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.History;
 using PlasticGui.WorkspaceWindow.Open;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 
 namespace Unity.PlasticSCM.Editor.Views.History
 {
-    internal class HistoryListViewMenu
+    internal class HistoryListViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal GenericMenu Menu { get { return mMenu; } }
 
@@ -29,13 +32,13 @@ namespace Unity.PlasticSCM.Editor.Views.History
             BuildComponents();
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             mMenu = new GenericMenu();
 
             UpdateMenuItems(mMenu);
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)

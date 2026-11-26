@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEditor.IMGUI.Controls;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
+using Codice.Client.Common;
 using Codice.Client.Common.EventTracking;
 using Codice.Client.Common.Threading;
 using Codice.CM.Common;
@@ -15,6 +17,7 @@ using PlasticGui.WorkspaceWindow;
 using PlasticGui.WorkspaceWindow.MergeRequest;
 using PlasticGui.WorkspaceWindow.QueryViews;
 using PlasticGui.WorkspaceWindow.QueryViews.Branches;
+using PlasticGui.WorkspaceWindow.QueryViews.MergeRequests;
 using PlasticGui.WorkspaceWindow.Update;
 using Unity.PlasticSCM.Editor.AssetUtils;
 using Unity.PlasticSCM.Editor.AssetUtils.Processor;
@@ -23,16 +26,16 @@ using Unity.PlasticSCM.Editor.Inspector.Properties;
 using Unity.PlasticSCM.Editor.Tool;
 using Unity.PlasticSCM.Editor.UI;
 using Unity.PlasticSCM.Editor.UI.Progress;
-using Unity.PlasticSCM.Editor.UI.Tree;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
+using Unity.PlasticSCM.Editor.UI.UIElements.Table;
 using Unity.PlasticSCM.Editor.Views.Branches.Dialogs;
 using Unity.PlasticSCM.Editor.Views.Merge;
+using Unity.PlasticSCM.Editor.Views.MergeRequests;
+using Unity.PlasticSCM.Editor.Views.QueryViews;
 
 using GluonIncomingChangesUpdater = PlasticGui.Gluon.WorkspaceWindow.IncomingChangesUpdater;
 using IGluonUpdateReport = PlasticGui.Gluon.IUpdateReport;
-#if !UNITY_6000_3_OR_NEWER
-using SplitterGUILayout = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterGUILayout;
-using SplitterState = Unity.PlasticSCM.Editor.UnityInternals.UnityEditor.SplitterState;
-#endif
 
 namespace Unity.PlasticSCM.Editor.Views.Branches
 {
@@ -44,15 +47,42 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         ILaunchCodeReviewWindow,
         IGetQueryText,
         IGetFilter,
+        IPlasticTree<BranchTreeNode>,
         FillBranchesView.IShowContentView,
         FillBranchesView.IShowHiddenBranchesButton
     {
-        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
-        internal bool ShowHiddenBranchesForTesting { set { mShowHiddenBranches = value; } }
-        internal DateFilter DateFilterForTesting { set { mDateFilter = value; } }
+        internal PlasticTable<object> Table { get { return mBranchesTable; } }
+        internal GenericMenu Menu { get { return mMenu.Menu; } }
         internal IBranchMenuOperations Operations { get { return this; } }
-        internal BranchesListView Table { get { return mBranchesListView; } }
-        internal bool IsVisible { get; set; } = true; // we need to initialize it to true for the OnDelayedSelectionChanged event to be executed on tests
+        internal AsyncMergeRequestLoader MergeRequestLoader { get { return mMergeRequestLoader; } }
+        internal string EmptyStateMessage { get { return mEmptyStatePanel.Text; } }
+        internal IProgressControls ProgressControls { get { return mProgressControls; } }
+        internal ToolbarButton RefreshButton { get { return mRefreshButton; } }
+        internal ToolbarMenu DateFilterMenu { get { return mDateFilterMenu.Menu; } }
+        internal ToolbarToggle ShowHiddenBranchesToggle
+        {
+            get { return mShowHiddenBranchesToggle; }
+        }
+        internal ToolbarSearchField SearchField { get { return mFilterEntry.SearchField; } }
+
+        internal IGetRepositorySpec RepositorySpecGetterForTesting
+        {
+            get { return mFillBranchesView; }
+        }
+
+        internal MergeRequestTooltipPopup MergeRequestTooltipPopupForTesting
+        {
+            get { return mMergeRequestTooltipPopup; }
+        }
+
+        internal BadgePanel MergeRequestBadgeProbeForTesting
+        {
+            get { return mMergeRequestBadgeProbe; }
+        }
+
+        internal VisualElement Root { get { return mRoot; } }
+
+        internal bool IsVisible { get; set; }
 
         internal BranchesTab(
             WorkspaceInfo wkInfo,
@@ -73,6 +103,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             IncomingChangesUpdater developerIncomingChangesUpdater,
             GluonIncomingChangesUpdater gluonIncomingChangesUpdater,
             IGetUVCSWindow parentWindow,
+            AsyncMergeRequestLoader mergeRequestLoader,
             bool isGluonMode,
             bool showHiddenBranches)
         {
@@ -100,7 +131,9 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             mEnableSwitchAndShelveFeatureDialog = new EnableSwitchAndShelveFeature(
                 mRepSpec,
                 mParentWindow);
-            mEmptyStatePanel = new EmptyStatePanel(mParentWindow.Repaint);
+
+            mDelayedSelectionRunner = new DelayedActionBySecondsRunner(
+                OnDelayedSelectionChanged, UnityConstants.SELECTION_DELAYED_INPUT_ACTION_INTERVAL);
 
             mFillBranchesView = new FillBranchesView(
                 wkInfo,
@@ -110,6 +143,16 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 this,
                 this,
                 this);
+
+            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
+                mIsGluonMode ? null : this;
+
+            mMenu = new BranchesViewMenu(
+                this,
+                showInBranchExplorerMenuOperations,
+                mGluonIncomingChangesUpdater != null);
+
+            mMergeRequestLoader = mergeRequestLoader;
 
             BuildComponents(mFillBranchesView);
 
@@ -135,74 +178,42 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         internal void OnEnable()
         {
-            mSearchField.downOrUpArrowKeyPressed +=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mBranchesTable.OnEnable();
+
+            RegisterEvents();
         }
 
         internal void OnDisable()
         {
-            mSearchField.downOrUpArrowKeyPressed -=
-                SearchField_OnDownOrUpArrowKeyPressed;
+            mBranchesTable.OnDisable();
 
-            TreeHeaderSettings.Save(
-                mBranchesListView.multiColumnHeader.state,
-                UnityConstants.BRANCHES_TABLE_SETTINGS_NAME);
+            UnRegisterEvents();
+
+            if (mMergeRequestTooltipPopup != null)
+            {
+                ClearMergeRequestCellHover();
+                mMergeRequestTooltipPopup.Hide();
+        }
         }
 
         internal void Update()
         {
             mProgressControls.UpdateProgress(mParentWindow.Get());
+
+            UpdateProgressOverlay();
         }
 
         internal SerializableBranchesTabState GetSerializableState()
         {
             return new SerializableBranchesTabState(
-                BranchesSelection.GetSelectedBranch(mBranchesListView),
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable),
                 mShowHiddenBranches);
-        }
-
-        internal void OnGUI()
-        {
-            EditorGUILayout.BeginVertical();
-
-            DoActionsToolbar(
-                mProgressControls,
-                mDateFilter,
-                ref mShowHiddenBranches,
-                mSearchField,
-                mBranchesListView,
-                this);
-
-            Rect viewRect = OverlayProgress.CaptureViewRectangle();
-
-            GUI.enabled = !mProgressControls.IsOperationRunning();
-
-            Rect rect = GUILayoutUtility.GetRect(0, 100000, 0, 100000);
-
-            mBranchesListView.OnGUI(rect);
-
-            if (Event.current.type == EventType.Layout)
-                mShouldShowEmptyState = !mEmptyStatePanel.IsEmpty();
-
-            if (mShouldShowEmptyState)
-                mEmptyStatePanel.OnGUI(rect);
-
-            GUI.enabled = true;
-
-            EditorGUILayout.EndVertical();
-
-            if (mProgressControls.IsOperationRunning())
-            {
-                OverlayProgress.DoOverlayProgress(
-                    viewRect,
-                    mProgressControls.ProgressData.ProgressPercent,
-                    mProgressControls.ProgressData.ProgressMessage);
-            }
         }
 
         internal void SetWorkingObjectInfo(BranchInfo branchInfo)
         {
             mFillBranchesView.UpdateWorkingObject(branchInfo, mWkInfo);
+            mBranchesTable.RefreshRows();
         }
 
         internal void SetLaunchToolForTesting(
@@ -211,6 +222,31 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         {
             mShowDownloadPlasticExeWindow = showDownloadPlasticExeWindow;
             mProcessExecutor = processExecutor;
+        }
+
+        internal void RefreshAndSelect(RepObjectInfo objectToSelect)
+        {
+            List<IPlasticTreeNode> branchesToSelect = objectToSelect == null ?
+                null : new List<IPlasticTreeNode> { new BranchTreeNode(
+                    null, (BranchInfo)objectToSelect, null) };
+
+            if (branchesToSelect == null && EditorWindow.focusedWindow == mParentWindow.Get())
+                Selection.activeObject = null;
+
+            mbShouldNotifySelectionAfterRefresh = true;
+
+            mMergeRequestLoader?.Clean();
+            mMergeRequestBadgeWidth = 0;
+
+            mFillBranchesView.FillView(
+                this,
+                mProgressControls,
+                null,
+                null,
+                null,
+                branchesToSelect,
+                FillBranchesView.ViewMode.List,
+                mShowHiddenBranches);
         }
 
         void IRefreshableView.Refresh()
@@ -227,35 +263,30 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             RefreshAndSelect(null);
         }
 
-        //IQueryRefreshableView
-        public void RefreshAndSelect(RepObjectInfo objectToSelect)
+        void IQueryRefreshableView.RefreshAndSelect(RepObjectInfo repObj)
         {
-            List<IPlasticTreeNode> branchesToSelect = objectToSelect == null ?
-                null : new List<IPlasticTreeNode> { new BranchTreeNode(
-                    null, (BranchInfo)objectToSelect, null) };
+            RefreshAndSelect(repObj);
+        }
 
-            if (branchesToSelect == null && EditorWindow.focusedWindow == mParentWindow.Get())
-                Selection.activeObject = null;
-
-            mFillBranchesView.FillView(
-                mBranchesListView,
-                mProgressControls,
-                null,
-                null,
-                null,
-                branchesToSelect,
-                FillBranchesView.ViewMode.List,
-                mShowHiddenBranches);
+        void IPlasticTree<BranchTreeNode>.FillItemsAndSelectRows(
+            IPlasticTree treeModel,
+            List<IPlasticTreeNode> itemsToSelect,
+            Filter currentFilter)
+        {
+            ((IPlasticTable<object>)mBranchesTable).FillEntriesAndSelectRows(
+                GetBranches(treeModel.GetNodes()),
+                itemsToSelect == null ? null : GetBranches(itemsToSelect),
+                currentFilter.FilterString);
         }
 
         BranchInfo IBranchMenuOperations.GetSelectedBranch()
         {
-            return BranchesSelection.GetSelectedBranch(mBranchesListView);
+            return QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
         }
 
         int IBranchMenuOperations.GetSelectedBranchesCount()
         {
-            return BranchesSelection.GetSelectedVisibleBranchesCount(mBranchesListView);
+            return mBranchesTable.GetSelectedRowsCount();
         }
 
         BranchSelectionHiddenState IBranchMenuOperations.GetSelectedBranchesHiddenState()
@@ -279,8 +310,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         void IBranchMenuOperations.MergeBranch()
         {
             mBranchOperations.MergeBranch(
-                BranchesSelection.GetSelectedRepository(mBranchesListView),
-                BranchesSelection.GetSelectedBranch(mBranchesListView));
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView),
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable));
         }
 
         void IBranchMenuOperations.CherrypickBranch() { }
@@ -300,8 +331,8 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             LaunchDiffOperations.DiffBranch(
                 mShowDownloadPlasticExeWindow,
                 mProcessExecutor,
-                BranchesSelection.GetSelectedRepository(mBranchesListView),
-                BranchesSelection.GetSelectedBranch(mBranchesListView),
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView),
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable),
                 mIsGluonMode);
         }
 
@@ -311,8 +342,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void IBranchMenuOperations.RenameBranch()
         {
-            RepositorySpec repSpec = BranchesSelection.GetSelectedRepository(mBranchesListView);
-            BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
+            BranchInfo branchInfo =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             BranchRenameData branchRenameData = RenameBranchDialog.GetBranchRenameData(
                 repSpec,
@@ -327,25 +360,29 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
             if (mShowHiddenBranches)
             {
                 mBranchOperations.UnhideBranch(
-                    BranchesSelection.GetSelectedRepositories(mBranchesListView),
-                    BranchesSelection.GetSelectedBranches(mBranchesListView));
+                    QueryViewTableSelection.GetSelectedRepositories(
+                        mBranchesTable, mFillBranchesView),
+                    QueryViewTableSelection.GetSelectedInfos<BranchInfo>(mBranchesTable));
                 return;
             }
 
             mBranchOperations.HideBranch(
-                BranchesSelection.GetSelectedRepositories(mBranchesListView),
-                BranchesSelection.GetSelectedBranches(mBranchesListView));
+                QueryViewTableSelection.GetSelectedRepositories(
+                    mBranchesTable, mFillBranchesView),
+                QueryViewTableSelection.GetSelectedInfos<BranchInfo>(mBranchesTable));
         }
 
         void IBranchMenuOperations.DeleteBranch()
         {
-            var branchesToDelete = BranchesSelection.GetSelectedBranches(mBranchesListView);
+            List<BranchInfo> branchesToDelete =
+                QueryViewTableSelection.GetSelectedInfos<BranchInfo>(mBranchesTable);
 
             if (!DeleteBranchDialog.ConfirmDelete(mParentWindow.Get(), branchesToDelete))
                 return;
 
             mBranchOperations.DeleteBranch(
-                BranchesSelection.GetSelectedRepositories(mBranchesListView),
+                QueryViewTableSelection.GetSelectedRepositories(
+                    mBranchesTable, mFillBranchesView),
                 branchesToDelete,
                 DeleteBranchOptions.IncludeChangesets,
                 !mShowHiddenBranches);
@@ -353,8 +390,10 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
 
         void IBranchMenuOperations.CreateCodeReview()
         {
-            RepositorySpec repSpec = BranchesSelection.GetSelectedRepository(mBranchesListView);
-            BranchInfo branchInfo = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
+            BranchInfo branchInfo =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             NewCodeReviewBehavior choice = SelectNewCodeReviewBehavior.For(repSpec.Server);
 
@@ -384,24 +423,56 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                 mProcessExecutor,
                 repSpec,
                 reviewInfo.Id,
+                bShowReviewChangesTab,
                 mIsGluonMode);
         }
 
-        void IBranchMenuOperations.CreateMergeRequest() { }
+        void OpenMergeRequest(ReviewInfo mergeRequest)
+        {
+            CodeReviewsOperations.Open(
+                mRepSpec,
+                mergeRequest,
+                bShowReviewChangesTab: false,
+                progressControls: null,
+                mWkInfo,
+                this);
+        }
+
+        void IBranchMenuOperations.CreateMergeRequest()
+        {
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
+            BranchInfo sourceBranch =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
+
+            if (repSpec == null || sourceBranch == null)
+                return;
+
+            CreateMergeRequestDialog.CreateMergeRequest(
+                mParentWindow.Get(),
+                mWkInfo,
+                repSpec,
+                sourceBranch,
+                mWorkspaceWindow,
+                this,
+                new BranchResolver(),
+                data => mBranchOperations.CreateMergeRequest(repSpec, data, this));
+        }
 
         void IBranchMenuOperations.ViewPermissions() { }
 
         bool IShowInBranchExplorerMenuOperations.CanShowInBranchExplorer()
         {
             return ShowInBranchExplorerMenuUpdater.CanShowInBranchExplorer(
-                BranchesSelection.GetSelectedVisibleBranchesCount(mBranchesListView),
-                BranchesSelection.GetSelectedRepository(mBranchesListView),
+                mBranchesTable.GetSelectedRowsCount(),
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView),
                 mRepSpec);
         }
 
         void IShowInBranchExplorerMenuOperations.ShowInBranchExplorer()
         {
-            BranchInfo branchToShow = BranchesSelection.GetSelectedBranch(mBranchesListView);
+            BranchInfo branchToShow =
+                QueryViewTableSelection.GetSelectedInfo<BranchInfo>(mBranchesTable);
 
             if (branchToShow == null)
                 return;
@@ -412,12 +483,13 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         string IGetQueryText.Get()
         {
             return QueryConstants.BuildBranchesQuery(
-                mDateFilter.GetLayoutFilter(), mShowHiddenBranches);
+                new DateFilter(mDateFilterMenu.SelectedValue).GetLayoutFilter(),
+                mShowHiddenBranches);
         }
 
         Filter IGetFilter.Get()
         {
-            return new Filter(mBranchesListView.searchString);
+            return new Filter(mFilterEntry.GetText());
         }
 
         void IGetFilter.Clear()
@@ -428,40 +500,246 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         void FillBranchesView.IShowContentView.ShowContentPanel()
         {
             mEmptyStatePanel.UpdateContent(string.Empty);
+
+            UpdateContentVisibility();
+
+            if (!mbShouldNotifySelectionAfterRefresh)
+                return;
+
+            mbShouldNotifySelectionAfterRefresh = false;
+            mDelayedSelectionRunner.Run();
         }
 
         void FillBranchesView.IShowContentView.ShowEmptyStatePanel(
             string explanationText, bool showResetFilterButton)
         {
+            mbShouldNotifySelectionAfterRefresh = false;
+
             mEmptyStatePanel.UpdateContent(explanationText);
+
+            UpdateContentVisibility();
         }
 
         bool FillBranchesView.IShowHiddenBranchesButton.IsChecked
         {
             get { return mShowHiddenBranches; }
-            set { mShowHiddenBranches = value; }
+            set { SetShowHiddenBranches(value); }
         }
 
-        void SearchField_OnDownOrUpArrowKeyPressed()
+        void RegisterEvents()
         {
-            mBranchesListView.SetFocusAndEnsureSelectedItem();
+            mBranchesTable.ListView.selectionChanged += OnTableSelectionChanged;
+            mBranchesTable.ListView.itemsChosen += OnTableItemsChosen;
+            mBranchesTable.RegisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mBranchesTable.RegisterCallback<ContextClickEvent>(OnTableContextClick);
+            mBranchesTable.RegisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mBranchesTable.RegisterCallback<FocusInEvent>(OnTableFocusIn);
+            mShowHiddenBranchesToggle.RegisterValueChangedCallback(
+                OnShowHiddenBranchesToggleValueChanged);
+
+            if (mMergeRequestLoader != null)
+            {
+                mMergeRequestLoader.MergeRequestsLoaded += OnMergeRequestsLoaded;
+                mBranchesTable.RegisterCallback<PointerMoveEvent>(OnTablePointerMove);
+                mBranchesTable.RegisterCallback<PointerLeaveEvent>(OnTablePointerLeave);
+                mBranchesTable.RegisterCallback<WheelEvent>(
+                    OnTableWheel, TrickleDown.TrickleDown);
+                mBranchesTable.RegisterCallback<PointerDownEvent>(
+                    OnTablePointerDown, TrickleDown.TrickleDown);
+            }
+
+            mFilterEntry.RegisterEvents();
+        }
+
+        void UnRegisterEvents()
+        {
+            mBranchesTable.ListView.selectionChanged -= OnTableSelectionChanged;
+            mBranchesTable.ListView.itemsChosen -= OnTableItemsChosen;
+            mBranchesTable.UnregisterCallback<KeyDownEvent>(OnTableKeyDown);
+            mBranchesTable.UnregisterCallback<ContextClickEvent>(OnTableContextClick);
+            mBranchesTable.UnregisterCallback<ContextualMenuPopulateEvent>(
+                OnTablePopulateContextMenu);
+            mBranchesTable.UnregisterCallback<FocusInEvent>(OnTableFocusIn);
+            mShowHiddenBranchesToggle.UnregisterValueChangedCallback(
+                OnShowHiddenBranchesToggleValueChanged);
+
+            if (mMergeRequestLoader != null)
+            {
+                mMergeRequestLoader.MergeRequestsLoaded -= OnMergeRequestsLoaded;
+                mBranchesTable.UnregisterCallback<PointerMoveEvent>(OnTablePointerMove);
+                mBranchesTable.UnregisterCallback<PointerLeaveEvent>(OnTablePointerLeave);
+                mBranchesTable.UnregisterCallback<WheelEvent>(
+                    OnTableWheel, TrickleDown.TrickleDown);
+                mBranchesTable.UnregisterCallback<PointerDownEvent>(
+                    OnTablePointerDown, TrickleDown.TrickleDown);
+            }
+
+            mFilterEntry.UnRegisterEvents();
+        }
+
+        void OnTableSelectionChanged(IEnumerable<object> selectedItems)
+        {
+            mDelayedSelectionRunner.Run();
+        }
+
+        void OnTableItemsChosen(IEnumerable<object> chosenItems)
+        {
+            if (mBranchesTable.GetSelectedRowsCount() != 1)
+                return;
+
+            ((IBranchMenuOperations)this).DiffBranch();
+        }
+
+        void OnTableKeyDown(KeyDownEvent evt)
+        {
+            ProcessDataGridEvent.KeyDown(mMenu.ProcessKeyActionIfNeeded, evt);
+        }
+
+        void OnTableContextClick(ContextClickEvent evt)
+        {
+            ProcessDataGridEvent.ContextRequested(mBranchesTable, evt);
+        }
+
+        void OnTablePopulateContextMenu(ContextualMenuPopulateEvent evt)
+        {
+            ProcessDataGridEvent.PopulateContextMenu(mMenu, evt);
+        }
+
+        void OnTableFocusIn(FocusInEvent evt)
+        {
+            VisualElement previousFocusedElement = evt.relatedTarget as VisualElement;
+
+            if (previousFocusedElement != null && mBranchesTable.Contains(previousFocusedElement))
+                return;
+
+            mBranchesTable.schedule.Execute(OnDelayedSelectionChanged);
+        }
+
+        void OnShowHiddenBranchesToggleValueChanged(ChangeEvent<bool> evt)
+        {
+            SetShowHiddenBranches(evt.newValue);
+
+            TrackFeatureUseEvent.For(
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView),
+                TrackFeatureUseEvent.Features.Branches.ToggleShowHiddenBranches);
+
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void OnMergeRequestsLoaded()
+        {
+            EditorDispatcher.Dispatch(mBranchesTable.RefreshRows);
+        }
+
+        void OnTablePointerMove(PointerMoveEvent evt)
+        {
+            VisualElement cell = FindMergeRequestCell(evt.target as VisualElement);
+            BranchInfo branch = cell == null ? null :
+                QueryViewTableDefinition.Branches.GetBadgeCellRow(mBranchesTable, cell)
+                    as BranchInfo;
+            long branchId = branch == null ? NO_BRANCH_ID : branch.Id;
+
+            // Refreshing or scrolling can rebind the hovered cell to another branch
+            if (cell == mHoveredMergeRequestCell && branchId == mHoveredBranchId)
+                return;
+
+            ClearMergeRequestCellHover();
+
+            if (branch == null)
+                return;
+
+            mHoveredMergeRequestCell = cell;
+            mHoveredBranchId = branchId;
+
+            mMergeRequestTooltipPopup.OnTargetPointerEntered(
+                mMergeRequestLoader, branch.Id, branch.BranchName, cell);
+        }
+
+        void OnTablePointerLeave(PointerLeaveEvent evt)
+        {
+            ClearMergeRequestCellHover();
+        }
+
+        void OnTableWheel(WheelEvent evt)
+        {
+            ClearMergeRequestCellHover();
+        }
+
+        void OnTablePointerDown(PointerDownEvent evt)
+        {
+            mMergeRequestTooltipPopup.Hide();
+        }
+
+        void ClearMergeRequestCellHover()
+        {
+            if (mHoveredMergeRequestCell == null)
+                return;
+
+            mHoveredMergeRequestCell = null;
+            mHoveredBranchId = NO_BRANCH_ID;
+            mMergeRequestTooltipPopup.OnTargetPointerLeft();
+        }
+
+        void DateFilterMenu_OnTypeSelected(DateFilter.Type dateFilterType)
+        {
+            ((IRefreshableView)this).Refresh();
+        }
+
+        void SetShowHiddenBranches(bool bShowHiddenBranches)
+        {
+            mShowHiddenBranches = bShowHiddenBranches;
+
+            mShowHiddenBranchesToggle.SetValueWithoutNotify(bShowHiddenBranches);
+            mShowHiddenBranchesToggle.Q<Image>().image = bShowHiddenBranches ?
+                Images.GetUnhideIcon() :
+                Images.GetHideIcon();
+            mShowHiddenBranchesToggle.tooltip = bShowHiddenBranches ?
+                PlasticLocalization.Name.DontShowHiddenBranchesTooltip.GetString() :
+                PlasticLocalization.Name.ShowHiddenBranchesTooltip.GetString();
+        }
+
+        void UpdateContentVisibility()
+        {
+            mEmptyStatePanel.SetVisible(!mEmptyStatePanel.IsEmpty());
+        }
+
+        void UpdateProgressOverlay()
+        {
+            bool bIsOperationRunning = mProgressControls.IsOperationRunning();
+
+            mBranchesTable.SetEnabled(!bIsOperationRunning);
+            mDateFilterMenu.Menu.SetEnabled(!bIsOperationRunning);
+            mShowHiddenBranchesToggle.SetEnabled(!bIsOperationRunning);
+
+            mProgressOverlay.Update(bIsOperationRunning, mProgressControls.ProgressData);
+        }
+
+        float GetMergeRequestBadgeWidth()
+        {
+            if (mMergeRequestBadgeWidth == 0)
+                mMergeRequestBadgeWidth =
+                    MergeRequestStatusVisuals.GetBadgeWidth(mMergeRequestBadgeProbe);
+
+            return mMergeRequestBadgeWidth;
         }
 
         void OnDelayedSelectionChanged()
         {
-            if (EditorWindow.focusedWindow != mParentWindow.Get())
-                return;
-
             if (!IsVisible)
                 return;
 
-            List<RepObjectInfo> selectedBranches = BranchesSelection.
-                GetSelectedRepObjectInfos(mBranchesListView);
+            if (EditorWindow.focusedWindow != mParentWindow.Get())
+                return;
+
+            List<RepObjectInfo> selectedBranches =
+                QueryViewTableSelection.GetSelectedInfos<RepObjectInfo>(mBranchesTable);
 
             if (selectedBranches.Count != 1)
                 return;
 
-            RepositorySpec repSpec = BranchesSelection.GetSelectedRepository(mBranchesListView);
+            RepositorySpec repSpec =
+                QueryViewTableSelection.GetSelectedRepository(mBranchesTable, mFillBranchesView);
             MountPointWithPath mountPoint = MountPointWithPath.BuildWorkspaceRootMountPoint(repSpec);
             RepObjectInfo cachedBranch = selectedBranches[0];
 
@@ -481,161 +759,164 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
                         return;
                     }
 
-                    List<RepObjectInfo> selectedBranches = BranchesSelection.
-                        GetSelectedRepObjectInfos(mBranchesListView);
+                    List<RepObjectInfo> currentSelectedBranches =
+                        QueryViewTableSelection.GetSelectedInfos<RepObjectInfo>(mBranchesTable);
 
-                    if (selectedBranches.Count != 1 || !selectedBranches[0].Equals(cachedBranch))
+                    if (currentSelectedBranches.Count != 1 ||
+                        !currentSelectedBranches[0].Equals(cachedBranch))
                         return;
 
                     SelectedRepObjectInfoData.SetActiveObject(resolvedBranch, repSpec, mountPoint);
                 });
         }
 
-        static void DoActionsToolbar(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            ref bool showHiddenBranchesButton,
-            SearchField searchField,
-            BranchesListView branchesListView,
-            IRefreshableView view)
+        static VisualElement FindMergeRequestCell(VisualElement element)
         {
-            EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetRefreshIcon(),
-                        PlasticLocalization.Name.RefreshButton.GetString()),
-                    UnityStyles.ToolbarButtonLeft,
-                    GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH)))
+            while (element != null)
             {
-                view.Refresh();
+                if (element.name == PlasticTableCellBuilder.BADGE_CELL_NAME)
+                    return element;
+
+                element = element.parent;
             }
 
-            DrawDateFilter(progressControls, dateFilter, view);
-
-            GUILayout.FlexibleSpace();
-
-            DrawShowHiddenBranchesButton(
-                progressControls, ref showHiddenBranchesButton, branchesListView, view);
-
-            GUILayout.Space(2);
-
-            DrawSearchField.For(
-                searchField,
-                branchesListView,
-                UnityConstants.SEARCH_FIELD_WIDTH);
-
-            EditorGUILayout.EndHorizontal();
+            return null;
         }
 
-        static void DrawDateFilter(
-            ProgressControlsForViews progressControls,
-            DateFilter dateFilter,
-            IRefreshableView view)
+        static List<object> GetBranches(IEnumerable<IPlasticTreeNode> nodes)
         {
-            GUI.enabled = !progressControls.IsOperationRunning();
+            List<object> result = new List<object>();
 
-            EditorGUI.BeginChangeCheck();
+            foreach (BranchTreeNode node in nodes)
+                result.Add(node.BranchInfo);
 
-            dateFilter.FilterType = (DateFilter.Type)
-                EditorGUILayout.EnumPopup(
-                    dateFilter.FilterType,
-                    EditorStyles.toolbarDropDown,
-                    GUILayout.Width(UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                EnumPopupSetting<DateFilter.Type>.Save(
-                    dateFilter.FilterType,
-                    UnityConstants.BRANCHES_DATE_FILTER_SETTING_NAME);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
-        }
-
-        static void DrawShowHiddenBranchesButton(
-            ProgressControlsForViews progressControls,
-            ref bool showHiddenBranches,
-            BranchesListView branchesListView,
-            IRefreshableView view)
-        {
-            GUI.enabled = !progressControls.IsOperationRunning();
-
-            EditorGUI.BeginChangeCheck();
-
-            showHiddenBranches = GUILayout.Toggle(
-                showHiddenBranches,
-                new GUIContent(
-                    showHiddenBranches ?
-                        Images.GetUnhideIcon() :
-                        Images.GetHideIcon(),
-                    showHiddenBranches ?
-                        PlasticLocalization.Name.DontShowHiddenBranchesTooltip.GetString() :
-                        PlasticLocalization.Name.ShowHiddenBranchesTooltip.GetString()),
-                EditorStyles.toolbarButton,
-                GUILayout.Width(UnityConstants.TOOLBAR_ICON_BUTTON_WIDTH));
-
-            if (EditorGUI.EndChangeCheck())
-            {
-                TrackFeatureUseEvent.For(
-                    BranchesSelection.GetSelectedRepository(branchesListView),
-                    TrackFeatureUseEvent.Features.Branches.ToggleShowHiddenBranches);
-
-                view.Refresh();
-            }
-
-            GUI.enabled = true;
+            return result;
         }
 
         void BuildComponents(FillBranchesView fillBranchesView)
         {
-            mSearchField = new SearchField();
-            mSearchField.downOrUpArrowKeyPressed += SearchField_OnDownOrUpArrowKeyPressed;
-
-            DateFilter.Type dateFilterType =
-                EnumPopupSetting<DateFilter.Type>.Load(
-                    UnityConstants.BRANCHES_DATE_FILTER_SETTING_NAME,
-                    DateFilter.Type.LastMonth);
-            mDateFilter = new DateFilter(dateFilterType);
-
-            BranchesListHeaderState headerState =
-                BranchesListHeaderState.GetDefault();
-
-            TreeHeaderSettings.Load(headerState,
-                UnityConstants.BRANCHES_TABLE_SETTINGS_NAME,
-                (int)BranchesListColumn.CreationDate, false);
-
-            IShowInBranchExplorerMenuOperations showInBranchExplorerMenuOperations =
-                mIsGluonMode ? null : this;
-
-            mBranchesListView = new BranchesListView(
-                headerState,
-                BranchesListHeaderState.GetColumnNames(),
-                new BranchesViewMenu(
-                    this,
-                    showInBranchExplorerMenuOperations,
-                    mGluonIncomingChangesUpdater != null),
-                fillBranchesView,
-                fillBranchesView,
-                () => mShowHiddenBranches,
-                delayedSelectionChangedAction: OnDelayedSelectionChanged,
-                doubleClickAction: ((IBranchMenuOperations)this).DiffBranch,
+            mBranchesTable = new PlasticTable<object>(
+                QueryViewTableDefinition.Branches.BuildColumns(
+                    bShowMergeRequestStatusColumn: mMergeRequestLoader != null),
+                QueryViewTableDefinition.Branches.BuildCellRenderFunction(
+                    fillBranchesView,
+                    () => mBranchesTable.RefreshRows(),
+                    fillBranchesView.GetWorkingBranch,
+                    () => mShowHiddenBranches,
+                    mMergeRequestLoader,
+                    GetMergeRequestBadgeWidth),
+                QueryViewTableDefinition.GetRowKey,
+                QueryViewTableDefinition.BuildColumnComparers(
+                    ViewType.BranchesView, fillBranchesView),
+                QueryViewTableDefinition.BuildFilterFunction(
+                    ViewType.BranchesView, fillBranchesView),
+                selectionType: SelectionType.Multiple,
+                defaultSortColumnName: QueryViewTableDefinition.CREATION_DATE_COLUMN_NAME,
+                bDefaultAscendingSort: false,
+                serializationName: UnityConstants.BRANCHES_TABLE_NAME,
+                legacySettingsName: UnityConstants.BRANCHES_LEGACY_TABLE_SETTINGS_NAME,
+                legacySettingsColumnNamesByIndex:
+                    QueryViewTableDefinition.BuildLegacyColumnNamesByIndex(
+                        ViewType.BranchesView),
+                defaultSelectionFunc: row => true,
                 afterItemsChangedAction: fillBranchesView.ShowContentOrEmptyState);
-            mBranchesListView.Reload();
-        }
-        bool mShouldShowEmptyState;
-        bool mShowHiddenBranches;
 
-        DateFilter mDateFilter;
-        SearchField mSearchField;
-        BranchesListView mBranchesListView;
+            mEmptyStatePanel = new EmptyStateMessagePanel();
+            mEmptyStatePanel.SetVisible(false);
+
+            mProgressOverlay = new ViewProgressOverlay();
+
+            VisualElement tableArea = new VisualElement();
+            tableArea.style.flexGrow = 1;
+            tableArea.Add(mBranchesTable);
+            tableArea.Add(mEmptyStatePanel);
+
+            if (mMergeRequestLoader != null)
+            {
+                mMergeRequestBadgeProbe = new BadgePanel();
+                tableArea.Add(mMergeRequestBadgeProbe);
+
+                mMergeRequestTooltipPopup = new MergeRequestTooltipPopup(
+                    tableArea,
+                    mRepSpec,
+                    TooltipPopup.PlacementMode.BottomEdgeAlignedLeft,
+                    OpenMergeRequest);
+            }
+
+            VisualElement content = EntriesPacker.CreateVPanel(
+                tableArea,
+                mProgressOverlay.Element);
+            content.style.flexGrow = 1;
+
+            mRoot = EntriesPacker.CreateVPanel();
+            mRoot.style.flexGrow = 1;
+
+            mFilterEntry = new FilterEntry<object>(mBranchesTable, mRoot);
+
+            mRoot.Add(BuildToolbar());
+            mRoot.Add(content);
+
+            SetShowHiddenBranches(mShowHiddenBranches);
+
+            RegisterEvents();
+        }
+
+        VisualElement BuildToolbar()
+        {
+            UnityEditor.UIElements.Toolbar toolbar = ControlBuilder.Toolbar.Create();
+
+            mRefreshButton = ControlBuilder.Toolbar.CreateImageButtonLeft(
+                Images.GetRefreshIcon(),
+                PlasticLocalization.Name.RefreshButton.GetString(),
+                () => ((IRefreshableView)this).Refresh());
+
+            mDateFilterMenu = ControlBuilder.Toolbar.CreateEnumFilterMenu(
+                UnityConstants.BRANCHES_DATE_FILTER_SETTING_NAME,
+                DateFilter.Type.LastMonth,
+                DateFilterMenu_OnTypeSelected);
+            mDateFilterMenu.Menu.style.width = UnityConstants.TOOLBAR_DATE_FILTER_COMBO_WIDTH;
+
+            ToolbarSpacer spacer = new ToolbarSpacer();
+            spacer.style.flexGrow = 1;
+
+            mShowHiddenBranchesToggle = ControlBuilder.Toolbar.CreateImageToggle(
+                Images.GetHideIcon(),
+                PlasticLocalization.Name.ShowHiddenBranchesTooltip.GetString());
+
+            toolbar.Add(mRefreshButton);
+            toolbar.Add(mDateFilterMenu.Menu);
+            toolbar.Add(spacer);
+            toolbar.Add(mShowHiddenBranchesToggle);
+            toolbar.Add(mFilterEntry.SearchField);
+
+            return toolbar;
+        }
+
+        bool mShowHiddenBranches;
+        bool mbShouldNotifySelectionAfterRefresh;
+        float mMergeRequestBadgeWidth;
+
+        PlasticTable<object> mBranchesTable;
+        BadgePanel mMergeRequestBadgeProbe;
+        MergeRequestTooltipPopup mMergeRequestTooltipPopup;
+        VisualElement mHoveredMergeRequestCell;
+        long mHoveredBranchId = NO_BRANCH_ID;
+        EmptyStateMessagePanel mEmptyStatePanel;
+        ViewProgressOverlay mProgressOverlay;
+        VisualElement mRoot;
+        ToolbarButton mRefreshButton;
+        EnumFilterMenu<DateFilter.Type> mDateFilterMenu;
+        ToolbarToggle mShowHiddenBranchesToggle;
+        FilterEntry<object> mFilterEntry;
 
         LaunchTool.IProcessExecutor mProcessExecutor;
         LaunchTool.IShowDownloadPlasticExeWindow mShowDownloadPlasticExeWindow;
+
+        readonly BranchesViewMenu mMenu;
+        readonly AsyncMergeRequestLoader mMergeRequestLoader;
+        readonly DelayedActionBySecondsRunner mDelayedSelectionRunner;
         readonly BranchOperations mBranchOperations;
         readonly FillBranchesView mFillBranchesView;
-        readonly EmptyStatePanel mEmptyStatePanel;
         readonly SwitchAndShelve.IEnableSwitchAndShelveFeatureDialog mEnableSwitchAndShelveFeatureDialog;
         readonly IShelvePendingChangesQuestionerBuilder mShelvePendingChangesQuestionerBuilder;
         readonly ProgressControlsForViews mProgressControls;
@@ -653,5 +934,7 @@ namespace Unity.PlasticSCM.Editor.Views.Branches
         readonly ViewHost mViewHost;
         readonly WorkspaceInfo mWkInfo;
         readonly RepositorySpec mRepSpec;
+
+        const long NO_BRANCH_ID = -1;
     }
 }

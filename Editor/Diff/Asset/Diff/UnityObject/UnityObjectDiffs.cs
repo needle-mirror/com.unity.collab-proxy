@@ -30,9 +30,10 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 Dictionary<long, UnityEngine.Object> srcById = IdentityPairedDiffs.BuildFileIdMap(srcObjects);
                 Dictionary<long, UnityEngine.Object> dstById = IdentityPairedDiffs.BuildFileIdMap(dstObjects);
 
-                // Detect objects where LoadSerializedFileAndForget silently dropped
-                // data — missing scripts substituted as UnityEditor.FallbackEditorWindow,
-                // MonoBehaviours with unresolved MonoScript references,
+                // Detect objects where the loader silently dropped data — missing
+                // scripts substituted as UnityEditor.FallbackEditorWindow,
+                // MonoBehaviours with unresolved MonoScript references, GameObjects
+                // whose missing-script components a preview scene did not load,
                 // AnimatorOverrideControllers whose controller couldn't be
                 // resolved (BuildAsset wipes m_Clips in that state). These maps
                 // are consumed by the diff builders to tag each ObjectDiff with a
@@ -46,8 +47,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
                 {
                     IdentityPairedDiffs.Build(
                         srcById, dstById,
-                        srcFileIdInfo.HashByFileId,
-                        dstFileIdInfo.HashByFileId,
+                        srcFileIdInfo, dstFileIdInfo,
                         srcDataLoss, dstDataLoss,
                         pairs);
 
@@ -87,7 +87,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff.UnityObject
             if (dataLossCount > 0)
             {
                 mLog.InfoFormat(
-                    "LoadSerializedFileAndForget dropped data on {0} object(s) " +
+                    "The loader dropped data on {0} object(s) " +
                     "while diffing '{1}' and '{2}' — these diffs are incomplete " +
                     "and the user should be steered to text diff",
                     dataLossCount, srcFile, dstFile);

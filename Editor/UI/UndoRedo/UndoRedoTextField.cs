@@ -43,6 +43,13 @@ namespace Unity.PlasticSCM.Editor.UI.UndoRedo
             mUndoRedoHelper.Snapshot();
         }
 
+        internal void SetValueWithoutNotifyAndClearHistory(string value)
+        {
+            mUndoRedoHelper.Clear();
+
+            SetValueWithoutNotify(value);
+        }
+
         void SetTextFieldStateWithoutSnapshot(UndoRedoState state)
         {
             mbIsSettingStateWithoutSnapshot = true;

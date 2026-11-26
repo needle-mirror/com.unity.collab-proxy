@@ -45,7 +45,10 @@ namespace Unity.PlasticSCM.Editor
         static string GetDefaultAssemblyLocation(Assembly assembly)
         {
             string assemblyLocation = GetAssemblyLocation(assembly);
+
+#pragma warning disable SYSLIB0012 // Mono editors still need the CodeBase fallback but CoreCLR flags it as obsolete
             string codebase = assembly.EscapedCodeBase;
+#pragma warning restore SYSLIB0012
 
             if (codebase == null)
                 return assemblyLocation;

@@ -62,7 +62,6 @@ namespace Unity.PlasticSCM.Editor.UI
             Step1,
             Step2,
             Step3,
-            StepOk,
             ButtonSsoSignInUnity,
             ButtonSsoSignInEmail,
             ButtonSsoSignInGoogle,
@@ -109,6 +108,20 @@ namespace Unity.PlasticSCM.Editor.UI
             IconArrowDown,
             IconCheckMark,
             IconUnityProject,
+            IconMergeRequest,
+            IconCodeReview,
+            IconMergeRequestDraft,
+            IconMergeRequestOpen,
+            IconMergeRequestClosed,
+            IconMergeRequestMerged,
+            IconUnderReview,
+            IconReviewed,
+            IconReworkRequired,
+            IconComment,
+            IconUnresolvedIssues,
+            IconGroup,
+            IconStatusBarSuccess,
+            IconCrossCircle,
         }
 
         internal static Texture2D GetImage(Name image)
@@ -538,14 +551,6 @@ namespace Unity.PlasticSCM.Editor.UI
             return mEmptyGravatarIcon;
         }
 
-        internal static Texture2D GetStepOkIcon()
-        {
-            if (mStepOkIcon == null)
-                mStepOkIcon = Images.GetImage(Images.Name.StepOk);
-
-            return mStepOkIcon;
-        }
-
         internal static Texture2D GetStep1Icon()
         {
             if (mStep1Icon == null)
@@ -871,6 +876,118 @@ namespace Unity.PlasticSCM.Editor.UI
             return mUnityProjectIcon;
         }
 
+        internal static Texture2D GetMergeRequestIcon()
+        {
+            if (mMergeRequestIcon == null)
+                mMergeRequestIcon = GetImage(Name.IconMergeRequest);
+
+            return mMergeRequestIcon;
+        }
+
+        internal static Texture2D GetCodeReviewIcon()
+        {
+            if (mCodeReviewIcon == null)
+                mCodeReviewIcon = GetImage(Name.IconCodeReview);
+
+            return mCodeReviewIcon;
+        }
+
+        internal static Texture2D GetMergeRequestDraftIcon()
+        {
+            if (mMergeRequestDraftIcon == null)
+                mMergeRequestDraftIcon = GetImage(Name.IconMergeRequestDraft);
+
+            return mMergeRequestDraftIcon;
+        }
+
+        internal static Texture2D GetMergeRequestOpenIcon()
+        {
+            if (mMergeRequestOpenIcon == null)
+                mMergeRequestOpenIcon = GetImage(Name.IconMergeRequestOpen);
+
+            return mMergeRequestOpenIcon;
+        }
+
+        internal static Texture2D GetMergeRequestClosedIcon()
+        {
+            if (mMergeRequestClosedIcon == null)
+                mMergeRequestClosedIcon = GetImage(Name.IconMergeRequestClosed);
+
+            return mMergeRequestClosedIcon;
+        }
+
+        internal static Texture2D GetMergeRequestMergedIcon()
+        {
+            if (mMergeRequestMergedIcon == null)
+                mMergeRequestMergedIcon = GetImage(Name.IconMergeRequestMerged);
+
+            return mMergeRequestMergedIcon;
+        }
+
+        internal static Texture2D GetUnderReviewIcon()
+        {
+            if (mUnderReviewIcon == null)
+                mUnderReviewIcon = GetImage(Name.IconUnderReview);
+
+            return mUnderReviewIcon;
+        }
+
+        internal static Texture2D GetReviewedIcon()
+        {
+            if (mReviewedIcon == null)
+                mReviewedIcon = GetImage(Name.IconReviewed);
+
+            return mReviewedIcon;
+        }
+
+        internal static Texture2D GetReworkRequiredIcon()
+        {
+            if (mReworkRequiredIcon == null)
+                mReworkRequiredIcon = GetImage(Name.IconReworkRequired);
+
+            return mReworkRequiredIcon;
+        }
+
+        internal static Texture2D GetCommentIcon()
+        {
+            if (mCommentIcon == null)
+                mCommentIcon = GetImage(Name.IconComment);
+
+            return mCommentIcon;
+        }
+
+        internal static Texture2D GetUnresolvedIssuesIcon()
+        {
+            if (mUnresolvedIssuesIcon == null)
+                mUnresolvedIssuesIcon = GetImage(Name.IconUnresolvedIssues);
+
+            return mUnresolvedIssuesIcon;
+        }
+
+        internal static Texture2D GetGroupIcon()
+        {
+            if (mGroupIcon == null)
+                mGroupIcon = GetImage(Name.IconGroup);
+
+            return mGroupIcon;
+        }
+
+        internal static Texture2D GetStatusBarSuccessIcon()
+        {
+            if (mStatusBarSuccessIcon == null)
+                mStatusBarSuccessIcon = GetImage(Name.IconStatusBarSuccess);
+
+            return mStatusBarSuccessIcon;
+        }
+
+        internal static Texture2D GetCrossCircleIcon()
+        {
+            if (mCrossCircleIcon == null)
+                mCrossCircleIcon = GetImage(Name.IconCrossCircle);
+
+            return mCrossCircleIcon;
+        }
+
         internal static Texture2D GetTreeviewBackgroundTexture()
         {
             if (mTreeviewBackgroundTexture == null)
@@ -939,9 +1056,10 @@ namespace Unity.PlasticSCM.Editor.UI
             mOwnedTextures.Clear();
         }
 
-        static Texture2D GetNewTextureFromFile(string path)
+        static Texture2D GetNewTextureFromFile(string relativePath)
         {
-            return GetNewTextureFromBytes(1, 1, File.ReadAllBytes(path));
+            return GetNewTextureFromBytes(
+                1, 1, File.ReadAllBytes(AssetsPath.GetFullPath.ForPath(relativePath)));
         }
 
         static Texture2D GetOverlay(Name image)
@@ -1205,7 +1323,6 @@ namespace Unity.PlasticSCM.Editor.UI
         static Texture2D mPackageUpdateAvailabledIcon;
 
         static Texture2D mEmptyGravatarIcon;
-        static Texture2D mStepOkIcon;
         static Texture2D mStep1Icon;
         static Texture2D mStep2Icon;
         static Texture2D mStep3Icon;
@@ -1227,6 +1344,20 @@ namespace Unity.PlasticSCM.Editor.UI
         static Texture2D mCheckMarkIcon;
 
         static Texture2D mUnityProjectIcon;
+        static Texture2D mMergeRequestIcon;
+        static Texture2D mCodeReviewIcon;
+        static Texture2D mMergeRequestDraftIcon;
+        static Texture2D mMergeRequestOpenIcon;
+        static Texture2D mMergeRequestClosedIcon;
+        static Texture2D mMergeRequestMergedIcon;
+        static Texture2D mUnderReviewIcon;
+        static Texture2D mReviewedIcon;
+        static Texture2D mReworkRequiredIcon;
+        static Texture2D mCommentIcon;
+        static Texture2D mUnresolvedIssuesIcon;
+        static Texture2D mGroupIcon;
+        static Texture2D mStatusBarSuccessIcon;
+        static Texture2D mCrossCircleIcon;
 
         static readonly HashSet<string> mAudioExtensions = new HashSet<string> {
             ".wav", ".mp3", ".ogg", ".aiff", ".aif" };

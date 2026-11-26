@@ -1,17 +1,20 @@
 using System;
 using System.Collections.Generic;
 
-using UnityEngine;
 using UnityEditor;
+using UnityEngine.UIElements;
 
-using Codice.CM.Common;
 using Codice.Client.Common;
 using Codice.Client.Common.Authentication;
 using Codice.Client.Common.Connection;
 using Codice.Client.Common.WebApi.Responses;
+using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Home;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Configuration
 {
@@ -20,23 +23,47 @@ namespace Unity.PlasticSCM.Editor.Configuration
         OAuthSignIn.INotify,
         GetCloudOrganizations.INotify
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 525, 450);
-            }
-        }
+        internal Label UnityIdLabel { get { return mUnityIdLabel; } }
+        internal Button UnityIdButton { get { return mUnityIdButton; } }
+        internal Label OrLabel { get { return mOrLabel; } }
+        internal TextField EmailField { get { return mEmailField; } }
+        internal TextField PasswordField { get { return mPasswordField; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static AskCredentialsToUser.DialogData RequestCredentials(
             string cloudServer,
             EditorWindow parentWindow)
         {
-            SSOCredentialsDialog dialog = Create(cloudServer);
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            return RequestCredentials(cloudServer, new OAuthSignIn.Browser(), parentWindow);
+        }
+
+        internal static AskCredentialsToUser.DialogData RequestCredentials(
+            string cloudServer,
+            OAuthSignIn.IOpenBrowser browser,
+            EditorWindow parentWindow)
+        {
+            SSOCredentialsDialog dialog = Create(cloudServer, browser);
+
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
             return dialog.BuildCredentialsDialogData(dialogResult);
+        }
+
+        internal static SSOCredentialsDialog Create(
+            string cloudServer,
+            OAuthSignIn.IOpenBrowser browser)
+        {
+            SSOCredentialsDialog dialog = CreateInstance<SSOCredentialsDialog>();
+            dialog.mOrganizationInfo = OrganizationsInformation.FromServer(cloudServer);
+            dialog.mBrowser = browser;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -44,97 +71,48 @@ namespace Unity.PlasticSCM.Editor.Configuration
             return PlasticLocalization.Name.CredentialsDialogTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.CredentialsDialogExplanation.GetString(mOrganizationInfo.DisplayName);
+            SetExplanation(PlasticLocalization.Name.CredentialsDialogExplanation.GetString(
+                mOrganizationInfo.DisplayName));
+
+            mUnityIdLabel = ControlBuilder.Label.CreateParagraphLabel("Sign in with Unity ID");
+
+            mOrLabel = ControlBuilder.Label.CreateParagraphLabel("    --or--    ");
+            mOrLabel.style.marginTop = OR_TOP_MARGIN;
+
+            AddComponents(
+                mUnityIdLabel,
+                CreateUnityIdButton(),
+                mOrLabel,
+                ControlBuilder.Label.CreateParagraphLabel("Sign in with email"),
+                CreateEmailArea(),
+                CreatePasswordArea());
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton, mUnityIdButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            mEmailField.schedule.Execute(() => mEmailField.Focus());
         }
 
-        protected override void DoComponentsArea()
+        protected override void OnClosed()
         {
-            Paragraph("Sign in with Unity ID");
-            GUILayout.Space(5);
+            mbIsClosed = true;
 
-            DoUnityIDButton();
-
-            GUILayout.Space(25);
-            Paragraph("    --or--    ");
-
-            Paragraph("Sign in with email");
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.Email.GetString(),
-                    GUILayout.Width(80));
-
-                Rect emailRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mEmail = EditorGUI.TextField(emailRect, mEmail);
-            }
-
-            GUILayout.Space(5);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.Password.GetString(),
-                    GUILayout.Width(80));
-
-                Rect passwordRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mPassword = EditorGUI.PasswordField(passwordRect, mPassword);
-            }
-        }
-
-        void DoUnityIDButton()
-        {
-            if (NormalButton("Sign in with Unity ID"))
-            {
-                Guid state = Guid.NewGuid();
-
-                OAuthSignInForUnityPackage(
-                    GetAuthProviders.GetUnityIdAuthProvider(string.Empty, state),
-                    GetCredentialsFromState.Build(
-                        string.Empty,
-                        state,
-                        SEIDWorkingMode.SSOWorkingMode,
-                        PlasticGui.Plastic.WebRestAPI));
-            }
-        }
-
-        internal override void OkButtonAction()
-        {
-            mCredentials = new Credentials(
-                new SEID(mEmail, false, mPassword),
-                SEIDWorkingMode.LDAPWorkingMode);
-
-            GetCloudOrganizations.GetOrganizationsInThreadWaiter(
-                mCredentials.User.Data,
-                mCredentials.User.Password,
-                mProgressControls,
-                this,
-                PlasticGui.Plastic.WebRestAPI,
-                CmConnection.Get());
-        }
-
-        void OAuthSignInForUnityPackage(
-            AuthProvider authProvider, IGetCredentialsFromState getCredentialsFromState)
-        {
-            OAuthSignIn oAuthSignIn = new OAuthSignIn();
-
-            oAuthSignIn.SignInForProviderInThreadWaiter(
-                authProvider,
-                string.Empty,
-                mProgressControls,
-                this,
-                new OAuthSignIn.Browser(),
-                getCredentialsFromState);
+            if (mOAuthSignIn != null)
+                mOAuthSignIn.Cancel();
         }
 
         void OAuthSignIn.INotify.SignedInForCloud(
@@ -142,13 +120,7 @@ namespace Unity.PlasticSCM.Editor.Configuration
         {
             mCredentials = credentials;
 
-            GetCloudOrganizations.GetOrganizationsInThreadWaiter(
-                mCredentials.User.Data,
-                mCredentials.User.Password,
-                mProgressControls,
-                this,
-                PlasticGui.Plastic.WebRestAPI,
-                CmConnection.Get());
+            GetOrganizations();
         }
 
         void OAuthSignIn.INotify.SignedInForOnPremise(
@@ -160,12 +132,18 @@ namespace Unity.PlasticSCM.Editor.Configuration
 
         void OAuthSignIn.INotify.Cancel(string errorMessage)
         {
+            if (mbIsClosed)
+                return;
+
             CancelButtonAction();
         }
 
         void GetCloudOrganizations.INotify.CloudOrganizationsRetrieved(
             List<string> cloudOrganizations)
         {
+            if (mbIsClosed)
+                return;
+
             if (!cloudOrganizations.Contains(mOrganizationInfo.Server))
             {
                 CancelButtonAction();
@@ -178,13 +156,58 @@ namespace Unity.PlasticSCM.Editor.Configuration
                 mCredentials.User.Data,
                 mCredentials.User.Password);
 
-            GetWindow<UVCSWindow>().RefreshWorkspaceUI();
+            UVCSWindow window = GetWindowIfOpened.UVCS();
+
+            if (window != null)
+                window.RefreshWorkspaceUI();
+
             OkButtonAction();
         }
 
         void GetCloudOrganizations.INotify.Error(ErrorResponse.ErrorFields error)
         {
+            if (mbIsClosed)
+                return;
+
             CancelButtonAction();
+        }
+
+        void UnityIdButton_Clicked()
+        {
+            Guid state = Guid.NewGuid();
+
+            mOAuthSignIn = new OAuthSignIn();
+            mOAuthSignIn.SignInForProviderInThreadWaiter(
+                GetAuthProviders.GetUnityIdAuthProvider(string.Empty, state),
+                string.Empty,
+                mProgressControls,
+                this,
+                mBrowser,
+                GetCredentialsFromState.Build(
+                    string.Empty,
+                    state,
+                    SEIDWorkingMode.SSOWorkingMode,
+                    PlasticGui.Plastic.WebRestAPI));
+        }
+
+        void OkButton_Clicked()
+        {
+            mCredentials = new Credentials(
+                new SEID(mEmailField.value, false, mPasswordField.value),
+                SEIDWorkingMode.LDAPWorkingMode);
+
+            GetOrganizations();
+        }
+
+        void GetOrganizations()
+        {
+            GetCloudOrganizations.GetOrganizationsInThreadWaiter(
+                mCredentials.User.Data,
+                mCredentials.User.Password,
+                mProgressControls,
+                this,
+                PlasticGui.Plastic.WebRestAPI,
+                CmConnection.Get());
         }
 
         AskCredentialsToUser.DialogData BuildCredentialsDialogData(ResponseType dialogResult)
@@ -194,20 +217,59 @@ namespace Unity.PlasticSCM.Editor.Configuration
                 : AskCredentialsToUser.DialogData.Failure(SEIDWorkingMode.SSOWorkingMode);
         }
 
-        static SSOCredentialsDialog Create(string server)
+        Button CreateUnityIdButton()
         {
-            var instance = CreateInstance<SSOCredentialsDialog>();
-            instance.mOrganizationInfo = OrganizationsInformation.FromServer(server);
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
+            mUnityIdButton = ControlBuilder.Button.CreateButton(
+                "Sign in with Unity ID", UnityIdButton_Clicked);
+            mUnityIdButton.focusable = false;
+            mUnityIdButton.style.alignSelf = Align.FlexStart;
+            mUnityIdButton.style.minWidth = ControlBuilder.Button.DIALOG_BUTTON_MIN_WIDTH;
+            mUnityIdButton.style.height = ControlBuilder.Button.DIALOG_BUTTON_HEIGHT;
+            mUnityIdButton.style.marginTop = UNITY_ID_BUTTON_TOP_MARGIN;
+
+            return mUnityIdButton;
         }
 
-        string mEmail;
-        string mPassword = string.Empty;
+        VisualElement CreateEmailArea()
+        {
+            mEmailField = ControlBuilder.TextField.CreateTextField();
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.Email.GetString()),
+                LABEL_WIDTH,
+                mEmailField);
+        }
+
+        VisualElement CreatePasswordArea()
+        {
+            mPasswordField = ControlBuilder.TextField.CreatePasswordField();
+
+            VisualElement result = EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.Password.GetString()),
+                LABEL_WIDTH,
+                mPasswordField);
+            result.style.marginBottom = 0;
+            return result;
+        }
+
+        Label mUnityIdLabel;
+        Button mUnityIdButton;
+        Label mOrLabel;
+        TextField mEmailField;
+        TextField mPasswordField;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
         Credentials mCredentials;
-
         OrganizationInfo mOrganizationInfo;
+        OAuthSignIn.IOpenBrowser mBrowser;
+        OAuthSignIn mOAuthSignIn;
+        bool mbIsClosed;
+
+        const float DIALOG_WIDTH = 525f;
+        const float LABEL_WIDTH = 80f;
+        const float UNITY_ID_BUTTON_TOP_MARGIN = 13f;
+        const float OR_TOP_MARGIN = 29f;
     }
 }

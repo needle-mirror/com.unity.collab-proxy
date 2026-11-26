@@ -1,57 +1,73 @@
+using System;
+
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common.WebApi.Responses;
 using PlasticGui.WorkspaceWindow.NotificationBar;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.StatusBar
 {
-    class NotificationBar : INotificationBar
+    internal class NotificationBar : VisualElement, INotificationBar
     {
-        internal bool HasNotification { get; private set; }
-        internal bool IsVisible { get; private set; }
-
-        internal NotificationBar()
+        internal interface INotificationActionLauncher
         {
-            mSubscriptionPanel = new ActionPanel();
-            mContactPanel = new ActionPanel();
+            void Launch(
+                CloudServerInfo cloudServerInfo,
+                string actionUrl,
+                bool isContactSupportAction);
+        }
 
-            IsVisible = EditorPrefs.GetBool(
+        internal bool HasNotification
+        {
+            get { return mSubscriptionPanel.HasNotification || mContactPanel.HasNotification; }
+        }
+
+        internal bool IsVisible { get { return mbIsVisible; } }
+        internal ActionPanel SubscriptionPanel { get { return mSubscriptionPanel; } }
+        internal ActionPanel ContactPanel { get { return mContactPanel; } }
+        internal Button CloseButton { get { return mCloseButton; } }
+
+        internal NotificationBar(Action notificationChanged)
+        {
+            mNotificationChanged = notificationChanged;
+            mbIsVisible = LoadVisibility();
+
+            CreateGUI();
+
+            UpdateVisibility();
+        }
+
+        internal static bool LoadVisibility()
+        {
+            return EditorPrefs.GetBool(
                 UnityConstants.SHOW_NOTIFICATION_KEY_NAME,
                 true);
         }
 
-        internal void SetVisibility(bool isVisible)
+        internal static void SaveVisibility(bool isVisible)
         {
-            IsVisible = isVisible;
-
             EditorPrefs.SetBool(
                 UnityConstants.SHOW_NOTIFICATION_KEY_NAME,
                 isVisible);
         }
 
-        internal void OnGUI()
+        internal void SetVisibility(bool isVisible)
         {
-            GUILayout.BeginVertical();
+            mbIsVisible = isVisible;
 
-            GUILayout.FlexibleSpace();
-            GUILayout.BeginHorizontal(UnityStyles.StatusBar.NotificationPanel);
+            SaveVisibility(isVisible);
 
-            if (mSubscriptionPanel.HasNotification)
-                mSubscriptionPanel.OnGUI();
+            NotifyNotificationChanged();
+        }
 
-            GUILayout.FlexibleSpace();
-
-            if (mContactPanel.HasNotification)
-                mContactPanel.OnGUI();
-
-            DrawCloseButton(this);
-
-            GUILayout.EndHorizontal();
-            GUILayout.FlexibleSpace();
-
-            GUILayout.EndVertical();
+        internal void SetNotificationActionLauncherForTesting(
+            INotificationActionLauncher notificationActionLauncher)
+        {
+            mNotificationActionLauncher = notificationActionLauncher;
         }
 
         void INotificationBar.SetActions(
@@ -62,36 +78,116 @@ namespace Unity.PlasticSCM.Editor.StatusBar
             mSubscriptionPanel.SetAction(cloudServerInfo, subscriptionAction, false);
             mContactPanel.SetAction(cloudServerInfo, contactAction, true);
 
-            HasNotification = mSubscriptionPanel.HasNotification || mContactPanel.HasNotification;
+            NotifyNotificationChanged();
         }
 
         void INotificationBar.CleanActions()
         {
-            HasNotification = false;
-
             mSubscriptionPanel.SetAction(null, null, false);
             mContactPanel.SetAction(null, null, false);
+
+            NotifyNotificationChanged();
         }
 
-        static void DrawCloseButton(NotificationBar notificationBar)
+        void NotifyNotificationChanged()
         {
-            GUILayout.BeginVertical();
-            GUILayout.FlexibleSpace();
+            UpdateVisibility();
 
-            if (GUILayout.Button(
-                    new GUIContent(Images.GetCloseIcon()),
-                    UnityStyles.StatusBar.NotificationPanelCloseButton))
+            mNotificationChanged();
+        }
+
+        void UpdateVisibility()
+        {
+            this.SetVisible(HasNotification && mbIsVisible);
+        }
+
+        void LaunchAction(
+            CloudServerInfo cloudServerInfo,
+            string actionUrl,
+            bool isContactSupportAction)
+        {
+            mNotificationActionLauncher.Launch(
+                cloudServerInfo,
+                actionUrl,
+                isContactSupportAction);
+        }
+
+        void CloseButton_Clicked()
+        {
+            SetVisibility(false);
+        }
+
+        void CreateGUI()
+        {
+            style.flexShrink = 0;
+            style.height = NOTIFICATION_BAR_HEIGHT;
+            style.backgroundColor = UnityStyles.Colors.BackgroundBar;
+
+            mSubscriptionPanel = new ActionPanel(LaunchAction);
+            mContactPanel = new ActionPanel(LaunchAction);
+            mCloseButton = CreateCloseButton(CloseButton_Clicked);
+
+            VisualElement spacer = new VisualElement();
+            spacer.style.flexGrow = 1;
+
+            VisualElement panel = EntriesPacker.CreateHPanel(
+                mSubscriptionPanel,
+                spacer,
+                mContactPanel,
+                mCloseButton);
+            panel.style.height = NOTIFICATION_PANEL_HEIGHT;
+            panel.style.marginTop = NOTIFICATION_PANEL_TOP_MARGIN;
+            panel.style.marginLeft = NOTIFICATION_PANEL_HORIZONTAL_MARGIN;
+            panel.style.marginRight = NOTIFICATION_PANEL_HORIZONTAL_MARGIN;
+            panel.style.paddingLeft = NOTIFICATION_PANEL_LEFT_PADDING;
+            panel.style.paddingBottom = NOTIFICATION_PANEL_BOTTOM_PADDING;
+            panel.style.alignItems = Align.Center;
+            panel.style.backgroundColor = UnityStyles.Colors.NotificationPanelBackground;
+            panel.style.borderTopLeftRadius = NOTIFICATION_PANEL_BORDER_RADIUS;
+            panel.style.borderTopRightRadius = NOTIFICATION_PANEL_BORDER_RADIUS;
+            panel.style.borderBottomLeftRadius = NOTIFICATION_PANEL_BORDER_RADIUS;
+            panel.style.borderBottomRightRadius = NOTIFICATION_PANEL_BORDER_RADIUS;
+
+            Add(panel);
+        }
+
+        static Button CreateCloseButton(Action closeAction)
+        {
+            Button result = ControlBuilder.Button.CreateImageButton(
+                Images.GetCloseIcon(),
+                string.Empty,
+                closeAction);
+            result.style.width = CLOSE_BUTTON_SIZE;
+            result.style.height = CLOSE_BUTTON_SIZE;
+            result.style.marginTop = CLOSE_BUTTON_TOP_MARGIN;
+            result.style.marginLeft = CLOSE_BUTTON_LEFT_MARGIN;
+            result.style.backgroundColor = Color.clear;
+            result.style.borderTopWidth = 0;
+            result.style.borderBottomWidth = 0;
+            result.style.borderLeftWidth = 0;
+            result.style.borderRightWidth = 0;
+            result.style.paddingLeft = 0;
+            result.style.paddingRight = 0;
+            result.style.paddingTop = 0;
+            result.style.paddingBottom = 0;
+            return result;
+        }
+
+        internal class ActionPanel : VisualElement
+        {
+            internal bool HasNotification { get { return mHasNotification; } }
+            internal Label MessageLabel { get { return mMessageLabel; } }
+            internal Button Link { get { return mLink; } }
+
+            internal ActionPanel(
+                Action<CloudServerInfo, string, bool> launchAction)
             {
-                notificationBar.SetVisibility(false);
+                mLaunchAction = launchAction;
+
+                CreateGUI();
+
+                this.SetVisible(false);
             }
-
-            GUILayout.FlexibleSpace();
-            GUILayout.EndVertical();
-        }
-
-        class ActionPanel
-        {
-            internal bool HasNotification { get; private set; }
 
             internal void SetAction(
                 CloudServerInfo cloudServerInfo,
@@ -100,29 +196,19 @@ namespace Unity.PlasticSCM.Editor.StatusBar
             {
                 if (action == null)
                 {
-                    HasNotification = false;
+                    mHasNotification = false;
+                    this.SetVisible(false);
                     return;
                 }
 
                 mCloudServerInfo = cloudServerInfo;
                 mActionButton = action.Button;
-                mIsContactSupportAction = isContactSupportAction;
+                mbIsContactSupportAction = isContactSupportAction;
 
-                HasNotification = true;
-                mLabelText = action.Message;
+                mHasNotification = true;
+                this.SetVisible(true);
+                mMessageLabel.text = action.Message;
                 SetButton(action.Button);
-            }
-
-            internal void OnGUI()
-            {
-                DrawLabel(mLabelText);
-
-                if (!mIsButtonVisible)
-                    return;
-
-                DrawButton(
-                    mCloudServerInfo, mActionButton.Url,
-                    mIsContactSupportAction, mButtonText);
             }
 
             void SetButton(
@@ -130,61 +216,70 @@ namespace Unity.PlasticSCM.Editor.StatusBar
             {
                 if (actionButton == null)
                 {
-                    mButtonText = string.Empty;
-                    mIsButtonVisible = false;
+                    mLink.text = string.Empty;
+                    mLink.SetVisible(false);
                     return;
                 }
 
-                mButtonText = actionButton.Caption;
-                mIsButtonVisible = true;
+                mLink.text = actionButton.Caption;
+                mLink.SetVisible(true);
             }
 
-            static void DrawLabel(string text)
+            void Link_Clicked()
             {
-                GUILayout.BeginVertical();
-                GUILayout.FlexibleSpace();
-
-                GUILayout.Label(
-                    text,
-                    UnityStyles.StatusBar.Label);
-
-                GUILayout.FlexibleSpace();
-                GUILayout.EndVertical();
+                mLaunchAction(
+                    mCloudServerInfo,
+                    mActionButton.Url,
+                    mbIsContactSupportAction);
             }
 
-            static void DrawButton(
-                CloudServerInfo cloudServerInfo,
-                string actionButtonUrl,
-                bool isContactSupportAction,
-                string buttonText)
+            void CreateGUI()
             {
-                GUILayout.BeginVertical();
-                GUILayout.FlexibleSpace();
+                style.flexDirection = FlexDirection.Row;
+                style.alignItems = Align.Center;
 
-                if (GUILayout.Button(
-                        buttonText,
-                        UnityStyles.StatusBar.NotificationPanelLink))
-                {
-                    LaunchNotificationAction.For(
-                        cloudServerInfo,
-                        actionButtonUrl,
-                        isContactSupportAction);
-                }
+                mMessageLabel = new Label();
 
-                GUILayout.FlexibleSpace();
-                GUILayout.EndVertical();
+                mLink = ControlBuilder.Button.CreateLinkLabel(
+                    string.Empty,
+                    Link_Clicked);
+                mLink.style.marginLeft = LINK_LEFT_MARGIN;
+                mLink.SetVisible(false);
+
+                Add(mMessageLabel);
+                Add(mLink);
             }
 
-            bool mIsButtonVisible;
-            string mButtonText;
-            string mLabelText;
+            bool mHasNotification;
+            Label mMessageLabel;
+            Button mLink;
 
-            bool mIsContactSupportAction;
+            bool mbIsContactSupportAction;
             CloudOrganizationHelpActionsResponse.ActionButton mActionButton;
             CloudServerInfo mCloudServerInfo;
+
+            readonly Action<CloudServerInfo, string, bool> mLaunchAction;
         }
 
+        bool mbIsVisible;
         ActionPanel mSubscriptionPanel;
         ActionPanel mContactPanel;
+        Button mCloseButton;
+        INotificationActionLauncher mNotificationActionLauncher =
+            new NotificationActionLauncher();
+
+        readonly Action mNotificationChanged;
+
+        const int NOTIFICATION_BAR_HEIGHT = 26;
+        const int NOTIFICATION_PANEL_HEIGHT = 22;
+        const int NOTIFICATION_PANEL_TOP_MARGIN = 1;
+        const int NOTIFICATION_PANEL_HORIZONTAL_MARGIN = 4;
+        const int NOTIFICATION_PANEL_LEFT_PADDING = 3;
+        const int NOTIFICATION_PANEL_BOTTOM_PADDING = 2;
+        const int NOTIFICATION_PANEL_BORDER_RADIUS = 2;
+        const int CLOSE_BUTTON_SIZE = 16;
+        const int CLOSE_BUTTON_TOP_MARGIN = 4;
+        const int CLOSE_BUTTON_LEFT_MARGIN = 5;
+        const int LINK_LEFT_MARGIN = 5;
     }
 }

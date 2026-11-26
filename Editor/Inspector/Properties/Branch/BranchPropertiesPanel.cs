@@ -2,25 +2,41 @@ using System;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow;
+using PlasticGui.WorkspaceWindow.MergeRequest;
+using PlasticGui.WorkspaceWindow.QueryViews.Branches;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
+using Unity.PlasticSCM.Editor.Inspector.Properties.Attributes;
 using Unity.PlasticSCM.Editor.Tool;
-using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 using Unity.PlasticSCM.Editor.Views.Diff;
-using Unity.PlasticSCM.Editor.Views.Properties;
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Inspector.Properties.Branch
 {
-    internal class BranchPropertiesPanel
+    internal class BranchPropertiesPanel :
+        VisualElement,
+        DiffModeSelector.IDiffModeListener,
+        AttributePanel.IMarkdownTooltipHost
     {
         internal bool IsChangesetByChangesetModeForTesting
         {
-            get { return mToolbarIndex == 1; }
-            set { mToolbarIndex = value ? 1 : 0; }
+            get { return IsChangesetByChangesetMode(); }
+            set
+            {
+                mDiffModeSelector.SetSelectedSegmentWithoutNotify(value ?
+                    DiffModeSelector.DIFF_CHANGESET_BY_CHANGESET :
+                    DiffModeSelector.DIFF_ENTIRE_BRANCH);
+                UpdateDiffModeVisibility();
+            }
         }
 
         internal DiffPanel DiffPanel => mDiffPanel;
+        internal DiffModeSelector DiffModeSelector => mDiffModeSelector;
+        internal PropertiesPanel PropertiesPanel => mPropertiesPanel;
+        internal BranchMergeRequestPanel MergeRequestPanel => mMergeRequestPanel;
+        internal ChangesetByChangesetDiffPanel ChangesetByChangesetDiffPanel =>
+            mChangesetByChangesetDiffPanel;
 
         internal BranchPropertiesPanel(
             Action repaint,
@@ -35,16 +51,26 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Branch
             IPendingChangesUpdater pendingChangesUpdater,
             IIncomingChangesUpdater developerIncomingChangesUpdater,
             IIncomingChangesUpdater gluonIncomingChangesUpdater,
+            AsyncMergeRequestLoader mergeRequestLoader,
             EditorWindow parentWindow,
             bool isGluonMode)
         {
             mRepaint = repaint;
-            mToolbarIndex = SessionState.GetInt(TOOLBAR_INDEX_KEY, defaultValue: 0);
 
             mPropertiesPanel = new PropertiesPanel(repaint, workspaceWindow, parentWindow);
 
+            if (mergeRequestLoader != null)
+            {
+                mMergeRequestPanel = new BranchMergeRequestPanel(
+                    wkInfo,
+                    workspaceWindow,
+                    parentWindow,
+                    showDownloadPlasticExeWindow,
+                    processExecutor,
+                    mergeRequestLoader);
+            }
+
             mDiffPanel = new DiffPanel(
-                repaint,
                 wkInfo,
                 workspaceWindow,
                 viewSwitcher,
@@ -74,18 +100,35 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Branch
                 gluonIncomingChangesUpdater,
                 parentWindow,
                 isGluonMode);
+
+            BuildComponents(
+                GetSavedDiffMode(),
+                out mDiffModeSelector,
+                out mPropertiesSeparator);
+
+            UpdateDiffModeVisibility();
         }
 
         internal void OnEnable()
         {
+            mDiffModeSelector.OnEnable();
+            mPropertiesPanel.OnEnable();
             mDiffPanel.OnEnable();
             mChangesetByChangesetDiffPanel.OnEnable();
+
+            if (mMergeRequestPanel != null)
+                mMergeRequestPanel.OnEnable();
         }
 
         internal void OnDisable()
         {
+            mDiffModeSelector.OnDisable();
+            mPropertiesPanel.OnDisable();
             mDiffPanel.OnDisable();
             mChangesetByChangesetDiffPanel.OnDisable();
+
+            if (mMergeRequestPanel != null)
+                mMergeRequestPanel.OnDisable();
         }
 
         internal void Update()
@@ -99,7 +142,8 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Branch
         {
             ClearInfo();
 
-            mToolbarIndex = 0;
+            SessionState.EraseInt(TOOLBAR_INDEX_KEY);
+            IsChangesetByChangesetModeForTesting = false;
         }
 
         internal void ClearInfo()
@@ -108,114 +152,127 @@ namespace Unity.PlasticSCM.Editor.Inspector.Properties.Branch
             mPropertiesPanel.ClearInfo();
             mDiffPanel.ClearInfo();
             mChangesetByChangesetDiffPanel.ClearInfo();
+
+            if (mMergeRequestPanel != null)
+                mMergeRequestPanel.ClearInfo();
         }
 
         internal void SetSelectedObject(SelectedRepObjectInfoData selectedRepObjectInfoData)
         {
             mSelectedRepObjectInfoData = selectedRepObjectInfoData;
 
+            UpdateDiffModeVisibility();
+
             BranchInfo selectedBranchInfo = (BranchInfo)selectedRepObjectInfoData.ObjectInfo;
 
-            if (mToolbarIndex == 1)
+            if (IsChangesetByChangesetMode())
             {
                 mChangesetByChangesetDiffPanel.UpdateInfo(selectedRepObjectInfoData.MountPoint, selectedBranchInfo);
             }
             else
             {
                 mPropertiesPanel.UpdateInfo(selectedBranchInfo, selectedRepObjectInfoData.RepSpec);
+
+                if (mMergeRequestPanel != null)
+                {
+                    mMergeRequestPanel.UpdateInfo(
+                        selectedRepObjectInfoData.RepSpec, selectedBranchInfo);
+                }
+
                 mDiffPanel.UpdateInfo(selectedRepObjectInfoData.MountPoint, selectedBranchInfo);
             }
         }
 
-        internal void OnInspectorGUI()
+        MarkdownAttributeTooltipPopup AttributePanel.IMarkdownTooltipHost.
+            CreateMarkdownTooltipPopup()
         {
-            if (mToolbarIndex == 1)
-                mChangesetByChangesetDiffPanel.OnGUI();
-            else
-            {
-                mDiffPanel.OnGUI();
-            }
+            return new MarkdownAttributeTooltipPopup(this);
         }
 
-        internal void OnHeaderGUI()
+        void DiffModeSelector.IDiffModeListener.SelectedSegmentChanged()
         {
-            EditorGUILayout.BeginVertical();
+            SessionState.SetInt(TOOLBAR_INDEX_KEY, mDiffModeSelector.SelectedSegment);
 
-            DoDiffModeButtons();
-
-            DrawSeparator();
-
-            if (mToolbarIndex == 1)
-            {
-                EditorGUILayout.EndVertical();
-                return;
-            }
-
-            mPropertiesPanel.OnGUI();
-
-            DrawSeparator();
-
-            EditorGUILayout.EndVertical();
+            SetSelectedObject(mSelectedRepObjectInfoData);
         }
 
-        void DoDiffModeButtons()
+        bool IsChangesetByChangesetMode()
         {
-            EditorGUILayout.BeginVertical();
-
-            EditorGUILayout.Space(0.5f);
-
-            EditorGUILayout.BeginHorizontal();
-
-            GUILayout.FlexibleSpace();
-
-            //GUI.enabled = !mProgressControls.IsOperationRunning();
-
-            int previousToolbarIndex = mToolbarIndex;
-
-            string[] options = new string[]
-            {
-                PlasticLocalization.Name.DiffEntireBranch.GetString(),
-                PlasticLocalization.Name.DiffByChangeset.GetString()
-            };
-
-            mToolbarIndex = GUILayout.Toolbar(
-                mToolbarIndex,
-                options,
-                UnityStyles.LargeButton,
-                GUI.ToolbarButtonSize.FitToContents);
-
-            GUILayout.FlexibleSpace();
-
-            //GUI.enabled = true;
-
-            EditorGUILayout.EndHorizontal();
-
-            EditorGUILayout.Space(0.5f);
-
-            EditorGUILayout.EndVertical();
-
-            // If mode changed, update the panel with the currently selected branch
-            if (previousToolbarIndex != mToolbarIndex)
-            {
-                SessionState.SetInt(TOOLBAR_INDEX_KEY, mToolbarIndex);
-                SetSelectedObject(mSelectedRepObjectInfoData);
-            }
+            return mDiffModeSelector.SelectedSegment ==
+                DiffModeSelector.DIFF_CHANGESET_BY_CHANGESET;
         }
 
-        static void DrawSeparator()
+        bool IsTopLevelBranchSelected()
         {
-            Rect bottomSeparatorRect = GUILayoutUtility.GetRect(
-                0,
-                1,
-                GUILayout.ExpandWidth(true));
-            EditorGUI.DrawRect(bottomSeparatorRect, UnityStyles.Colors.BarBorder);
+            if (mSelectedRepObjectInfoData == null)
+                return false;
+
+            return BranchOperations.IsTopLevelBranch(
+                (BranchInfo)mSelectedRepObjectInfoData.ObjectInfo);
         }
 
-        int mToolbarIndex;
+        void UpdateDiffModeVisibility()
+        {
+            bool bIsChangesetByChangesetMode = IsChangesetByChangesetMode();
+            bool bIsMergeRequestPanelVisible = mMergeRequestPanel != null &&
+                !bIsChangesetByChangesetMode && !IsTopLevelBranchSelected();
+
+            mPropertiesPanel.SetVisible(!bIsChangesetByChangesetMode);
+            mPropertiesPanel.SetIsFollowedByPanel(bIsMergeRequestPanelVisible);
+            mPropertiesSeparator.SetVisible(!bIsChangesetByChangesetMode);
+            mDiffPanel.SetVisible(!bIsChangesetByChangesetMode);
+            mChangesetByChangesetDiffPanel.SetVisible(bIsChangesetByChangesetMode);
+
+            if (mMergeRequestPanel != null)
+                mMergeRequestPanel.SetVisible(bIsMergeRequestPanelVisible);
+        }
+
+        void BuildComponents(
+            int diffMode,
+            out DiffModeSelector diffModeSelector,
+            out VisualElement propertiesSeparator)
+        {
+            style.flexGrow = 1;
+
+            diffModeSelector = new DiffModeSelector(this, diffMode);
+            diffModeSelector.style.flexShrink = 0;
+
+            propertiesSeparator = ControlBuilder.Separators.CreateHorizontalSeparator();
+
+            mDiffPanel.style.flexGrow = 1;
+            mDiffPanel.style.flexBasis = 0;
+
+            mChangesetByChangesetDiffPanel.style.flexBasis = 0;
+
+            Add(diffModeSelector);
+            Add(ControlBuilder.Separators.CreateHorizontalSeparator());
+            Add(mPropertiesPanel);
+
+            if (mMergeRequestPanel != null)
+                Add(mMergeRequestPanel);
+
+            Add(propertiesSeparator);
+            Add(mDiffPanel);
+            Add(mChangesetByChangesetDiffPanel);
+        }
+
+        static int GetSavedDiffMode()
+        {
+            int savedDiffMode = SessionState.GetInt(
+                TOOLBAR_INDEX_KEY, DiffModeSelector.DIFF_ENTIRE_BRANCH);
+
+            return savedDiffMode == DiffModeSelector.DIFF_CHANGESET_BY_CHANGESET ?
+                DiffModeSelector.DIFF_CHANGESET_BY_CHANGESET :
+                DiffModeSelector.DIFF_ENTIRE_BRANCH;
+        }
+
         DiffPanel mDiffPanel;
         PropertiesPanel mPropertiesPanel;
         ChangesetByChangesetDiffPanel mChangesetByChangesetDiffPanel;
         SelectedRepObjectInfoData mSelectedRepObjectInfoData;
+        readonly BranchMergeRequestPanel mMergeRequestPanel;
+        readonly DiffModeSelector mDiffModeSelector;
+        readonly VisualElement mPropertiesSeparator;
         readonly Action mRepaint;
 
         const string TOOLBAR_INDEX_KEY = "BranchPropertiesPanel.ToolbarIndex";

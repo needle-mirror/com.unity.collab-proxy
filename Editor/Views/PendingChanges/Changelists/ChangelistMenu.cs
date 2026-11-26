@@ -1,9 +1,11 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.PendingChanges.Changelists;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Changelists
 {
@@ -18,13 +20,13 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Changelists
             BuildComponents(isGluonMode);
         }
 
-        internal void Popup()
+        internal void Populate(DropdownMenu menu)
         {
-            GenericMenu menu = new GenericMenu();
+            GenericMenu genericMenu = new GenericMenu();
 
-            UpdateMenuItems(menu);
+            UpdateMenuItems(genericMenu);
 
-            menu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(genericMenu, menu);
         }
 
         internal bool ProcessKeyActionIfNeeded(Event e)

@@ -9,6 +9,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer
 {
     internal class BranchExplorerEmptyStatePanel : VisualElement
     {
+        internal Button ResetFiltersButton => mResetFiltersButton;
+
         internal BranchExplorerEmptyStatePanel(Action resetFiltersAction)
         {
             mResetFiltersAction = resetFiltersAction;

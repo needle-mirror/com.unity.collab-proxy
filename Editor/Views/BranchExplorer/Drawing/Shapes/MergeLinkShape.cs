@@ -41,6 +41,14 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
         internal override bool HasContextMenu() => true;
 
+        internal override void UpdateOpacity()
+        {
+            if (!ConnectsHiddenBranch(LinkDraw))
+                return;
+
+            style.opacity = IsSelected ? 1 : HIDDEN_BRANCH_OPACITY;
+        }
+
         internal override void OnScrollChanged()
         {
             if (!LinkDraw.Pending)
@@ -111,6 +119,21 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
                 null);
         }
 
+        static bool ConnectsHiddenBranch(LinkDrawInfo link)
+        {
+            if (link.SourceChangeset != null &&
+                link.SourceChangeset.Branch != null &&
+                link.SourceChangeset.Branch.IsHidden)
+                return true;
+
+            if (link.DestinationChangeset != null &&
+                link.DestinationChangeset.Branch != null &&
+                link.DestinationChangeset.Branch.IsHidden)
+                return true;
+
+            return false;
+        }
+
         static void TranslateHitTestPath(List<Vector2> hitTestPath, Vector2 offset)
         {
             for (int i = 0; i < hitTestPath.Count; i++)
@@ -157,6 +180,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         }
 
         const float HIT_TEST_TOLERANCE = 6f;
+        const float HIDDEN_BRANCH_OPACITY = 0.3f;
 
         Rect mLocalSource;
         Rect mLocalDestination;

@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.Property
 {
     internal static class IgnoredProperties
@@ -39,10 +41,6 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.Property
             if (propertyPath == "m_GameObject" || propertyPath.StartsWith("m_GameObject."))
                 return true;
 
-            // scene/prefab root list — structural, not property data
-            if (propertyPath == "m_Roots" || propertyPath.StartsWith("m_Roots."))
-                return true;
-
             // Transform hierarchy (parent/children/sibling order)
             if (propertyPath == "m_Children" || propertyPath.StartsWith("m_Children."))
                 return true;
@@ -62,6 +60,41 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common.Property
                 return true;
 
             return false;
+        }
+
+        internal static PropertyTreeNode FilterSections(PropertyTreeNode root)
+        {
+            List<PropertyTreeNode> filteredSections =
+                new List<PropertyTreeNode>(root.Children.Count);
+
+            foreach (PropertyTreeNode section in root.Children)
+                filteredSections.Add(FilterChildren(section));
+
+            return PropertyTreeNode.CreateRoot(filteredSections);
+        }
+
+        static PropertyTreeNode FilterChildren(PropertyTreeNode section)
+        {
+            if (section.Children.Count == 0)
+                return section;
+
+            List<PropertyTreeNode> filteredChildren = new List<PropertyTreeNode>();
+
+            foreach (PropertyTreeNode child in section.Children)
+            {
+                if (!IsIgnored(child.Name))
+                    filteredChildren.Add(child);
+            }
+
+            return new PropertyTreeNode(
+                section.Name,
+                section.Path,
+                section.DisplayName,
+                section.Kind,
+                section.TypeTag,
+                section.Value,
+                filteredChildren,
+                section.Tag);
         }
     }
 }

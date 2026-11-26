@@ -37,6 +37,12 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options
 
         void OnEnable()
         {
+            if (!UVCSPluginIsEnabledPreference.IsEnabled())
+            {
+                CloseWindowIfOpened.OnNextUpdate(this);
+                return;
+            }
+
             mUVCSPlugin = UVCSPlugin.Instance;
             mUVCSPlugin.Enable();
 
@@ -52,25 +58,23 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options
             if (TryInitialize())
                 return;
 
-            // On domain reload, the BranchExplorerWindow may not have
-            // finished its own CreateGUI yet
             EditorApplication.delayCall += DelayedInitialize;
         }
 
         void DelayedInitialize()
         {
+            if (this == null)
+                return;
+
             if (!TryInitialize())
                 Close();
         }
 
         bool TryInitialize()
         {
-            BranchExplorerWindow brExWindow = GetWindowIfOpened.BranchExplorer();
-
-            if (brExWindow == null || mWkInfo == null)
+            if (mWkInfo == null)
                 return false;
 
-            mBrExWindow = brExWindow;
             BuildComponents();
             LoadConfiguration();
             return true;
@@ -238,11 +242,15 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Options
 
         IBranchExplorerView GetBranchExplorerView()
         {
-            return mBrExWindow.BranchExplorerView;
+            BranchExplorerWindow brExWindow = GetWindowIfOpened.BranchExplorer();
+
+            if (brExWindow == null)
+                return null;
+
+            return brExWindow.BranchExplorerView;
         }
 
         WorkspaceInfo mWkInfo;
-        BranchExplorerWindow mBrExWindow;
         int mSelectedSectionIndex;
 
         VisualElement mRightPane;

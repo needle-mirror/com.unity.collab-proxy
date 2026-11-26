@@ -19,7 +19,9 @@ using Unity.PlasticSCM.Editor.Views.Merge;
 
 namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations
 {
-    internal class ControlledPopupOperations : IQueryRefreshableView
+    internal class ControlledPopupOperations :
+        IQueryRefreshableView,
+        ControlledPopupWindow.IOperations
     {
         internal ControlledPopupOperations(
             WorkspaceInfo wkInfo,
@@ -67,16 +69,6 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations
                 mEnableSwitchAndShelveFeatureDialog);
         }
 
-        internal void ShowPendingChangesView()
-        {
-            DoShowPendingChangesView(mUVCSPlugin);
-        }
-
-        internal void ShowIncomingChangesView()
-        {
-            DoShowIncomingChangesView(mUVCSPlugin);
-        }
-
         internal void SwitchToBranch(
             BranchInfo branchInfo,
             RepositorySpec repSpec)
@@ -104,7 +96,24 @@ namespace Unity.PlasticSCM.Editor.Toolbar.PopupWindow.Operations
             SwitchToBranchForDeveloperMode(branchInfo, repSpec);
         }
 
-        internal void CreateBranch(string proposedBranchName)
+        void ControlledPopupWindow.IOperations.ShowPendingChangesView()
+        {
+            DoShowPendingChangesView(mUVCSPlugin);
+        }
+
+        void ControlledPopupWindow.IOperations.ShowIncomingChangesView()
+        {
+            DoShowIncomingChangesView(mUVCSPlugin);
+        }
+
+        void ControlledPopupWindow.IOperations.SwitchToBranch(
+            BranchInfo branchInfo,
+            RepositorySpec repSpec)
+        {
+            SwitchToBranch(branchInfo, repSpec);
+        }
+
+        void ControlledPopupWindow.IOperations.CreateBranch(string proposedBranchName)
         {
             RepositorySpec repSpec = mFetchRepSpec();
             BranchInfo mainBranch = mFetchMainBranch();

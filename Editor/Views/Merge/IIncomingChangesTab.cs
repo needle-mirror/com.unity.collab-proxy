@@ -10,7 +10,6 @@
         void OnEnable();
         void OnDisable();
         void Update();
-        void OnGUI();
         void AutoRefresh();
     }
 }

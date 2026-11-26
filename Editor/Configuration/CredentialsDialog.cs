@@ -1,25 +1,25 @@
-using UnityEngine;
-
 using UnityEditor;
+using UnityEngine.UIElements;
 
-using PlasticGui;
-using Unity.PlasticSCM.Editor.UI;
 using Codice.Client.Common.Connection;
 using Codice.CM.Common;
+using PlasticGui;
 using PlasticGui.WorkspaceWindow.Home;
+using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Configuration
 {
     internal class CredentialsDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
-        {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 525, 250);
-            }
-        }
+        internal TextField UserField { get { return mUserField; } }
+        internal TextField PasswordField { get { return mPasswordField; } }
+        internal Toggle RememberCredentialsToggle { get { return mRememberCredentialsToggle; } }
+        internal Button OkButton { get { return mOkButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+        internal ProgressControlsForDialogs ProgressControls { get { return mProgressControls; } }
 
         internal static AskCredentialsToUser.DialogData RequestCredentials(
             string server,
@@ -28,47 +28,22 @@ namespace Unity.PlasticSCM.Editor.Configuration
         {
             CredentialsDialog dialog = Create(server, seidWorkingMode);
 
-            ResponseType dialogResult = dialog.RunModal(parentWindow);
+            ResponseType dialogResult = dialog.ShowModal(parentWindow);
 
             return dialog.BuildCredentialsDialogData(dialogResult);
         }
 
-        protected override void DoComponentsArea()
+        internal static CredentialsDialog Create(string server, SEIDWorkingMode seidWorkingMode)
         {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.UserName.GetString(),
-                    GUILayout.Width(80));
+            CredentialsDialog dialog = CreateInstance<CredentialsDialog>();
+            dialog.mOrganizationInfo = OrganizationsInformation.FromServer(server);
+            dialog.mSeidWorkingMode = seidWorkingMode;
+            return dialog;
+        }
 
-                Rect userRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mUser = EditorGUI.TextField(userRect, mUser);
-            }
-
-            GUILayout.Space(5);
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.Label(
-                    PlasticLocalization.Name.Password.GetString(),
-                    GUILayout.Width(80));
-
-                Rect passwordRect = GUILayoutUtility.GetRect(
-                    new GUIContent(string.Empty),
-                    EditorStyles.textField,
-                    GUILayout.ExpandWidth(true));
-
-                mPassword = EditorGUI.PasswordField(passwordRect, mPassword);
-            }
-
-            GUILayout.Space(10);
-
-            mSaveProfile = GUILayout.Toggle(
-                mSaveProfile, PlasticLocalization.Name.RememberCredentialsAsProfile.GetString());
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -76,43 +51,93 @@ namespace Unity.PlasticSCM.Editor.Configuration
             return PlasticLocalization.Name.CredentialsDialogTitle.GetString();
         }
 
-        protected override string GetExplanation()
+        protected override void BuildComponents()
         {
-            return PlasticLocalization.Name.CredentialsDialogExplanation.GetString(mOrganizationInfo.DisplayName);
+            SetExplanation(PlasticLocalization.Name.CredentialsDialogExplanation.GetString(
+                mOrganizationInfo.DisplayName));
+
+            AddComponents(
+                CreateUserArea(),
+                CreatePasswordArea(),
+                CreateRememberCredentialsArea());
+
+            mOkButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.OkButton.GetString(), OkButton_Clicked);
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(), CancelButtonAction);
+
+            AddButtons(mOkButton, mCancelButton);
+
+            mProgressControls = new ProgressControlsForDialogs(
+                new VisualElement[] { mOkButton },
+                ProgressControlsForDialogs.StatusDisplay.HelpBox);
+
+            mProgressControls.style.minHeight = ProgressControlsForDialogs.HELP_BOX_MIN_HEIGHT;
+
+            AddFillPanelInButtonsArea(mProgressControls);
+
+            mUserField.schedule.Execute(() => mUserField.Focus());
         }
 
-        AskCredentialsToUser.DialogData BuildCredentialsDialogData(
-            ResponseType dialogResult)
+        void OkButton_Clicked()
+        {
+            CredentialsDialogValidation.Validate(
+                mUserField.value, mPasswordField.value, this, mProgressControls);
+        }
+
+        AskCredentialsToUser.DialogData BuildCredentialsDialogData(ResponseType dialogResult)
         {
             return dialogResult == ResponseType.Ok
                 ? AskCredentialsToUser.DialogData.Success(
                     new Credentials(
-                        new SEID(mUser, false, mPassword),
+                        new SEID(mUserField.value, false, mPasswordField.value),
                         mSeidWorkingMode))
                 : AskCredentialsToUser.DialogData.Failure(mSeidWorkingMode);
         }
 
-        internal override void OkButtonAction()
+        VisualElement CreateUserArea()
         {
-            CredentialsDialogValidation.Validate(mUser, mPassword, this, mProgressControls);
+            mUserField = ControlBuilder.TextField.CreateTextField();
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.UserName.GetString()),
+                LABEL_WIDTH,
+                mUserField);
         }
 
-        static CredentialsDialog Create(string server, SEIDWorkingMode seidWorkingMode)
+        VisualElement CreatePasswordArea()
         {
-            var instance = CreateInstance<CredentialsDialog>();
-            instance.mOrganizationInfo = OrganizationsInformation.FromServer(server);
-            instance.mSeidWorkingMode = seidWorkingMode;
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            return instance;
+            mPasswordField = ControlBuilder.TextField.CreatePasswordField();
+
+            return EntriesPacker.CreateEntriesHPanel(
+                new Label(PlasticLocalization.Name.Password.GetString()),
+                LABEL_WIDTH,
+                mPasswordField);
         }
 
-        string mUser;
-        string mPassword = string.Empty;
+        VisualElement CreateRememberCredentialsArea()
+        {
+            mRememberCredentialsToggle = ControlBuilder.Toggle.CreateToggle(
+                PlasticLocalization.Name.RememberCredentialsAsProfile.GetString());
+            mRememberCredentialsToggle.style.marginTop = REMEMBER_CREDENTIALS_TOP_MARGIN;
+            mRememberCredentialsToggle.style.marginBottom =
+                ControlBuilder.Margin.DIALOG_TOGGLE_BOTTOM;
 
-        bool mSaveProfile;
+            return mRememberCredentialsToggle;
+        }
+
+        TextField mUserField;
+        TextField mPasswordField;
+        Toggle mRememberCredentialsToggle;
+        Button mOkButton;
+        Button mCancelButton;
+        ProgressControlsForDialogs mProgressControls;
 
         OrganizationInfo mOrganizationInfo;
         SEIDWorkingMode mSeidWorkingMode;
+
+        const float DIALOG_WIDTH = 525f;
+        const float LABEL_WIDTH = 80f;
+        const float REMEMBER_CREDENTIALS_TOP_MARGIN = 5f;
     }
 }

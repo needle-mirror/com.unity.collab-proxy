@@ -1,8 +1,10 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Merge;
+using Unity.PlasticSCM.Editor.UI.UIElements;
 
 namespace Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts
 {
@@ -21,13 +23,13 @@ namespace Unity.PlasticSCM.Editor.Views.Merge.Developer.DirectoryConflicts
             get { return mMenu; }
         }
 
-        void MergeViewDirectoryConflictMenu.IDirectoryConflictMenu.Popup()
+        void MergeViewDirectoryConflictMenu.IDirectoryConflictMenu.Populate(DropdownMenu menu)
         {
             mMenu = new GenericMenu();
 
             UpdateMenuItems(mMenu);
 
-            mMenu.ShowAsContext();
+            GenericMenuToDropdownMenuBridge.Append(mMenu, menu);
         }
 
         void ViewDestination_Click()

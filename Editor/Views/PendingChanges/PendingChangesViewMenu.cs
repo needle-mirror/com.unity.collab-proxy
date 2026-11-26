@@ -1,17 +1,19 @@
 using System.Collections.Generic;
 
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Open;
 using PlasticGui.WorkspaceWindow.PendingChanges;
 using PlasticGui.WorkspaceWindow.PendingChanges.Changelists;
+using Unity.PlasticSCM.Editor.UI.UIElements.DataGrid;
 using Unity.PlasticSCM.Editor.Views.PendingChanges.Changelists;
 
 namespace Unity.PlasticSCM.Editor.Views.PendingChanges
 {
-    internal class PendingChangesViewMenu
+    internal class PendingChangesViewMenu : ProcessDataGridEvent.IPlasticContextMenu
     {
         internal interface IGetSelectedNodes
         {
@@ -40,19 +42,19 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
             mIsGluonMode = isGluonMode;
         }
 
-        internal void Popup()
+        void ProcessDataGridEvent.IPlasticContextMenu.Populate(DropdownMenu menu)
         {
             List<IPlasticTreeNode> selectedNodes = mGetSelectedNodes.GetSelectedNodes();
 
             if (AreAllChangelists(selectedNodes))
             {
-                GetChangelistMenu().Popup();
+                GetChangelistMenu().Populate(menu);
                 return;
             }
 
             if (AreAllPendingChanges(selectedNodes))
             {
-                GetPendingChangeMenu().Popup();
+                GetPendingChangeMenu().Populate(menu);
                 return;
             }
         }

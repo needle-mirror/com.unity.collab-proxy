@@ -12,22 +12,25 @@ namespace Unity.PlasticSCM.Editor.Settings
     {
         internal static void ByDefault()
         {
-            OpenVersionControlProjectSettings()?.OpenAllFoldouts();
+            OpenVersionControlProjectSettings()?.ExpandAllFoldouts();
         }
 
         internal static void InDiffAndMergeFoldout()
         {
-            OpenVersionControlProjectSettings()?.OpenDiffAndMergeFoldout();
+            OpenVersionControlProjectSettings()?.ExpandOnlyFoldout(
+                ProjectSettingsFoldout.DiffAndMerge);
         }
 
         internal static void InShelveAndSwitchFoldout()
         {
-            OpenVersionControlProjectSettings()?.OpenShelveAndSwitchFoldout();
+            OpenVersionControlProjectSettings()?.ExpandOnlyFoldout(
+                ProjectSettingsFoldout.ShelveAndSwitch);
         }
 
         internal static void InOtherFoldout()
         {
-            OpenVersionControlProjectSettings()?.OpenOtherFoldout();
+            OpenVersionControlProjectSettings()?.ExpandOnlyFoldout(
+                ProjectSettingsFoldout.Other);
         }
 
         static UVCSProjectSettingsProvider OpenVersionControlProjectSettings()

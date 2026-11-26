@@ -6,7 +6,7 @@ using UnityEditor;
 using Codice.CM.Common;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Merge;
-using Unity.PlasticSCM.Editor.UI.Errors;
+using Unity.PlasticSCM.Editor.UI.UIElements.Errors;
 
 namespace Unity.PlasticSCM.Editor.Views.Merge
 {

@@ -43,9 +43,6 @@ namespace Unity.PlasticSCM.Editor
         UpdateWorkspaceInfoBar.IWorkingObjectInfoPanel
     {
         internal string WorkingObjectName { get; private set; }
-        internal string WorkingObjectFullSpec { get; private set; }
-        internal string WorkingObjectComment { get; private set; }
-        internal string WorkingObjectType { get; private set; }
 
         internal OperationProgressData Progress { get { return mOperationProgressData; } }
 
@@ -63,6 +60,7 @@ namespace Unity.PlasticSCM.Editor
             WorkspaceInfo wkInfo,
             ViewHost viewHost,
             ViewSwitcher switcher,
+            Topbar.Topbar topbar,
             WindowStatusBar windowStatusBar,
             IAssetStatusCache assetStatusCache,
             IMergeViewLauncher mergeViewLauncher,
@@ -75,6 +73,7 @@ namespace Unity.PlasticSCM.Editor
             mWkInfo = wkInfo;
             mViewHost = viewHost;
             mSwitcher = switcher;
+            mTopbar = topbar;
             mWindowStatusBar = windowStatusBar;
             mAssetStatusCache = assetStatusCache;
             mMergeViewLauncher = mergeViewLauncher;
@@ -144,6 +143,9 @@ namespace Unity.PlasticSCM.Editor
 
         internal void UpdateWorkspace()
         {
+            if (((IProgressOperationHandler)mDeveloperProgressOperationHandler).CheckOperationInProgress())
+                return;
+
             UpdateWorkspaceOperation update = new UpdateWorkspaceOperation(
                 mWkInfo,
                 this,
@@ -155,9 +157,11 @@ namespace Unity.PlasticSCM.Editor
                 mShelvedChangesUpdater,
                 null);
 
+            RefreshAsset.BeforeLongAssetOperation();
+
             update.Run(
                 UpdateWorkspaceOperation.UpdateType.UpdateToLatest,
-                () => RefreshAsset.UnityAssetDatabase(mAssetStatusCache),
+                () => RefreshAsset.AfterLongAssetOperation(mAssetStatusCache, isPackagesReimportNeeded: false),
                 ShowWorkspaceUpdateSuccess);
         }
 
@@ -339,38 +343,32 @@ namespace Unity.PlasticSCM.Editor
         {
             string serverForDisplay = ResolveServer.ToDisplayString(serverName);
 
-            WorkingObjectType = objectType;
-
             WorkingObjectName = string.Format("{0}@{1}@{2}",
                 GetShorten.ObjectName(objectName, objectType),
                 repositoryName,
                 GetShorten.ServerName(serverForDisplay));
 
-            WorkingObjectFullSpec = string.Format("{0}@{1}@{2}",
+            string workingObjectFullSpec = string.Format("{0}@{1}@{2}",
                 objectName,
                 repositoryName,
                 serverForDisplay);
 
-            RequestRepaint();
+            mTopbar.UpdateWorkingObject(objectType, WorkingObjectName, workingObjectFullSpec);
         }
 
         void UpdateWorkspaceInfoBar.IWorkingObjectInfoPanel.UpdateComment(
             string comment, bool bFailed)
         {
-            WorkingObjectComment = string.IsNullOrEmpty(comment) ?
+            mTopbar.UpdateComment(string.IsNullOrEmpty(comment) ?
                 PlasticLocalization.Name.NoCommentSet.GetString() :
-                comment;
-
-            RequestRepaint();
+                comment);
         }
 
         void ShowWorkspaceUpdateSuccess()
         {
-            mWindowStatusBar.Notify(
-                new GUIContentNotification(
-                    PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString()),
-                MessageType.None,
-                Images.GetStepOkIcon());
+            mWindowStatusBar.NotifyMessage(
+                PlasticLocalization.Name.WorkspaceUpdateCompleted.GetString(),
+                Images.GetStatusBarSuccessIcon());
         }
 
         void RefreshWorkingObject()
@@ -409,6 +407,8 @@ namespace Unity.PlasticSCM.Editor
             BuildProgressSpeedAndRemainingTime.ProgressData progressData =
                 new BuildProgressSpeedAndRemainingTime.ProgressData(DateTime.Now);
 
+            RefreshAsset.BeforeLongAssetOperation();
+
             IThreadWaiter waiter = ThreadWaiter.GetWaiter();
             waiter.Execute(
                 /*threadOperationDelegate*/ delegate
@@ -427,7 +427,7 @@ namespace Unity.PlasticSCM.Editor
                     if (mGluonIncomingChangesUpdater != null)
                         mGluonIncomingChangesUpdater.Update(DateTime.Now);
 
-                    RefreshAsset.UnityAssetDatabase(mAssetStatusCache);
+                    RefreshAsset.AfterLongAssetOperation(mAssetStatusCache, isPackagesReimportNeeded: false);
 
                     if (waiter.Exception != null)
                     {
@@ -516,6 +516,7 @@ namespace Unity.PlasticSCM.Editor
         readonly IMergeViewLauncher mMergeViewLauncher;
         readonly IAssetStatusCache mAssetStatusCache;
         readonly ViewSwitcher mSwitcher;
+        readonly Topbar.Topbar mTopbar;
         readonly WindowStatusBar mWindowStatusBar;
         readonly ViewHost mViewHost;
         readonly WorkspaceInfo mWkInfo;

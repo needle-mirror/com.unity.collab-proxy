@@ -1,12 +1,11 @@
 using System;
-using System.IO;
-using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 
 using Unity.Plastic.Newtonsoft.Json;
 
 using Codice.Client.Common.WebApi;
 using Codice.Client.Common.WebApi.Responses;
-using Codice.CM.Common;
 using Codice.LogWrapper;
 using ErrorResponse = PlasticGui.WebApi.Responses.ErrorResponse;
 
@@ -18,15 +17,11 @@ namespace Unity.PlasticSCM.Editor.WebApi
         {
             internal static TokenExchangeResponse TokenExchange(string unityAccessToken)
             {
-                Uri endpoint = mWebApiUris.GetFullUri(
-                    string.Format(TokenExchangeEndpoint, unityAccessToken));
+                Uri endpoint = mWebApiUris.GetFullUri(string.Format(TokenExchangeEndpoint, unityAccessToken));
 
                 try
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
-                    request.Method = "GET";
-                    request.ContentType = "application/json";
-                    return GetResponse<TokenExchangeResponse>(request);
+                    return GetResponse<TokenExchangeResponse>(endpoint, authHeaderValue: null);
                 }
                 catch (Exception ex)
                 {
@@ -46,22 +41,12 @@ namespace Unity.PlasticSCM.Editor.WebApi
                 string organizationName,
                 string authToken)
             {
-                Uri endpoint = mWebApiUris.GetFullUri(
-                    IsUserAdminEnpoint,
-                    organizationName);
+                Uri endpoint = mWebApiUris.GetFullUri(IsUserAdminEndpoint, organizationName);
 
                 try
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
-                    request.Method = "GET";
-                    request.ContentType = "application/json";
-
-                    string authenticationToken = "Basic " + authToken;
-
-                    request.Headers.Add(
-                       HttpRequestHeader.Authorization, authenticationToken);
-
-                    return GetResponse<CurrentUserAdminCheckResponse>(request);
+                    return GetResponse<CurrentUserAdminCheckResponse>(
+                        endpoint, new AuthenticationHeaderValue("Basic", authToken));
                 }
                 catch (Exception ex)
                 {
@@ -84,22 +69,12 @@ namespace Unity.PlasticSCM.Editor.WebApi
                 string organizationName,
                 string authToken)
             {
-                Uri endpoint = mWebApiUris.GetFullUri(
-                    SubscriptionDetailsEndpoint,
-                    organizationName);
+                Uri endpoint = mWebApiUris.GetFullUri(SubscriptionDetailsEndpoint, organizationName);
 
                 try
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
-                    request.Method = "GET";
-                    request.ContentType = "application/json";
-
-                    string authenticationToken = "Basic " + authToken;
-
-                    request.Headers.Add(
-                       HttpRequestHeader.Authorization, authenticationToken);
-
-                    return GetResponse<SubscriptionDetailsResponse>(request);
+                    return GetResponse<SubscriptionDetailsResponse>(
+                        endpoint, new AuthenticationHeaderValue("Basic", authToken));
                 }
                 catch (Exception ex)
                 {
@@ -114,24 +89,31 @@ namespace Unity.PlasticSCM.Editor.WebApi
                     return null;
                 }
             }
+
             const string TokenExchangeEndpoint = "api/oauth/unityid/exchange/{0}";
-            const string IsUserAdminEnpoint = "api/cloud/organizations/{0}/is-user-admin";
+            const string IsUserAdminEndpoint = "api/cloud/organizations/{0}/is-user-admin";
             const string SubscriptionDetailsEndpoint = "api/cloud/organizations/{0}/subscription-details";
 
             static readonly PlasticWebApiUris mWebApiUris = PlasticWebApiUris.BuildDefault();
         }
 
-        static TRes GetResponse<TRes>(WebRequest request)
+        internal static TRes GetResponse<TRes>(Uri endpoint, AuthenticationHeaderValue authHeaderValue)
         {
-            using (WebResponse response = request.GetResponse())
-            using (StreamReader reader = new StreamReader(response.GetResponseStream()))
+            using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, endpoint))
             {
-                string json = reader.ReadToEnd();
+                request.Headers.Authorization = authHeaderValue;
 
-                if (string.IsNullOrEmpty(json))
-                    return default(TRes);
+                using (HttpResponseMessage response = mHttpClient.SendAsync(request).GetAwaiter().GetResult())
+                {
+                    response.EnsureSuccessStatusCode();
 
-                return JsonConvert.DeserializeObject<TRes>(json);
+                    string json = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+
+                    if (string.IsNullOrEmpty(json))
+                        return default(TRes);
+
+                    return JsonConvert.DeserializeObject<TRes>(json);
+                }
             }
         }
 
@@ -157,6 +139,8 @@ namespace Unity.PlasticSCM.Editor.WebApi
                 "StackTrace:{0}{1}",
                 Environment.NewLine, ex.StackTrace);
         }
+
+        static readonly HttpClient mHttpClient = new HttpClient();
 
         static readonly ILog mLog = PlasticApp.GetLogger("WebRestApiClient");
     }

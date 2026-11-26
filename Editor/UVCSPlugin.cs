@@ -19,6 +19,7 @@ using CodiceApp.EventTracking;
 using MacUI;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow;
+using PlasticGui.WorkspaceWindow.MergeRequest;
 using Unity.PlasticSCM.Editor.AssetMenu;
 using Unity.PlasticSCM.Editor.AssetsOverlays;
 using Unity.PlasticSCM.Editor.AssetsOverlays.Cache;
@@ -94,6 +95,11 @@ namespace Unity.PlasticSCM.Editor
             get { return mGluonIncomingChangesUpdater; }
         }
 
+        internal AsyncMergeRequestLoader MergeRequestLoader
+        {
+            get { return mMergeRequestLoader; }
+        }
+
         internal static void InitializeIfNeeded()
         {
             if (!FindWorkspace.HasWorkspace(ApplicationDataPath.Get()))
@@ -122,6 +128,11 @@ namespace Unity.PlasticSCM.Editor
                 return;
 
             MonoFileSystemWatcher.IsEnabled = false;
+        }
+
+        internal static bool IsMergeRequestsViewAvailable(bool isGluonMode)
+        {
+            return !isGluonMode && PlasticGuiConfig.Get().Configuration.MergeRequestEnabled;
         }
 
         internal bool IsEnabled()
@@ -193,6 +204,10 @@ namespace Unity.PlasticSCM.Editor
             PlasticGui.Plastic.API.UpgradeWorkspaceMetadataAfterOrgUnificationNeeded(mWkInfo);
 
             ProjectLoadedCounter.IncrementOnceOnEnable();
+
+            // before the ping thread starts: both read unitygui.conf, and
+            // loading it from two threads at once is not thread-safe
+            InitializeMergeRequestLoader(mWkInfo, mIsGluonMode);
 
             if (!StoreEvent.IsDisabled)
             {
@@ -274,6 +289,12 @@ namespace Unity.PlasticSCM.Editor
             DisableForWorkspace();
 
             PlasticApp.DisposeIfNeeded();
+        }
+
+        internal void SetMergeRequestLoaderForTesting(
+            AsyncMergeRequestLoader mergeRequestLoader)
+        {
+            mMergeRequestLoader = mergeRequestLoader;
         }
 
         internal void Shutdown()
@@ -550,6 +571,7 @@ namespace Unity.PlasticSCM.Editor
 
             DisposePendingChangesUpdater();
             DisposeIncomingChangesUpdater();
+            DisposeMergeRequestLoader();
 
             mWorkspaceOperationsMonitor.Stop();
             mAssetStatusCache.Cancel();
@@ -625,12 +647,39 @@ namespace Unity.PlasticSCM.Editor
                 BuildUpdaterForDeveloper(wkInfo, this, this);
         }
 
+        void InitializeMergeRequestLoader(
+            WorkspaceInfo wkInfo,
+            bool bIsGluonMode)
+        {
+            try
+            {
+            if (!IsMergeRequestsViewAvailable(bIsGluonMode))
+                return;
+            }
+            catch (Exception ex)
+            {
+                ExceptionsHandler.LogException("UVCSPlugin", ex);
+                return;
+            }
+
+            mMergeRequestLoader = new AsyncMergeRequestLoader(
+                PlasticGui.Plastic.API.GetRepositorySpec(wkInfo));
+        }
+
         void DisposePendingChangesUpdater()
         {
             if (mPendingChangesUpdater != null)
                 mPendingChangesUpdater.Dispose();
 
             mPendingChangesUpdater = null;
+        }
+
+        void DisposeMergeRequestLoader()
+        {
+            if (mMergeRequestLoader != null)
+                mMergeRequestLoader.Clean();
+
+            mMergeRequestLoader = null;
         }
 
         void DisposeIncomingChangesUpdater()
@@ -858,6 +907,7 @@ namespace Unity.PlasticSCM.Editor
         GluonIncomingChangesUpdater mGluonIncomingChangesUpdater;
         IncomingChangesUpdater mDeveloperIncomingChangesUpdater;
         PendingChangesUpdater mPendingChangesUpdater;
+        AsyncMergeRequestLoader mMergeRequestLoader;
         INewChangesInWk mNewChangesInWk;
         PingEventLoop mPingEventLoop;
         WorkspaceInfo mWkInfo;

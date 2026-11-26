@@ -47,7 +47,7 @@ namespace Unity.PlasticSCM.Editor.Settings
         public override void OnActivate()
         {
             // Early exit to avoid GPU device error when running a build in batchmode
-            if (Application.isBatchMode)
+            if (!UVCSProjectSettingsRules.SwitchesOnWhenActivated(Application.isBatchMode))
                 return;
 
             EditorWindow currentWindow = EditorWindow.focusedWindow;
@@ -62,7 +62,8 @@ namespace Unity.PlasticSCM.Editor.Settings
         {
             // We want to deactivate the plugin only when there is an actual change in the selected mode.
             // If there isn't, this event was received from the editor quitting process, so we skip the switching off.
-            if (VCSBuiltInPlugin.IsEnabled())
+            if (!UVCSProjectSettingsRules.SwitchesOffWhenDeactivated(
+                    VCSBuiltInPlugin.IsEnabled()))
                 return;
 
             EditorWindow currentWindow = EditorWindow.focusedWindow;
@@ -86,58 +87,29 @@ namespace Unity.PlasticSCM.Editor.Settings
             mIsUVCSPluginEnabled = UVCSPluginIsEnabledPreference.IsEnabled();
             mShowToolbarButton = UVCSToolbarButtonIsShownPreference.IsEnabled();
 
+            if (UnityConfigurationChecker.NeedsConfiguration())
+                return;
+
             mWkInfo = FindWorkspace.InfoForApplicationPath(
                 ApplicationDataPath.Get(), PlasticGui.Plastic.API);
 
             if (mWkInfo == null)
                 return;
 
-            OpenAllFoldouts();
+            mExpandedFoldouts.ExpandAll();
             ActivateFoldouts();
 
             EditorUtility.SetDirty(this);
         }
 
-        internal void OpenAllFoldouts()
+        internal void ExpandAllFoldouts()
         {
-            mIsPendingChangesFoldoutOpen = true;
-            mIsDiffAndMergeFoldoutOpen = true;
-            mIsShelveAndSwitchFoldoutOpen = true;
-            mIsOtherFoldoutOpen = true;
+            mExpandedFoldouts.ExpandAll();
         }
 
-        internal void OpenDiffAndMergeFoldout()
+        internal void ExpandOnlyFoldout(ProjectSettingsFoldout foldout)
         {
-            mIsDiffAndMergeFoldoutOpen = true;
-            mIsPendingChangesFoldoutOpen = false;
-            mIsShelveAndSwitchFoldoutOpen = false;
-            mIsOtherFoldoutOpen = false;
-        }
-
-        internal void OpenShelveAndSwitchFoldout()
-        {
-            mIsShelveAndSwitchFoldoutOpen = true;
-            mIsPendingChangesFoldoutOpen = false;
-            mIsDiffAndMergeFoldoutOpen = false;
-            mIsOtherFoldoutOpen = false;
-        }
-
-        internal void OpenOtherFoldout()
-        {
-            mIsOtherFoldoutOpen = true;
-            mIsPendingChangesFoldoutOpen = false;
-            mIsDiffAndMergeFoldoutOpen = false;
-            mIsShelveAndSwitchFoldoutOpen = false;
-        }
-
-        internal void ShowToolbarButtonCheckboxRaiseCheckedForTesting()
-        {
-            mShowToolbarButton = true;
-        }
-
-        internal void ShowToolbarButtonCheckboxRaiseUncheckedForTesting()
-        {
-            mShowToolbarButton = false;
+            mExpandedFoldouts.ExpandOnly(foldout);
         }
 
         void ISettingsInspectorExtension.OnInspectorGUI()
@@ -146,33 +118,29 @@ namespace Unity.PlasticSCM.Editor.Settings
 
             DrawSettingsSection(DoIsEnabledSetting);
 
-            if (!mIsUVCSPluginEnabled)
+            if (UVCSProjectSettingsRules.IsToolbarButtonSettingVisible(mIsUVCSPluginEnabled))
+                DrawSettingsSection(DoShowToolbarButtonSetting);
+
+            if (!UVCSProjectSettingsRules.AreFoldoutsVisible(mIsUVCSPluginEnabled, mWkInfo))
                 return;
 
-#if !UNITY_6000_3_OR_NEWER
-            DrawSettingsSection(DoShowToolbarButtonSetting);
-#endif
-
-            if (mWkInfo == null)
-                return;
-
-            mIsPendingChangesFoldoutOpen = DrawFoldout(
-                mIsPendingChangesFoldoutOpen,
+            DoFoldout(
+                ProjectSettingsFoldout.PendingChanges,
                 PlasticLocalization.Name.PendingChangesOptionsSectionTitle.GetString(),
                 mPendingChangesOptionsFoldout.OnGUI);
 
-            mIsDiffAndMergeFoldoutOpen = DrawFoldout(
-                mIsDiffAndMergeFoldoutOpen,
+            DoFoldout(
+                ProjectSettingsFoldout.DiffAndMerge,
                 PlasticLocalization.Name.DiffAndMergeOptionsSectionTitle.GetString(),
                 mDiffAndMergeOptionsFoldout.OnGUI);
 
-            mIsShelveAndSwitchFoldoutOpen = DrawFoldout(
-                mIsShelveAndSwitchFoldoutOpen,
+            DoFoldout(
+                ProjectSettingsFoldout.ShelveAndSwitch,
                 PlasticLocalization.Name.ShelveAndSwitchOptionsSectionTitle.GetString(),
                 mShelveAndSwitchOptionsFoldout.OnGUI);
 
-            mIsOtherFoldoutOpen = DrawFoldout(
-                mIsOtherFoldoutOpen,
+            DoFoldout(
+                ProjectSettingsFoldout.Other,
                 PlasticLocalization.Name.OtherOptionsSectionTitle.GetString(),
                 mOtherOptionsFoldout.OnGUI);
         }
@@ -183,6 +151,13 @@ namespace Unity.PlasticSCM.Editor.Settings
             mDiffAndMergeOptionsFoldout.OnActivate();
             mShelveAndSwitchOptionsFoldout.OnActivate();
             mOtherOptionsFoldout.OnActivate();
+        }
+
+        void DoFoldout(ProjectSettingsFoldout foldout, string title, Action drawContent)
+        {
+            mExpandedFoldouts.SetExpanded(
+                foldout,
+                DrawFoldout(mExpandedFoldouts.IsExpanded(foldout), title, drawContent));
         }
 
         void DoIsEnabledSetting()
@@ -220,24 +195,16 @@ namespace Unity.PlasticSCM.Editor.Settings
 
             EditorWindow currentWindow = EditorWindow.focusedWindow;
 
+            TrackPauseOrResume(mWkInfo, mIsUVCSPluginEnabled);
+
             if (mIsUVCSPluginEnabled)
             {
                 mIsUVCSPluginEnabled = false;
-
-                TrackFeatureEvent(
-                    mWkInfo,
-                    TrackFeatureUseEvent.Features.UnityPackage.DisableManually);
-
                 SwitchUVCSPlugin.Off(mUVCSPlugin);
             }
             else
             {
                 mIsUVCSPluginEnabled = true;
-
-                TrackFeatureEvent(
-                    mWkInfo,
-                    TrackFeatureUseEvent.Features.UnityPackage.EnableManually);
-
                 SwitchUVCSPlugin.On(mUVCSPlugin);
             }
 
@@ -316,14 +283,14 @@ namespace Unity.PlasticSCM.Editor.Settings
             return result;
         }
 
-        static void TrackFeatureEvent(WorkspaceInfo wkInfo, string eventName)
+        static void TrackPauseOrResume(WorkspaceInfo wkInfo, bool isPluginEnabled)
         {
-            if (wkInfo == null)
+            if (!UVCSProjectSettingsRules.TracksPauseOrResume(wkInfo))
                 return;
 
             TrackFeatureUseEvent.For(
                 PlasticGui.Plastic.API.GetRepositorySpec(wkInfo),
-                eventName);
+                UVCSProjectSettingsRules.GetPauseOrResumeFeature(isPluginEnabled));
         }
 
         class Styles
@@ -333,10 +300,6 @@ namespace Unity.PlasticSCM.Editor.Settings
                     PlasticLocalization.Name.ShowUnityVersionControlToolbarButton.GetString());
         }
 
-        bool mIsPendingChangesFoldoutOpen;
-        bool mIsDiffAndMergeFoldoutOpen;
-        bool mIsShelveAndSwitchFoldoutOpen;
-        bool mIsOtherFoldoutOpen;
         bool mShowToolbarButton;
         bool mIsUVCSPluginEnabled;
 
@@ -349,5 +312,7 @@ namespace Unity.PlasticSCM.Editor.Settings
 
         IUpdateToolbarButtonVisibility mUpdateToolbarButtonVisibility;
         UVCSPlugin mUVCSPlugin;
+
+        readonly ExpandedFoldouts mExpandedFoldouts = new ExpandedFoldouts();
     }
 }

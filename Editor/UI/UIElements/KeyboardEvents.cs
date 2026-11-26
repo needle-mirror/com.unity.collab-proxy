@@ -94,6 +94,14 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
                    evt.keyCode == KeyCode.KeypadEnter;
         }
 
+        internal static bool IsEnterCharacter(KeyDownEvent evt)
+        {
+            return evt.keyCode == KeyCode.None &&
+                   (evt.character == '\n' ||
+                    evt.character == '\r' ||
+                    evt.character == MAC_KEYPAD_ENTER_CHARACTER);
+        }
+
         internal static bool IsSpacebarPressed(KeyDownEvent evt)
         {
             return evt.keyCode == KeyCode.Space;
@@ -114,5 +122,7 @@ namespace Unity.PlasticSCM.Editor.UI.UIElements
 
             return evt.ctrlKey;
         }
+
+        internal const char MAC_KEYPAD_ENTER_CHARACTER = (char)3;
     }
 }

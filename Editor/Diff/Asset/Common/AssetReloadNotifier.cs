@@ -4,6 +4,8 @@ using System.IO;
 
 using UnityEditor;
 
+using Unity.PlasticSCM.Editor.AssetUtils;
+
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
 {
     class AssetReloadNotifier : AssetPostprocessor
@@ -19,7 +21,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
             if (file.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            string fullPath = Path.GetFullPath(file);
+            string fullPath = AssetsPath.GetFullPath.ForPath(file);
 
             if (changedFullPaths.Contains(fullPath))
                 return true;
@@ -27,7 +29,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
             if (!MetaPath.IsMetaPath(file))
                 return false;
 
-            string assetFullPath = Path.GetFullPath(
+            string assetFullPath = AssetsPath.GetFullPath.ForPath(
                 MetaPath.GetPathFromMetaPath(file));
 
             return changedFullPaths.Contains(assetFullPath);
@@ -61,7 +63,7 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Common
         static void AddFullPaths(HashSet<string> set, string[] assetPaths)
         {
             foreach (string assetPath in assetPaths)
-                set.Add(Path.GetFullPath(assetPath));
+                set.Add(AssetsPath.GetFullPath.ForPath(assetPath));
         }
     }
 }

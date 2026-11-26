@@ -49,6 +49,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
                 CreateHomeImage();
             }
 
+            UpdateOpacity();
+
             SetupHoverEffects();
 
             RegisterCallback<AttachToPanelEvent>(OnAttachToPanel);
@@ -114,6 +116,21 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
         internal override bool HasContextMenu() => true;
 
+        internal override void UpdateOpacity()
+        {
+            // the circles are dimmed when painted, the child images here
+            float opacity = GetOpacity();
+
+            if (mAvatarLabel != null)
+                mAvatarLabel.style.opacity = opacity;
+
+            if (mGravatarImage != null)
+                mGravatarImage.style.opacity = opacity;
+
+            if (mHomeImage != null)
+                mHomeImage.style.opacity = opacity;
+        }
+
         public override bool ContainsPoint(Vector2 localPoint)
         {
             Vector2 center = new Vector2(
@@ -133,13 +150,10 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
             mResolvedColor = changesetColor;
 
-            if (DrawWithOpacity())
-            {
-                //context.DrawGeometry(ThemeBrushes.Name.ControlBrush.GetBrush(), null, DefiningGeometry);
-                //opacity = context.PushOpacity(0.3);
-            }
+            float opacity = GetOpacity();
+            changesetColor.a *= opacity;
 
-            // outer fill
+            // outer fill, kept solid so a dimmed changeset still hides the links behind it
             painter.fillColor = UnityStyles.Colors.BranchExplorer.ControlBackgroundColor;
             painter.DrawCircle(
                 new Vector2(BrExDrawProperties.ChangesetRadius, BrExDrawProperties.ChangesetRadius),
@@ -181,7 +195,7 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
                 if (mIsHovered)
                 {
-                    painter.fillColor = new Color(1f, 1f, 1f, HoverHighlightAlpha);
+                    painter.fillColor = new Color(1f, 1f, 1f, HoverHighlightAlpha * opacity);
 
                     painter.DrawCircle(
                         new Vector2(BrExDrawProperties.ChangesetRadius, BrExDrawProperties.ChangesetRadius),
@@ -207,16 +221,15 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
             return changeset != null ? changeset.Id : 0;
         }
 
-        bool DrawWithOpacity()
+        float GetOpacity()
         {
             if (IsSearchResult || IsSelected)
-                return false;
+                return 1;
 
-            if (DisplayOptions.UserFilter == null)
-                return false;
+            if (ChangesetDraw.Branch != null && ChangesetDraw.Branch.IsHidden)
+                return HIDDEN_BRANCH_OPACITY;
 
-            // draw with opacity if the user is filtered
-            return !DisplayOptions.UserFilter.Contains(((BrExChangeset)ChangesetDraw.Tag).Owner);
+            return 1;
         }
 
         void OnAttachToPanel(AttachToPanelEvent evt)
@@ -291,6 +304,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
             mAvatarLabel.style.width = radius * 2;
             mAvatarLabel.style.height = radius * 2;
 
+            mAvatarLabel.style.opacity = GetOpacity();
+
             Add(mAvatarLabel);
 
             mHomeImage?.BringToFront();
@@ -317,6 +332,8 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
 
             mGravatarImage.style.width = radius * 2;
             mGravatarImage.style.height = radius * 2;
+
+            mGravatarImage.style.opacity = GetOpacity();
 
             Add(mGravatarImage);
 
@@ -526,5 +543,6 @@ namespace Unity.PlasticSCM.Editor.Views.BranchExplorer.Drawing.Shapes
         const float GlowAlpha = 0.35f;
         const float GlowStartScale = 0.7f;
         const float HoverHighlightAlpha = 0.12f;
+        const float HIDDEN_BRANCH_OPACITY = 0.3f;
     }
 }

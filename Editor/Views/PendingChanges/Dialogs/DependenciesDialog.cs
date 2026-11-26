@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 using Codice.Client.BaseCommands;
@@ -44,9 +43,9 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
             return dialog;
         }
 
-        protected override Vector2 DefaultSize
+        protected override float DefaultWidth
         {
-            get { return new Vector2(DIALOG_WIDTH, DIALOG_HEIGHT); }
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
@@ -104,7 +103,6 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges.Dialogs
         WorkspaceInfo mWkInfo;
 
         const float DIALOG_WIDTH = 650f;
-        const float DIALOG_HEIGHT = 320f;
         const float TREE_AREA_HEIGHT = 200f;
     }
 }

@@ -1,91 +1,91 @@
 using System.Collections.Generic;
 
 using UnityEditor;
-using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.CM.Common;
 using PlasticGui;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views.Branches.Dialogs
 {
     internal class DeleteBranchDialog : PlasticDialog
     {
+        internal Toggle ConfirmationToggle { get { return mConfirmationToggle; } }
+        internal Button DeleteButton { get { return mDeleteButton; } }
+        internal Button CancelButton { get { return mCancelButton; } }
+
         internal static bool ConfirmDelete(
             EditorWindow parentWindow,
             IList<BranchInfo> branches)
         {
             DeleteBranchDialog dialog = Create(branches);
 
-            return dialog.RunModal(parentWindow) == ResponseType.Ok;
+            return dialog.ShowModal(parentWindow) == ResponseType.Ok;
         }
 
-        protected override string GetExplanation()
+        internal static DeleteBranchDialog Create(IList<BranchInfo> branches)
         {
-            return mMessage;
+            DeleteBranchDialog dialog = CreateInstance<DeleteBranchDialog>();
+            dialog.mMessage = DeleteObjectsAlert.BuildDeleteBranchConfirmationMessage(branches);
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
         }
 
         protected override string GetTitle()
         {
-            return mTitle;
+            return PlasticLocalization.Name.ConfirmDeleteTitle.GetString();
         }
 
-        protected override void DoOkButton()
+        protected override void BuildComponents()
         {
-            GUI.enabled = IsDeleteButtonEnabled();
+            SetExplanation(mMessage);
 
-            if (NormalButton(PlasticLocalization.Name.DeleteButton.GetString()))
-                OkButtonAction();
+            mDeleteButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.DeleteButton.GetString(), OkButtonAction);
+            mDeleteButton.SetEnabled(false);
 
-            GUI.enabled = true;
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.NoButton.GetString(), CancelButtonAction);
+
+            AddButtons(mDeleteButton, mCancelButton);
+
+            mConfirmationToggle = new Toggle();
+            mConfirmationToggle.text = PlasticLocalization.Name.ConfirmationCheckBox.GetString();
+            mConfirmationToggle.style.alignSelf = Align.FlexEnd;
+            mConfirmationToggle.RegisterValueChangedCallback(ConfirmationToggle_ValueChanged);
+
+            AddFillPanelInButtonsArea(mConfirmationToggle);
+
+            mConfirmationToggle.schedule.Execute(mConfirmationToggle.Focus);
         }
 
-        protected override void DoButtonsArea()
+        void OnDisable()
         {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.FlexibleSpace();
-
-                mConfirmDelete = EntryBuilder.CreateToggleEntry(
-                    PlasticLocalization.Name.ConfirmationCheckBox.GetString(),
-                    mConfirmDelete);
-
-                GUILayout.Space(10);
-
-                DoButtonsWithPlatformOrdering(DoOkButton, DoCloseButton, DoCancelButton);
-            }
-        }
-
-        internal override void OkButtonAction()
-        {
-            if (!IsDeleteButtonEnabled())
+            if (mConfirmationToggle == null)
                 return;
 
-            base.OkButtonAction();
+            mConfirmationToggle.UnregisterValueChangedCallback(ConfirmationToggle_ValueChanged);
         }
 
-        bool IsDeleteButtonEnabled()
+        void ConfirmationToggle_ValueChanged(ChangeEvent<bool> e)
         {
-            return mConfirmDelete;
+            mDeleteButton.SetEnabled(e.newValue);
         }
 
-        static DeleteBranchDialog Create(IList<BranchInfo> branches)
-        {
-            var instance = CreateInstance<DeleteBranchDialog>();
-            instance.mMessage = DeleteObjectsAlert.BuildDeleteBranchConfirmationMessage(branches);
-            instance.mEnterKeyAction = instance.OkButtonAction;
-            instance.mEscapeKeyAction = instance.CancelButtonAction;
-            instance.mCancelButtonText = PlasticLocalization.Name.NoButton.GetString();
-            instance.mNumberOfBranches = branches.Count;
-            instance.mTitle = PlasticLocalization.Name.ConfirmDeleteTitle.GetString();
-            return instance;
-        }
-
-        const int MAX_ITEMS_TO_SHOW = 10;
+        Toggle mConfirmationToggle;
+        Button mDeleteButton;
+        Button mCancelButton;
 
         string mMessage;
-        string mTitle;
-        int mNumberOfBranches;
-        bool mConfirmDelete;
+
+        const float DIALOG_WIDTH = 500f;
     }
 }

@@ -319,6 +319,7 @@ namespace Unity.PlasticSCM.Editor.Views.PendingChanges
                 PlasticLocalization.Name.CheckinComment.GetString(), bIsMultiline: true);
             mCommentField.verticalScrollerVisibility = ScrollerVisibility.Auto;
             mCommentField.style.flexGrow = 1;
+            mCommentField.style.flexBasis = 0;
             mCommentField.style.marginLeft = TEXT_FIELD_HORIZONTAL_MARGIN;
             mCommentField.style.marginRight = TEXT_FIELD_HORIZONTAL_MARGIN;
             mCommentField.style.marginTop = COMMENT_FIELD_TOP_MARGIN;

@@ -2,6 +2,7 @@ using System;
 
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 using Codice.Client.Common;
 
@@ -9,6 +10,9 @@ using Codice.Client.Commands;
 using PlasticGui;
 using PlasticGui.WorkspaceWindow.Update;
 using Unity.PlasticSCM.Editor.UI;
+using Unity.PlasticSCM.Editor.UI.UIElements;
+
+using PlasticDialog = Unity.PlasticSCM.Editor.UI.UIElements.PlasticDialog;
 
 namespace Unity.PlasticSCM.Editor.Views
 {
@@ -88,14 +92,13 @@ namespace Unity.PlasticSCM.Editor.Views
 
     internal class ConfirmContinueWithPendingChangesDialog : PlasticDialog
     {
-        protected override Rect DefaultRect
+        internal Toggle DontShowAgainToggle { get { return mDontShowAgainToggle; } }
+        internal Button ContinueButton { get { return mContinueButton; } }
+        internal Button CancelAndViewPendingChangesButton
         {
-            get
-            {
-                var baseRect = base.DefaultRect;
-                return new Rect(baseRect.x, baseRect.y, 500, 287);
-            }
+            get { return mCancelAndViewPendingChangesButton; }
         }
+        internal Button CancelButton { get { return mCancelButton; } }
 
         internal static bool ConfirmContinue(
             string title,
@@ -108,26 +111,74 @@ namespace Unity.PlasticSCM.Editor.Views
                 explanation,
                 viewSwitcher);
 
-            if (dialog.RunModal(parentWindow) != ResponseType.Ok)
+            if (dialog.ShowModal(parentWindow) != ResponseType.Ok)
                 return false;
 
-            if (dialog.mIsSwitchToConfirmationChecked)
+            if (dialog.mDontShowAgainToggle.value)
                 SavePreference();
 
             return true;
         }
 
-        static ConfirmContinueWithPendingChangesDialog Create(
+        internal static ConfirmContinueWithPendingChangesDialog Create(
             string title,
             string explanation,
             IViewSwitcher viewSwitcher)
         {
-            var instance = CreateInstance<ConfirmContinueWithPendingChangesDialog>();
-            instance.mTitle = title;
-            instance.mExplanation = explanation;
-            instance.mViewSwitcher = viewSwitcher;
-            instance.mOkButtonText = PlasticLocalization.Name.SwitchToConfirmationContinueButton.GetString();
-            return instance;
+            ConfirmContinueWithPendingChangesDialog dialog =
+                CreateInstance<ConfirmContinueWithPendingChangesDialog>();
+            dialog.mTitle = title;
+            dialog.mExplanation = explanation;
+            dialog.mViewSwitcher = viewSwitcher;
+            return dialog;
+        }
+
+        protected override float DefaultWidth
+        {
+            get { return DIALOG_WIDTH; }
+        }
+
+        protected override string GetTitle()
+        {
+            return mTitle;
+        }
+
+        protected override void BuildComponents()
+        {
+            SetExplanation(mExplanation);
+
+            mDontShowAgainToggle = new Toggle();
+            mDontShowAgainToggle.text =
+                PlasticLocalization.Name.SwitchToConfirmationCheckButton.GetString();
+            mDontShowAgainToggle.style.alignSelf = Align.FlexEnd;
+            mDontShowAgainToggle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            mDontShowAgainToggle.style.fontSize = UnityStyles.MODAL_FONT_SIZE;
+            mDontShowAgainToggle.style.marginRight = DONT_SHOW_AGAIN_RIGHT_MARGIN;
+            mDontShowAgainToggle.style.marginBottom = ControlBuilder.Margin.DIALOG_TOGGLE_BOTTOM;
+
+            AddComponents(mDontShowAgainToggle);
+
+            mContinueButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.SwitchToConfirmationContinueButton.GetString(),
+                OkButtonAction);
+
+            mCancelAndViewPendingChangesButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.SwitchToConfirmationCancelViewChangesButton.GetString(),
+                CancelAndViewPendingChangesButton_Clicked);
+
+            mCancelButton = ControlBuilder.Button.CreateButton(
+                PlasticLocalization.Name.CancelButton.GetString(),
+                CancelButtonAction);
+
+            AddButtons(mContinueButton, mCancelAndViewPendingChangesButton, mCancelButton);
+
+            mDontShowAgainToggle.schedule.Execute(mDontShowAgainToggle.Focus);
+        }
+
+        void CancelAndViewPendingChangesButton_Clicked()
+        {
+            mViewSwitcher.ShowPendingChanges();
+            CancelButtonAction();
         }
 
         static void SavePreference()
@@ -137,53 +188,16 @@ namespace Unity.PlasticSCM.Editor.Views
             ClientConfig.Get().Save(data);
         }
 
-        protected override string GetTitle()
-        {
-            return mTitle;
-        }
-
-        protected override string GetExplanation()
-        {
-            return mExplanation;
-        }
-
-        protected override void DoComponentsArea()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.FlexibleSpace();
-
-                mIsSwitchToConfirmationChecked = TitleToggle(
-                    PlasticLocalization.GetString(
-                        PlasticLocalization.Name.SwitchToConfirmationCheckButton),
-                    mIsSwitchToConfirmationChecked);
-            }
-        }
-
-        protected override void DoButtonsArea()
-        {
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                GUILayout.FlexibleSpace();
-
-                DoButtonsWithPlatformOrdering(
-                    DoOkButton, DoCancelAndViewPendingChangesButton, DoCancelButton);
-            }
-        }
-
-        void DoCancelAndViewPendingChangesButton()
-        {
-            if (!NormalButton(PlasticLocalization.Name.SwitchToConfirmationCancelViewChangesButton.GetString()))
-                return;
-
-            mViewSwitcher.ShowPendingChanges();
-            CancelButtonAction();
-        }
+        Toggle mDontShowAgainToggle;
+        Button mContinueButton;
+        Button mCancelAndViewPendingChangesButton;
+        Button mCancelButton;
 
         string mTitle;
         string mExplanation;
         IViewSwitcher mViewSwitcher;
 
-        bool mIsSwitchToConfirmationChecked;
+        const float DIALOG_WIDTH = 500f;
+        const float DONT_SHOW_AGAIN_RIGHT_MARGIN = 10f;
     }
 }

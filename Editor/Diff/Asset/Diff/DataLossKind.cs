@@ -3,9 +3,10 @@ using PlasticGui;
 namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
 {
     // The diff was produced from an object whose serialized data was
-    // dropped by Unity's loader (LoadSerializedFileAndForget). The diff is
-    // incomplete — fields the loader couldn't materialize are missing from
-    // it — and the user should be steered to text diff.
+    // dropped by Unity's loader (LoadSerializedFileAndForget, or the preview
+    // scene that loads scenes and prefabs). The diff is incomplete — fields
+    // the loader couldn't materialize are missing from it — and the user
+    // should be steered to text diff.
     //
     // Each kind corresponds to a specific failure mode in Unity's loader
     // that we have explicitly identified. We do not surface a generic
@@ -32,7 +33,12 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
         // because its script could not be loaded into the editor AppDomain
         // (typically: package not installed or AppDomain reload timing). All
         // fields except the base EditorWindow members are stripped.
-        FallbackEditorWindow = 3
+        FallbackEditorWindow = 3,
+
+        // GameObject of a scene or prefab with components whose script could
+        // not be resolved. A preview scene does not load those components at
+        // all, so the GameObject is the only object left to carry the signal.
+        MissingScriptComponents = 4
     }
 
     // Localized copy for every data-loss surface — per-row tooltip,
@@ -54,6 +60,9 @@ namespace Unity.PlasticSCM.Editor.Diff.Asset.Diff
                 case DataLossKind.FallbackEditorWindow:
                     return PlasticLocalization.Name
                         .DiffDataLossFallbackEditorWindow.GetString();
+                case DataLossKind.MissingScriptComponents:
+                    return PlasticLocalization.Name
+                        .DiffDataLossMissingScriptComponents.GetString();
                 default:
                     return string.Empty;
             }

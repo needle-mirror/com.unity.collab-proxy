@@ -35,6 +35,7 @@ namespace Unity.PlasticSCM.Editor
             UVCSPluginIsEnabledPreference.Disable();
 
             CloseWindowIfOpened.UVCS();
+            CloseWindowIfOpened.BranchExplorerOptions();
             CloseWindowIfOpened.BranchExplorer();
             CloseWindowIfOpened.Diff();
 
